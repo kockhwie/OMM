@@ -45,18 +45,15 @@ public sealed class SubscriptionLifecycleProcessor(
 
         if (activeRun is not null)
         {
-            throw new InvalidOperationException(
-                $"A subscription lifecycle job is already running (CorrelationId: '{activeRun.CorrelationId}', StartedAt: {activeRun.StartedAt}).");
+            throw new SubscriptionLifecycleJobAlreadyRunningException(
+                activeRun.CorrelationId,
+                activeRun.StartedAt);
         }
 
         var standardPlan = await db.SubscriptionPlans
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Code == SubscriptionConstants.PlanCodes.Standard, cancellationToken);
-
-        if (standardPlan is null)
-        {
-            throw new InvalidOperationException("Standard plan is not configured in database.");
-        }
+            .FirstOrDefaultAsync(p => p.Code == SubscriptionConstants.PlanCodes.Standard, cancellationToken)
+            ?? throw new InvalidOperationException("Standard plan is not configured in database.");
 
         var jobRun = new SubscriptionLifecycleJobRun
         {
@@ -320,9 +317,12 @@ public sealed class SubscriptionLifecycleProcessor(
             jobRun.Status = "Succeeded";
             await db.SaveChangesAsync(cancellationToken);
 
-            logger.LogInformation(
-                "Lifecycle job run {JobRunId} completed successfully (Scanned: {Scanned}, Activated: {Activated}, Expired: {Expired}, Downgraded: {Downgraded}, Notified: {Notified}).",
-                jobRun.Id, jobRun.ScannedCount, jobRun.ActivatedCount, jobRun.ExpiredCount, jobRun.DowngradedCount, jobRun.NotifiedCount);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(
+                    "Lifecycle job run {JobRunId} completed successfully (Scanned: {Scanned}, Activated: {Activated}, Expired: {Expired}, Downgraded: {Downgraded}, Notified: {Notified}).",
+                    jobRun.Id, jobRun.ScannedCount, jobRun.ActivatedCount, jobRun.ExpiredCount, jobRun.DowngradedCount, jobRun.NotifiedCount);
+            }
 
             return jobRun;
         }
@@ -361,5 +361,15 @@ public sealed class SubscriptionLifecycleProcessor(
             .OrderByDescending(r => r.CompletedAt ?? r.StartedAt)
             .FirstOrDefaultAsync(cancellationToken);
     }
+}
+
+internal sealed class SubscriptionLifecycleJobAlreadyRunningException(
+    string correlationId,
+    DateTimeOffset startedAt)
+    : InvalidOperationException(
+        $"A subscription lifecycle job is already running (CorrelationId: '{correlationId}', StartedAt: {startedAt}).")
+{
+    public string CorrelationId { get; } = correlationId;
+    public DateTimeOffset StartedAt { get; } = startedAt;
 }
 

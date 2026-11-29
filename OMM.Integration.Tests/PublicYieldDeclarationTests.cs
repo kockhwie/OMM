@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -92,9 +93,18 @@ public sealed class PublicYieldDeclarationTests
             var configuredConnectionString = Environment.GetEnvironmentVariable("OMM_TEST_CONNECTION_STRING");
             if (string.IsNullOrWhiteSpace(configuredConnectionString))
             {
+                configuredConnectionString = new ConfigurationBuilder()
+                    .AddUserSecrets<PublicYieldDeclarationTests>(optional: true)
+                    .Build()["OMM_TEST_CONNECTION_STRING"];
+            }
+
+            if (string.IsNullOrWhiteSpace(configuredConnectionString))
+            {
                 throw new InvalidOperationException(
                     "OMM_TEST_CONNECTION_STRING must point to a local PostgreSQL server. " +
-                    "The integration tests will create and remove a temporary database on that server.");
+                    "Set it as an environment variable or with 'dotnet user-secrets set OMM_TEST_CONNECTION_STRING " +
+                    "<connection-string> --project OMM.Integration.Tests'. The integration tests create and remove " +
+                    "a temporary database, so use a local test role with CREATEDB permission.");
             }
 
             var configured = new NpgsqlConnectionStringBuilder(configuredConnectionString);

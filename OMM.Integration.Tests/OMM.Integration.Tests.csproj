@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <UserSecretsId>omm-integration-tests-7a449f3d-b498-4484-a43b-a3e0af79153a</UserSecretsId>
     <!--
       Smoke tests boot a real Kestrel-in-process server via WebApplicationFactory.
       They do NOT require a live database — EF and Npgsql are never touched because

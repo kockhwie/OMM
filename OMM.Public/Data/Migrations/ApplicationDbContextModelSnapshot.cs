@@ -1048,6 +1048,1157 @@ namespace OMM.Public.Data.Migrations
                     b.ToTable("Notification", (string)null);
                 });
 
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallAiAttempt", b =>
+                {
+                    b.Property<Guid>("AttemptId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<string>("AiPurpose")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("ai_purpose");
+
+                    b.Property<Guid>("AnalysisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("analysis_id");
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt_number");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("text")
+                        .HasColumnName("error_message");
+
+                    b.Property<decimal>("EstimatedCost")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("estimated_cost");
+
+                    b.Property<bool>("FallbackUsed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("fallback_used");
+
+                    b.Property<int>("InputTokens")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("input_tokens");
+
+                    b.Property<int?>("LatencyMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_ms");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<int>("OutputTokens")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("provider");
+
+                    b.Property<bool>("Retryable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("retryable");
+
+                    b.Property<string>("SchemaVersion")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("schema_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.HasKey("AttemptId");
+
+                    b.HasIndex("AnalysisId");
+
+                    b.ToTable("crystal_ball_ai_attempts", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallAiIncident", b =>
+                {
+                    b.Property<Guid>("IncidentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("incident_id");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("ResolutionNotes")
+                        .HasColumnType("text")
+                        .HasColumnName("resolution_notes");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("ResolvedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("resolved_by_user_id");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("severity");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("summary");
+
+                    b.HasKey("IncidentId");
+
+                    b.HasIndex("ResolvedAt", "OpenedAt")
+                        .HasDatabaseName("idx_cb_ai_incidents_status_opened");
+
+                    b.HasIndex("Provider", "Model", "OpenedAt")
+                        .HasDatabaseName("idx_cb_ai_incidents_provider_model_opened");
+
+                    b.ToTable("crystal_ball_ai_incidents", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallAnalysis", b =>
+                {
+                    b.Property<Guid>("AnalysisId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("analysis_id");
+
+                    b.Property<string>("AnalysisBadgesJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("analysis_badges");
+
+                    b.Property<string>("ClaimStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("NOT_CHECKED")
+                        .HasColumnName("claim_status");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DenominatorBasis")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("denominator_basis");
+
+                    b.Property<decimal>("EstimatedCost")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("estimated_cost");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<bool>("FallbackUsed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("fallback_used");
+
+                    b.Property<string>("FinancialRelevance")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("financial_relevance");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<int>("InputTokens")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("en")
+                        .HasColumnName("language");
+
+                    b.Property<bool>("MemberAiProcessingConsent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("member_ai_processing_consent");
+
+                    b.Property<string>("MemberId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("ModelUsed")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model_used");
+
+                    b.Property<string>("NormalizedQuestion")
+                        .HasColumnType("text")
+                        .HasColumnName("normalized_question");
+
+                    b.Property<string>("NormalizedScenarioKey")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("normalized_scenario_key");
+
+                    b.Property<int>("OutputTokens")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("output_tokens");
+
+                    b.Property<Guid?>("ParentAnalysisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_analysis_id");
+
+                    b.Property<bool>("PortfolioAnalysisOptIn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("portfolio_analysis_opt_in");
+
+                    b.Property<DateTimeOffset?>("PortfolioSnapshotCapturedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("portfolio_snapshot_captured_at");
+
+                    b.Property<Guid?>("PortfolioSnapshotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("portfolio_snapshot_id");
+
+                    b.Property<string>("PortfolioSnapshotVersion")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("portfolio_snapshot_version");
+
+                    b.Property<string>("PrimaryIntent")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("primary_intent");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("ProviderUsed")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("provider_used");
+
+                    b.Property<string>("QuestionText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("question_text");
+
+                    b.Property<string>("SchemaVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("schema_version");
+
+                    b.Property<string>("SecondaryIntentsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("secondary_intents");
+
+                    b.Property<string>("SectorTaxonomyVersion")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("sector_taxonomy_version");
+
+                    b.Property<string>("StageStatesJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("stage_states");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TimeFramingJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("time_framing");
+
+                    b.HasKey("AnalysisId");
+
+                    b.HasIndex("ParentAnalysisId")
+                        .HasDatabaseName("idx_cb_analyses_parent");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("idx_cb_analyses_status");
+
+                    b.HasIndex("MemberId", "CreatedAt")
+                        .HasDatabaseName("idx_cb_analyses_member_created");
+
+                    b.HasIndex("MemberId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cb_analyses_idempotency");
+
+                    b.ToTable("crystal_ball_analyses", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallFeedback", b =>
+                {
+                    b.Property<Guid>("FeedbackId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("feedback_id");
+
+                    b.Property<Guid>("AnalysisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("analysis_id");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer")
+                        .HasColumnName("rating");
+
+                    b.HasKey("FeedbackId");
+
+                    b.HasIndex("AnalysisId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cb_feedback_analysis");
+
+                    b.ToTable("crystal_ball_feedback", "public", t =>
+                        {
+                            t.HasCheckConstraint("CK_crystal_ball_feedback_rating", "rating BETWEEN 1 AND 5");
+                        });
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallHistoricalEvent", b =>
+                {
+                    b.Property<Guid>("HistoricalEventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("historical_event_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<DateOnly?>("EventEndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("event_end_date");
+
+                    b.Property<string>("EventName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("event_name");
+
+                    b.Property<DateOnly?>("EventStartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("event_start_date");
+
+                    b.Property<string>("EventType")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("event_type");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("ReferenceKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("reference_key");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("HistoricalEventId");
+
+                    b.HasIndex("ReferenceKey")
+                        .IsUnique();
+
+                    b.ToTable("crystal_ball_historical_events", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallHistoricalEventReference", b =>
+                {
+                    b.Property<Guid>("ReferenceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_id");
+
+                    b.Property<Guid>("AnalysisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("analysis_id");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("EventName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("event_name");
+
+                    b.Property<string>("EventType")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("event_type");
+
+                    b.Property<Guid?>("HistoricalEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("historical_event_id");
+
+                    b.Property<bool>("IsVerified")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_verified");
+
+                    b.Property<string>("ReferenceKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("reference_key");
+
+                    b.HasKey("ReferenceId");
+
+                    b.HasIndex("AnalysisId")
+                        .HasDatabaseName("idx_cb_historical_event_references_analysis");
+
+                    b.HasIndex("HistoricalEventId");
+
+                    b.ToTable("crystal_ball_historical_event_references", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallPortfolioImpact", b =>
+                {
+                    b.Property<Guid>("ImpactId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("impact_id");
+
+                    b.Property<string>("AssetIdentifier")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("asset_identifier");
+
+                    b.Property<string>("AssetIdentifierType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("asset_identifier_type");
+
+                    b.Property<string>("AssetType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("asset_type");
+
+                    b.Property<string>("DataCompleteness")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("data_completeness");
+
+                    b.Property<decimal?>("ExposurePriorityScore")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("exposure_priority_score");
+
+                    b.Property<Guid?>("HoldingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("holding_id");
+
+                    b.Property<string>("HoldingName")
+                        .HasColumnType("text")
+                        .HasColumnName("holding_name");
+
+                    b.Property<string>("ImpactDirection")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("impact_direction");
+
+                    b.Property<string>("MonitoringTriggersJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("monitoring_triggers");
+
+                    b.Property<int?>("OmmSectorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("omm_sector_id");
+
+                    b.Property<int?>("OmmSubsectorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("omm_subsector_id");
+
+                    b.Property<string>("OpportunityOrRisk")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("opportunity_or_risk");
+
+                    b.Property<decimal?>("PortfolioWeight")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("portfolio_weight");
+
+                    b.Property<string>("Rationale")
+                        .HasColumnType("text")
+                        .HasColumnName("rationale");
+
+                    b.Property<Guid>("ScenarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scenario_id");
+
+                    b.Property<string>("ScenarioSensitivity")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("scenario_sensitivity");
+
+                    b.Property<string>("SubsectorCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("subsector_code");
+
+                    b.HasKey("ImpactId");
+
+                    b.HasIndex("HoldingId")
+                        .HasDatabaseName("idx_cb_portfolio_impacts_holding");
+
+                    b.HasIndex("OmmSectorId");
+
+                    b.HasIndex("OmmSubsectorId")
+                        .HasDatabaseName("idx_cb_portfolio_impacts_subsector");
+
+                    b.HasIndex("ScenarioId")
+                        .HasDatabaseName("idx_cb_portfolio_impacts_scenario");
+
+                    b.ToTable("crystal_ball_portfolio_impacts", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallRecommendation", b =>
+                {
+                    b.Property<Guid>("RecommendationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("recommendation_id");
+
+                    b.Property<string>("ConditionsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("conditions");
+
+                    b.Property<string>("Confidence")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("confidence");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Rationale")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("rationale");
+
+                    b.Property<string>("RecommendationAction")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("recommendation_action");
+
+                    b.Property<Guid>("ScenarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scenario_id");
+
+                    b.Property<string>("SuggestedAction")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("suggested_action");
+
+                    b.Property<string>("SuitabilityStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("suitability_status");
+
+                    b.HasKey("RecommendationId");
+
+                    b.HasIndex("ScenarioId");
+
+                    b.ToTable("crystal_ball_recommendations", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallScenario", b =>
+                {
+                    b.Property<Guid>("ScenarioId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("scenario_id");
+
+                    b.Property<string>("AnalysisConfidence")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("analysis_confidence");
+
+                    b.Property<Guid>("AnalysisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("analysis_id");
+
+                    b.Property<string>("BaseCase")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("base_case");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Disclaimer")
+                        .HasColumnType("text")
+                        .HasColumnName("disclaimer");
+
+                    b.Property<string>("DownsideCase")
+                        .HasColumnType("text")
+                        .HasColumnName("downside_case");
+
+                    b.Property<string>("MonitoringPlanJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("monitoring_plan");
+
+                    b.Property<string>("OverallMarketImpact")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("overall_market_impact");
+
+                    b.Property<string>("ScenarioFamily")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("scenario_family");
+
+                    b.Property<string>("ScenarioLabel")
+                        .HasColumnType("text")
+                        .HasColumnName("scenario_label");
+
+                    b.Property<string>("ScenarioTitle")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("scenario_title");
+
+                    b.Property<string>("ScenarioType")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("scenario_type");
+
+                    b.Property<decimal?>("ScenarioTypeConfidence")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("numeric(4,3)")
+                        .HasColumnName("scenario_type_confidence");
+
+                    b.Property<string>("ScenarioTypeSource")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("scenario_type_source");
+
+                    b.Property<string>("ScenarioVariant")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("scenario_variant");
+
+                    b.Property<string>("SectorTaxonomyVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("sector_taxonomy_version");
+
+                    b.Property<string>("TimeHorizon")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("time_horizon");
+
+                    b.Property<string>("UnverifiedClaimPathsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("unverified_claim_paths");
+
+                    b.Property<string>("UpsideCase")
+                        .HasColumnType("text")
+                        .HasColumnName("upside_case");
+
+                    b.HasKey("ScenarioId");
+
+                    b.HasIndex("AnalysisId");
+
+                    b.ToTable("crystal_ball_scenarios", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallScenarioEdge", b =>
+                {
+                    b.Property<Guid>("EdgeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("edge_id");
+
+                    b.Property<Guid>("FromNodeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("from_node_id");
+
+                    b.Property<string>("ImpactDirection")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("impact_direction");
+
+                    b.Property<string>("ImpactStrength")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("impact_strength");
+
+                    b.Property<string>("Rationale")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("rationale");
+
+                    b.Property<string>("Relationship")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("relationship");
+
+                    b.Property<Guid>("ScenarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scenario_id");
+
+                    b.Property<Guid>("ToNodeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("to_node_id");
+
+                    b.HasKey("EdgeId");
+
+                    b.HasIndex("FromNodeId")
+                        .HasDatabaseName("idx_cb_scenario_edges_from_node");
+
+                    b.HasIndex("ScenarioId")
+                        .HasDatabaseName("idx_cb_scenario_edges_scenario");
+
+                    b.HasIndex("ToNodeId")
+                        .HasDatabaseName("idx_cb_scenario_edges_to_node");
+
+                    b.ToTable("crystal_ball_scenario_edges", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallScenarioNode", b =>
+                {
+                    b.Property<Guid>("NodeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("node_id");
+
+                    b.Property<string>("CommodityCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("commodity_code");
+
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("country_code");
+
+                    b.Property<string>("CurrencyCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("currency_code");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("label");
+
+                    b.Property<string>("NodeType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("node_type");
+
+                    b.Property<int?>("OmmSectorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("omm_sector_id");
+
+                    b.Property<int?>("OmmSubsectorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("omm_subsector_id");
+
+                    b.Property<Guid>("ScenarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scenario_id");
+
+                    b.Property<string>("Ticker")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("ticker");
+
+                    b.HasKey("NodeId");
+
+                    b.HasIndex("OmmSectorId")
+                        .HasDatabaseName("idx_cb_scenario_nodes_sector");
+
+                    b.HasIndex("OmmSubsectorId")
+                        .HasDatabaseName("idx_cb_scenario_nodes_subsector");
+
+                    b.HasIndex("ScenarioId")
+                        .HasDatabaseName("idx_cb_scenario_nodes_scenario");
+
+                    b.ToTable("crystal_ball_scenario_nodes", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallSectorImpact", b =>
+                {
+                    b.Property<Guid>("ImpactId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("impact_id");
+
+                    b.Property<string>("Confidence")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("confidence");
+
+                    b.Property<string>("ImpactDirection")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("impact_direction");
+
+                    b.Property<string>("ImpactStrength")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("impact_strength");
+
+                    b.Property<string>("MonitoringTriggersJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("monitoring_triggers");
+
+                    b.Property<int>("OmmSectorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("omm_sector_id");
+
+                    b.Property<int?>("OmmSubsectorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("omm_subsector_id");
+
+                    b.Property<string>("OpportunityOrRisk")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("opportunity_or_risk");
+
+                    b.Property<string>("Rationale")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("rationale");
+
+                    b.Property<Guid>("ScenarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scenario_id");
+
+                    b.Property<string>("SubsectorCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("subsector_code");
+
+                    b.Property<string>("TimeHorizon")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("time_horizon");
+
+                    b.HasKey("ImpactId");
+
+                    b.HasIndex("OmmSectorId")
+                        .HasDatabaseName("idx_cb_sector_impacts_sector");
+
+                    b.HasIndex("OmmSubsectorId")
+                        .HasDatabaseName("idx_cb_sector_impacts_subsector");
+
+                    b.HasIndex("ScenarioId")
+                        .HasDatabaseName("idx_cb_sector_impacts_scenario");
+
+                    b.ToTable("crystal_ball_sector_impacts", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallSource", b =>
+                {
+                    b.Property<Guid>("SourceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<Guid>("AnalysisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("analysis_id");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("Publisher")
+                        .HasColumnType("text")
+                        .HasColumnName("publisher");
+
+                    b.Property<string>("Reliability")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("reliability");
+
+                    b.Property<DateTimeOffset>("RetrievedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retrieved_at");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("source_type");
+
+                    b.Property<string>("Title")
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Url")
+                        .HasColumnType("text")
+                        .HasColumnName("url");
+
+                    b.Property<string>("UsedFor")
+                        .HasColumnType("text")
+                        .HasColumnName("used_for");
+
+                    b.HasKey("SourceId");
+
+                    b.HasIndex("AnalysisId");
+
+                    b.ToTable("crystal_ball_sources", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallStockSectorMapping", b =>
+                {
+                    b.Property<Guid>("MappingId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("mapping_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("deleted_by_user_id");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_deleted");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("modified_by_user_id");
+
+                    b.Property<decimal>("RelevanceScore")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("numeric(4,3)")
+                        .HasColumnName("relevance_score");
+
+                    b.Property<string>("ScenarioTheme")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("scenario_theme");
+
+                    b.Property<int>("SectorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sector_id");
+
+                    b.Property<int>("StockId")
+                        .HasColumnType("integer")
+                        .HasColumnName("stock_id");
+
+                    b.Property<int?>("SubSectorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("subsector_id");
+
+                    b.HasKey("MappingId");
+
+                    b.HasIndex("SectorId");
+
+                    b.HasIndex("SubSectorId");
+
+                    b.HasIndex("IsActive", "StockId")
+                        .HasDatabaseName("idx_cb_stock_sector_mappings_active_stock");
+
+                    b.HasIndex("StockId", "ScenarioTheme")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cb_stock_sector_mappings_stock_theme")
+                        .HasFilter("\"is_deleted\" = FALSE");
+
+                    b.ToTable("crystal_ball_stock_sector_mappings", "public", t =>
+                        {
+                            t.HasCheckConstraint("ck_cb_stock_sector_mappings_relevance_score", "\"relevance_score\" >= 0 AND \"relevance_score\" <= 1");
+                        });
+                });
+
             modelBuilder.Entity("OMM.Shared.DecisionSupport.DecisionPathwayRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3287,232 +4438,6 @@ namespace OMM.Public.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("OMM.Shared.Models.Phase5.Phase5EventTypeRule", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(160)
-                        .HasColumnType("character varying(160)");
-
-                    b.Property<DateTimeOffset>("EffectiveFrom")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset?>("EffectiveTo")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("IsSensitive")
-                        .HasColumnType("boolean");
-
-                    b.Property<int>("Version")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Code", "Version")
-                        .IsUnique();
-
-                    b.HasIndex("IsActive", "EffectiveFrom", "EffectiveTo");
-
-                    b.ToTable("Phase5EventTypeRule", "public");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Code = "RATE_CHANGE",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            DisplayName = "Interest-rate change",
-                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            IsActive = true,
-                            IsSensitive = false,
-                            Version = 1
-                        },
-                        new
-                        {
-                            Id = 2,
-                            Code = "COMMODITY_MOVE",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            DisplayName = "Commodity price movement",
-                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            IsActive = true,
-                            IsSensitive = false,
-                            Version = 1
-                        },
-                        new
-                        {
-                            Id = 3,
-                            Code = "GOVERNANCE_EVENT",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            DisplayName = "Governance or regulatory event",
-                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            IsActive = true,
-                            IsSensitive = true,
-                            Version = 1
-                        });
-                });
-
-            modelBuilder.Entity("OMM.Shared.Models.Phase5.Phase5ImpactRule", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("Assumptions")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("CreatedByUserId")
-                        .HasColumnType("text");
-
-                    b.Property<string>("Direction")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<DateTimeOffset>("EffectiveFrom")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset?>("EffectiveTo")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("EventTypeRuleId")
-                        .HasColumnType("integer");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("MalaysiaRelevant")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("SourceEntityKey")
-                        .IsRequired()
-                        .HasMaxLength(160)
-                        .HasColumnType("character varying(160)");
-
-                    b.Property<string>("SourceEntityType")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<string>("Strength")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<string>("TargetEntityKey")
-                        .IsRequired()
-                        .HasMaxLength(160)
-                        .HasColumnType("character varying(160)");
-
-                    b.Property<string>("TargetEntityType")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<string>("TimeHorizon")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
-
-                    b.Property<string>("TransmissionMechanism")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<int>("Version")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("IsActive", "EffectiveFrom", "EffectiveTo");
-
-                    b.HasIndex("EventTypeRuleId", "SourceEntityType", "SourceEntityKey", "TargetEntityType", "TargetEntityKey", "Version")
-                        .IsUnique();
-
-                    b.ToTable("Phase5ImpactRule", "public");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1L,
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            CreatedByUserId = "system",
-                            Direction = "Mixed",
-                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            EventTypeRuleId = 1,
-                            IsActive = true,
-                            MalaysiaRelevant = true,
-                            SourceEntityKey = "POLICY_RATE",
-                            SourceEntityType = "Rate",
-                            Strength = "Moderate",
-                            TargetEntityKey = "BANKING",
-                            TargetEntityType = "Sector",
-                            TimeHorizon = "MediumTerm",
-                            TransmissionMechanism = "Funding cost and credit demand",
-                            Version = 1
-                        },
-                        new
-                        {
-                            Id = 2L,
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            CreatedByUserId = "system",
-                            Direction = "Positive",
-                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            EventTypeRuleId = 2,
-                            IsActive = true,
-                            MalaysiaRelevant = true,
-                            SourceEntityKey = "CRUDE_PALM_OIL",
-                            SourceEntityType = "Commodity",
-                            Strength = "Moderate",
-                            TargetEntityKey = "PLANTATION",
-                            TargetEntityType = "Sector",
-                            TimeHorizon = "ShortTerm",
-                            TransmissionMechanism = "Export revenue and margin",
-                            Version = 1
-                        },
-                        new
-                        {
-                            Id = 3L,
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            CreatedByUserId = "system",
-                            Direction = "Negative",
-                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            EventTypeRuleId = 3,
-                            IsActive = true,
-                            MalaysiaRelevant = true,
-                            SourceEntityKey = "REGULATORY_ACTION",
-                            SourceEntityType = "Event",
-                            Strength = "Material",
-                            TargetEntityKey = "EXPOSURE_REVIEW",
-                            TargetEntityType = "Portfolio",
-                            TimeHorizon = "ShortTerm",
-                            TransmissionMechanism = "Uncertainty and valuation sensitivity",
-                            Version = 1
-                        });
-                });
-
             modelBuilder.Entity("OMM.Shared.Models.Phase5.SubscriptionChangeEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -4252,6 +5177,204 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallAiAttempt", b =>
+                {
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallAnalysis", "Analysis")
+                        .WithMany("AiAttempts")
+                        .HasForeignKey("AnalysisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Analysis");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallAnalysis", b =>
+                {
+                    b.HasOne("OMM.Public.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallFeedback", b =>
+                {
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallAnalysis", "Analysis")
+                        .WithMany("Feedback")
+                        .HasForeignKey("AnalysisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Analysis");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallHistoricalEventReference", b =>
+                {
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallAnalysis", "Analysis")
+                        .WithMany("HistoricalEventReferences")
+                        .HasForeignKey("AnalysisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallHistoricalEvent", null)
+                        .WithMany()
+                        .HasForeignKey("HistoricalEventId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Analysis");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallPortfolioImpact", b =>
+                {
+                    b.HasOne("OMM.Public.Data.Entities.MinePositionEntity", null)
+                        .WithMany()
+                        .HasForeignKey("HoldingId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Sector", null)
+                        .WithMany()
+                        .HasForeignKey("OmmSectorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.SubSector", null)
+                        .WithMany()
+                        .HasForeignKey("OmmSubsectorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallScenario", "Scenario")
+                        .WithMany("PortfolioImpacts")
+                        .HasForeignKey("ScenarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Scenario");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallRecommendation", b =>
+                {
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallScenario", "Scenario")
+                        .WithMany("Recommendations")
+                        .HasForeignKey("ScenarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Scenario");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallScenario", b =>
+                {
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallAnalysis", "Analysis")
+                        .WithMany("Scenarios")
+                        .HasForeignKey("AnalysisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Analysis");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallScenarioEdge", b =>
+                {
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallScenarioNode", null)
+                        .WithMany()
+                        .HasForeignKey("FromNodeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallScenario", "Scenario")
+                        .WithMany("Edges")
+                        .HasForeignKey("ScenarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallScenarioNode", null)
+                        .WithMany()
+                        .HasForeignKey("ToNodeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Scenario");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallScenarioNode", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.Sector", null)
+                        .WithMany()
+                        .HasForeignKey("OmmSectorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.SubSector", null)
+                        .WithMany()
+                        .HasForeignKey("OmmSubsectorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallScenario", "Scenario")
+                        .WithMany("Nodes")
+                        .HasForeignKey("ScenarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Scenario");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallSectorImpact", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.Sector", null)
+                        .WithMany()
+                        .HasForeignKey("OmmSectorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Shared.Models.MasterData.SubSector", null)
+                        .WithMany()
+                        .HasForeignKey("OmmSubsectorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallScenario", "Scenario")
+                        .WithMany("SectorImpacts")
+                        .HasForeignKey("ScenarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Scenario");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallSource", b =>
+                {
+                    b.HasOne("OMM.Shared.CrystalBall.CrystalBallAnalysis", "Analysis")
+                        .WithMany("Sources")
+                        .HasForeignKey("AnalysisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Analysis");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallStockSectorMapping", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.Sector", "Sector")
+                        .WithMany()
+                        .HasForeignKey("SectorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", "Stock")
+                        .WithMany()
+                        .HasForeignKey("StockId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Shared.Models.MasterData.SubSector", "SubSector")
+                        .WithMany()
+                        .HasForeignKey("SubSectorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Sector");
+
+                    b.Navigation("Stock");
+
+                    b.Navigation("SubSector");
+                });
+
             modelBuilder.Entity("OMM.Shared.Models.MasterData.Exchange", b =>
                 {
                     b.HasOne("OMM.Shared.Models.MasterData.Country", "Country")
@@ -4438,15 +5561,6 @@ namespace OMM.Public.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
-            modelBuilder.Entity("OMM.Shared.Models.Phase5.Phase5ImpactRule", b =>
-                {
-                    b.HasOne("OMM.Shared.Models.Phase5.Phase5EventTypeRule", null)
-                        .WithMany()
-                        .HasForeignKey("EventTypeRuleId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("OMM.Shared.Models.Phase5.SubscriptionChangeEvent", b =>
                 {
                     b.HasOne("OMM.Shared.Models.Phase5.MemberSubscription", null)
@@ -4529,6 +5643,32 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("Positions");
 
                     b.Navigation("YieldHistories");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallAnalysis", b =>
+                {
+                    b.Navigation("AiAttempts");
+
+                    b.Navigation("Feedback");
+
+                    b.Navigation("HistoricalEventReferences");
+
+                    b.Navigation("Scenarios");
+
+                    b.Navigation("Sources");
+                });
+
+            modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallScenario", b =>
+                {
+                    b.Navigation("Edges");
+
+                    b.Navigation("Nodes");
+
+                    b.Navigation("PortfolioImpacts");
+
+                    b.Navigation("Recommendations");
+
+                    b.Navigation("SectorImpacts");
                 });
 
             modelBuilder.Entity("OMM.Shared.Models.MasterData.Country", b =>

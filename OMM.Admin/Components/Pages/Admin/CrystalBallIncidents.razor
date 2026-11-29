@@ -1,0 +1,457 @@
+@page "/admin/crystal-ball-incidents"
+@layout AdminLayout
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "RequireAdminRole")]
+@using System.Data.Common
+@using System.Globalization
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Options
+@using OMM.Admin.Services.Admin
+@using OMM.Shared.CrystalBall
+@inject ICrystalBallIncidentService IncidentService
+@inject ICrystalBallRuntimeControlService RuntimeControlService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IOptions<CrystalBallAiOptions> AiOptions
+@inject ILogger<CrystalBallIncidents> Logger
+
+<PageTitle>Crystal Ball Incidents - OMM Admin</PageTitle>
+
+<div class="container-fluid p-0">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1">Crystal Ball Incidents</h1>
+            <p class="text-muted mb-0">Manage provider incidents and shared runtime controls across application instances.</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="LoadAsync" disabled="@_isLoading">
+            <i class="ti ti-refresh @(_isLoading ? "ti-spin" : string.Empty)" aria-hidden="true"></i>
+            <span>Refresh</span>
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            <div class="fw-semibold">Incident management is unavailable</div>
+            <div>@_errorMessage</div>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="alert alert-success" role="status">@_statusMessage</div>
+    }
+
+    @if (_isLoading && _incidents.Count == 0)
+    {
+        <div class="text-center py-5" role="status">
+            <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span>
+            <div class="text-muted mt-2">Loading incident data...</div>
+        </div>
+    }
+    else
+    {
+        @if (ActiveIncidents.Count > 0)
+        {
+            <div class="alert alert-warning d-flex flex-column gap-2 mb-4" role="alert">
+                <div><span class="badge text-bg-warning">Active incidents · @ActiveIncidents.Count</span></div>
+                <div>One or more Crystal Ball incidents remain open. Review model failure counts and recovery signals below.</div>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var incident in ActiveIncidents.Take(3))
+                    {
+                        <span class="small fw-semibold">@incident.Provider@(incident.Model is null ? string.Empty : $" / {incident.Model}"): @incident.Summary</span>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="row g-4 mb-4">
+            <div class="col-12 col-xl-5">
+                <section class="card border h-100" aria-labelledby="create-incident-title">
+                    <div class="card-header bg-white">
+                        <h2 id="create-incident-title" class="h5 mb-0">Create incident</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label for="incident-provider" class="form-label">Provider</label>
+                            <select id="incident-provider" class="form-select" @bind="_incidentForm.Provider">
+                                <option value="Gemini">Gemini</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="incident-model" class="form-label">Affected model <span class="text-muted fw-normal">(optional)</span></label>
+                            <select id="incident-model" class="form-select" @bind="_incidentForm.Model">
+                                <option value="">All provider models</option>
+                                @foreach (var model in ConfiguredModels)
+                                {
+                                    <option value="@model">@model</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="incident-severity" class="form-label">Severity</label>
+                            <select id="incident-severity" class="form-select" @bind="_incidentForm.Severity">
+                                <option value="LOW">Low</option>
+                                <option value="MEDIUM">Medium</option>
+                                <option value="HIGH">High</option>
+                                <option value="CRITICAL">Critical</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="incident-summary" class="form-label">Incident summary</label>
+                            <textarea id="incident-summary" class="form-control" rows="3" maxlength="500" @bind="_incidentForm.Summary"></textarea>
+                        </div>
+                        <button type="button" class="btn btn-primary" @onclick="CreateIncidentAsync" disabled="@_isSaving">
+                            @if (_isSaving)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                            }
+                            Create incident
+                        </button>
+                    </div>
+                </section>
+            </div>
+            <div class="col-12 col-xl-7">
+                <section class="card border h-100" aria-labelledby="runtime-controls-title">
+                    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <h2 id="runtime-controls-title" class="h5 mb-0">Runtime controls</h2>
+                        <span class="small text-muted">Changes are shared through PostgreSQL and apply on the next AI request.</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-check form-switch mb-3">
+                            <input id="provider-disabled" class="form-check-input" type="checkbox" @bind="_providerDisabled" />
+                            <label for="provider-disabled" class="form-check-label">Disable Crystal Ball provider</label>
+                        </div>
+
+                        <h3 class="h6 fw-semibold">Disabled models</h3>
+                        @if (ConfiguredModels.Count == 0)
+                        {
+                            <p class="text-muted small">No routed models are configured.</p>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-wrap gap-3 mb-3">
+                                @foreach (var model in ConfiguredModels)
+                                {
+                                    <div class="form-check" @key="model">
+                                        <input id="disabled-model-@model" class="form-check-input" type="checkbox"
+                                               checked="@_disabledModels.Contains(model)"
+                                               @onchange="args => SetModelDisabled(model, args.Value is true)" />
+                                        <label class="form-check-label" for="disabled-model-@model">@model</label>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <h3 class="h6 fw-semibold">Primary model routing</h3>
+                        @foreach (var (purpose, routing) in AiOptions.Value.ModelRouting.OrderBy(pair => pair.Key))
+                        {
+                            <div class="mb-3">
+                                <label for="route-@purpose" class="form-label">@purpose</label>
+                                <select id="route-@purpose" class="form-select" value="@GetPrimaryModel(purpose, routing.Primary)"
+                                        @onchange="args => SetPrimaryModel(purpose, args.Value?.ToString())">
+                                    @foreach (var model in GetPurposeModels(routing))
+                                    {
+                                        <option value="@model">@model</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+                        <button type="button" class="btn btn-primary" @onclick="SaveRuntimeControlsAsync" disabled="@_isSaving">
+                            Save runtime controls
+                        </button>
+                        <hr />
+                        <h3 class="h6 fw-semibold">Configured resilience</h3>
+                        <div class="small text-muted">
+                            <div>Retry delay: @AiOptions.Value.Retry.InitialDelaySeconds–@AiOptions.Value.Retry.MaxDelaySeconds seconds · jitter @(AiOptions.Value.Retry.UseJitter ? "enabled" : "disabled")</div>
+                            <div>Circuit thresholds: provider @AiOptions.Value.CircuitBreaker.ProviderFailureThreshold, schema @AiOptions.Value.CircuitBreaker.SchemaFailureThreshold · open @AiOptions.Value.CircuitBreaker.OpenDurationSeconds seconds</div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <section class="card border" aria-labelledby="incident-history-title">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <h2 id="incident-history-title" class="h5 mb-0">Incident history</h2>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Incident filter">
+                    <button type="button" class="btn @(!_showResolved ? "btn-primary" : "btn-outline-primary")" @onclick="() => _showResolved = false">Active (@ActiveIncidents.Count)</button>
+                    <button type="button" class="btn @(_showResolved ? "btn-primary" : "btn-outline-primary")" @onclick="() => _showResolved = true">Resolved (@_incidents.Count(item => item.IsResolved))</button>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Incident</th><th>Provider / model</th><th>Opened (UTC)</th><th>Failures</th><th>Recovery</th><th>Resolution</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var incident in DisplayedIncidents)
+                        {
+                            <tr @key="incident.IncidentId">
+                                <td>
+                                    <span class="badge @SeverityBadge(incident.Severity)">@incident.Severity</span>
+                                    <div class="fw-semibold mt-1">@incident.Summary</div>
+                                    <div class="small text-muted">@incident.IncidentId.ToString("N")[..12]</div>
+                                </td>
+                                <td><div class="fw-semibold">@incident.Provider</div><div class="small text-muted">@(incident.Model ?? "All models")</div></td>
+                                <td class="text-nowrap">@incident.OpenedAtUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                                <td>
+                                    <div class="fw-semibold">@incident.FailureCount.ToString("N0")</div>
+                                    @if (incident.LastFailureAtUtc is DateTimeOffset lastFailure)
+                                    {
+                                        <div class="small text-muted">Last @lastFailure.ToString("HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (incident.RecoveryAtUtc is DateTimeOffset recovery)
+                                    {
+                                        <div>@recovery.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)</div>
+                                        <div class="small text-muted">Recovered after @FormatDuration(incident.RecoveryTime)</div>
+                                    }
+                                    else if (incident.IsResolved)
+                                    {
+                                        <div>Not observed</div>
+                                        <div class="small text-muted">Resolved after @FormatDuration(incident.RecoveryTime)</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Awaiting recovery</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!incident.IsResolved)
+                                    {
+                                        <div class="d-flex flex-column gap-2">
+                                            <textarea class="form-control form-control-sm" rows="2" maxlength="1000" placeholder="Resolution notes (optional)" @bind="_resolutionNotes[incident.IncidentId]"></textarea>
+                                            <button type="button" class="btn btn-sm btn-outline-success align-self-start" @onclick="() => ResolveIncidentAsync(incident.IncidentId)" disabled="@_isSaving">Resolve</button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div>@incident.ResolvedAtUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)</div>
+                                        <div class="small text-muted">@incident.ResolutionNotes</div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        @if (DisplayedIncidents.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-center text-muted py-4">No @(_showResolved ? "resolved" : "active") incidents found.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private sealed class IncidentForm
+    {
+        public string Provider { get; set; } = "Gemini";
+        public string Model { get; set; } = string.Empty;
+        public string Severity { get; set; } = "MEDIUM";
+        public string Summary { get; set; } = string.Empty;
+    }
+
+    private IReadOnlyList<CrystalBallIncidentRecord> _incidents = [];
+    private readonly Dictionary<Guid, string> _resolutionNotes = [];
+    private readonly Dictionary<string, string> _primaryOverrides = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _disabledModels = new(StringComparer.OrdinalIgnoreCase);
+    private IncidentForm _incidentForm = new();
+    private string? _actorUserId;
+    private string? _errorMessage;
+    private string? _statusMessage;
+    private bool _providerDisabled;
+    private bool _showResolved;
+    private bool _isLoading = true;
+    private bool _isSaving;
+
+    private IReadOnlyList<string> ConfiguredModels => AiOptions.Value.ModelRouting.Values
+        .SelectMany(routing => routing.Fallbacks.Append(routing.Primary))
+        .Where(model => !string.IsNullOrWhiteSpace(model))
+        .Select(model => model.Trim())
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(model => model, StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    private IReadOnlyList<CrystalBallIncidentRecord> ActiveIncidents => _incidents.Where(item => !item.IsResolved).ToArray();
+    private IReadOnlyList<CrystalBallIncidentRecord> DisplayedIncidents => _incidents.Where(item => item.IsResolved == _showResolved).ToArray();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _actorUserId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            _incidents = await IncidentService.GetIncidentsAsync();
+            var controls = await RuntimeControlService.GetAsync();
+            _providerDisabled = controls.ProviderDisabled;
+            _disabledModels.Clear();
+            _disabledModels.UnionWith(controls.DisabledModels);
+            _primaryOverrides.Clear();
+            foreach (var (purpose, routing) in AiOptions.Value.ModelRouting)
+            {
+                _primaryOverrides[purpose] = controls.PrimaryModelOverrides.GetValueOrDefault(purpose, routing.Primary);
+            }
+
+            _resolutionNotes.Clear();
+            foreach (var incident in _incidents.Where(item => !item.IsResolved))
+            {
+                _resolutionNotes[incident.IncidentId] = string.Empty;
+            }
+        }
+        catch (DbException exception)
+        {
+            Logger.LogError(exception, "Unable to load Crystal Ball incident management data.");
+            _errorMessage = "The Crystal Ball tables or runtime settings could not be loaded. Confirm the latest migration is applied and try again.";
+        }
+        catch (InvalidDataException exception)
+        {
+            Logger.LogCritical(exception, "Crystal Ball runtime controls could not be validated.");
+            _errorMessage = "Saved runtime controls are invalid. Correct the configuration before changing provider settings.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task CreateIncidentAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_incidentForm.Summary) || _incidentForm.Summary.Trim().Length > 500)
+        {
+            _errorMessage = "Enter an incident summary between 1 and 500 characters.";
+            return;
+        }
+
+        await RunSaveAsync(async () =>
+        {
+            await IncidentService.CreateAsync(
+                new CrystalBallIncidentDraft(
+                    _incidentForm.Provider,
+                    _incidentForm.Model,
+                    _incidentForm.Severity,
+                    _incidentForm.Summary),
+                _actorUserId);
+            _incidentForm = new IncidentForm();
+            _statusMessage = "Incident created.";
+            await LoadAsync();
+        });
+    }
+
+    private async Task ResolveIncidentAsync(Guid incidentId) => await RunSaveAsync(async () =>
+    {
+        await IncidentService.ResolveAsync(
+            incidentId,
+            _actorUserId,
+            _resolutionNotes.GetValueOrDefault(incidentId));
+        _statusMessage = "Incident resolved.";
+        await LoadAsync();
+    });
+
+    private async Task SaveRuntimeControlsAsync() => await RunSaveAsync(async () =>
+    {
+        var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (purpose, routing) in AiOptions.Value.ModelRouting)
+        {
+            var selected = _primaryOverrides.GetValueOrDefault(purpose, routing.Primary);
+            if (!string.Equals(selected, routing.Primary, StringComparison.OrdinalIgnoreCase))
+            {
+                overrides[purpose] = selected;
+            }
+        }
+
+        await RuntimeControlService.SaveAsync(
+            new CrystalBallRuntimeControls
+            {
+                ProviderDisabled = _providerDisabled,
+                DisabledModels = new HashSet<string>(_disabledModels, StringComparer.OrdinalIgnoreCase),
+                PrimaryModelOverrides = overrides
+            },
+            _actorUserId);
+        _statusMessage = "Runtime controls saved; changes apply to the next provider request.";
+    });
+
+    private async Task RunSaveAsync(Func<Task> action)
+    {
+        _isSaving = true;
+        _errorMessage = null;
+        _statusMessage = null;
+        try
+        {
+            await action();
+        }
+        catch (DbException exception)
+        {
+            Logger.LogError(exception, "Crystal Ball incident or runtime controls could not be saved.");
+            _errorMessage = "The change could not be saved because the database is unavailable.";
+        }
+        catch (InvalidDataException exception)
+        {
+            Logger.LogError(exception, "Invalid Crystal Ball runtime control update was rejected.");
+            _errorMessage = exception.Message;
+        }
+        catch (ArgumentException exception)
+        {
+            _errorMessage = exception.Message;
+        }
+        catch (InvalidOperationException exception)
+        {
+            _errorMessage = exception.Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void SetModelDisabled(string model, bool disabled)
+    {
+        if (disabled)
+        {
+            _disabledModels.Add(model);
+        }
+        else
+        {
+            _disabledModels.Remove(model);
+        }
+    }
+
+    private string GetPrimaryModel(string purpose, string configuredPrimary) =>
+        _primaryOverrides.GetValueOrDefault(purpose, configuredPrimary);
+
+    private void SetPrimaryModel(string purpose, string? selectedModel)
+    {
+        if (!string.IsNullOrWhiteSpace(selectedModel))
+        {
+            _primaryOverrides[purpose] = selectedModel;
+        }
+    }
+
+    private static IReadOnlyList<string> GetPurposeModels(ModelRoutingOptions routing) =>
+        routing.Fallbacks.Append(routing.Primary)
+            .Where(model => !string.IsNullOrWhiteSpace(model))
+            .Select(model => model.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(model => model, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    private static string SeverityBadge(string severity) => severity switch
+    {
+        "CRITICAL" => "text-bg-danger",
+        "HIGH" => "bg-danger-subtle text-danger",
+        "MEDIUM" => "bg-warning-subtle text-warning",
+        _ => "bg-secondary-subtle text-secondary"
+    };
+
+    private static string FormatDuration(TimeSpan? duration) => duration.HasValue
+        ? $"{Math.Max(0, (int)duration.Value.TotalHours)}h {duration.Value.Minutes}m"
+        : "-";
+}

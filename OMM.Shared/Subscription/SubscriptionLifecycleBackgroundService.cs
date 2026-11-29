@@ -34,6 +34,16 @@ public sealed class SubscriptionLifecycleBackgroundService(
             {
                 break;
             }
+            catch (SubscriptionLifecycleJobAlreadyRunningException ex)
+            {
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation(
+                        "Scheduled subscription lifecycle run skipped because job {CorrelationId} is already running (started at {StartedAt}).",
+                        ex.CorrelationId,
+                        ex.StartedAt);
+                }
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Unhandled error during scheduled subscription lifecycle processing.");

@@ -7,7 +7,7 @@ namespace OMM.Admin.Services.Admin;
 
 public static class InquiryEndpoints
 {
-    public static IEndpointRouteBuilder MapPhase5InquiryEndpoints(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapInquiryEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/admin/inquiries/{sessionId:long}/export", async (
                 long sessionId,

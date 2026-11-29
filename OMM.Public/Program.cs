@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -10,6 +10,7 @@ using OMM.Public.Components;
 using OMM.Public.Components.Account;
 using OMM.Public.Data;
 using OMM.Public.Services;
+using OMM.Public.Services.CrystalBall;
 using OMM.Shared.Database;
 using OMM.Shared.Infrastructure;
 using OMM.Shared.Infrastructure.Email;
@@ -31,6 +32,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IMineRepository, MineRepository>();
 builder.Services.AddScoped<DatabaseMineService>();
@@ -51,6 +53,8 @@ builder.Services.AddScoped<ISubscriptionNotificationDispatcher, PublicSubscripti
 builder.Services.AddScoped<IDecisionPathwayStore, EfDecisionPathwayStore>();
 builder.Services.AddScoped<IDecisionSignalCatalog, EfDecisionSignalCatalog>();
 builder.Services.AddScoped<IPortfolioContextProvider, PortfolioContextProvider>();
+builder.Services.AddScoped<OMM.Shared.CrystalBall.ICrystalBallJobService, OMM.Public.Services.CrystalBall.CrystalBallJobService>();
+builder.Services.AddScoped<OMM.Shared.CrystalBall.ICrystalBallRetrievalService, OMM.Public.Services.CrystalBall.CrystalBallRetrievalService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddDatabaseAvailability();
 builder.Services.AddDatabaseAlerting(builder.Configuration);
@@ -131,6 +135,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 
 builder.Services.AddSharedIdentityEmail<ApplicationUser>(builder.Configuration);
 builder.Services.AddSharedDecisionSupport(builder.Configuration);
+builder.Services.AddCrystalBallOrchestration<OMM.Public.Services.CrystalBall.CrystalBallOrchestrationService>();
 builder.Services.AddSharedSystemSettings();
 builder.Services.AddSingleton<IKlseStockLookupService, KlseStockLookupService>();
 
@@ -202,5 +207,6 @@ app.MapDatabaseHealthCheck();
 
 // Add additional endpoints required by the Identity /Account Razor components.
 app.MapAdditionalIdentityEndpoints();
+app.MapCrystalBallApi();
 
 app.Run();

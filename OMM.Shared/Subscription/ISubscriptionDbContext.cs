@@ -23,8 +23,6 @@ public interface ISubscriptionDbContext : IAsyncDisposable, IDisposable
     DbSet<Country> Countries { get; }
     DbSet<Sector> Sectors { get; }
     DbSet<Stock> Stocks { get; }
-    DbSet<Phase5EventTypeRule> Phase5EventTypeRules { get; }
-    DbSet<Phase5ImpactRule> Phase5ImpactRules { get; }
     DatabaseFacade Database { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

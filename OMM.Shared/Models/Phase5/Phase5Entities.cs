@@ -158,7 +158,6 @@ public sealed class InquirySession
     public DateTimeOffset? CompletedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
 }
-
 public sealed class InquiryTurn
 {
     public long Id { get; set; }
@@ -238,39 +237,4 @@ public sealed class InquiryTelemetryEvent
     public string PayloadJson { get; set; } = "{}";
     public DateTimeOffset OccurredAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
-}
-
-public sealed class Phase5EventTypeRule
-{
-    public int Id { get; set; }
-    public string Code { get; set; } = string.Empty;
-    public string DisplayName { get; set; } = string.Empty;
-    public bool IsSensitive { get; set; }
-    public bool IsActive { get; set; } = true;
-    public int Version { get; set; } = 1;
-    public DateTimeOffset EffectiveFrom { get; set; }
-    public DateTimeOffset? EffectiveTo { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-}
-
-public sealed class Phase5ImpactRule
-{
-    public long Id { get; set; }
-    public int EventTypeRuleId { get; set; }
-    public string SourceEntityType { get; set; } = string.Empty;
-    public string SourceEntityKey { get; set; } = string.Empty;
-    public string TargetEntityType { get; set; } = string.Empty;
-    public string TargetEntityKey { get; set; } = string.Empty;
-    public string TransmissionMechanism { get; set; } = string.Empty;
-    public string Direction { get; set; } = "Mixed";
-    public string Strength { get; set; } = "Moderate";
-    public string TimeHorizon { get; set; } = "MediumTerm";
-    public string? Assumptions { get; set; }
-    public bool MalaysiaRelevant { get; set; }
-    public bool IsActive { get; set; } = true;
-    public int Version { get; set; } = 1;
-    public DateTimeOffset EffectiveFrom { get; set; }
-    public DateTimeOffset? EffectiveTo { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-    public string? CreatedByUserId { get; set; }
 }

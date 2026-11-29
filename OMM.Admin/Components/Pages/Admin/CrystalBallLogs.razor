@@ -1,0 +1,246 @@
+@page "/admin/crystal-ball-logs"
+@layout AdminLayout
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "RequireAdminRole")]
+@using System.Data.Common
+@using System.Globalization
+@using OMM.Admin.Services.Admin
+@inject ICrystalBallAttemptLogService AttemptLogService
+@inject ILogger<CrystalBallLogs> Logger
+
+<PageTitle>Crystal Ball AI Logs - OMM Admin</PageTitle>
+
+<div class="container-fluid p-0">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1">Crystal Ball AI Logs</h1>
+            <p class="text-muted mb-0">Review analyses that failed or recorded a failed AI provider attempt.</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="SearchAsync" disabled="@_isLoading">
+            <i class="ti ti-refresh @(_isLoading ? "ti-spin" : string.Empty)" aria-hidden="true"></i>
+            <span>Refresh</span>
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_loadError))
+    {
+        <div class="alert alert-danger" role="alert">
+            <div class="fw-semibold">AI attempt logs are unavailable</div>
+            <div>@_loadError</div>
+        </div>
+    }
+
+    <section class="card border mb-4" aria-labelledby="attempt-search-title">
+        <div class="card-body">
+            <h2 id="attempt-search-title" class="h5">Search failed analyses</h2>
+            <form class="row g-2 align-items-end" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+                <div class="col-12 col-md-8">
+                    <label class="form-label" for="attempt-search">Analysis ID, status, error code, provider, model, or purpose</label>
+                    <input id="attempt-search" class="form-control" @bind="_searchText" @bind:event="oninput" maxlength="100" />
+                </div>
+                <div class="col-12 col-md-auto">
+                    <button class="btn btn-primary" type="submit" disabled="@_isLoading">
+                        <i class="ti ti-search me-1" aria-hidden="true"></i>Search
+                    </button>
+                </div>
+            </form>
+            <div class="form-text mt-2">Shows up to 100 matches from the last 30 days. Member IDs, questions, and raw provider error messages are not displayed.</div>
+        </div>
+    </section>
+
+    @if (_isLoading && _jobs.Count == 0)
+    {
+        <div class="text-center py-4" role="status">
+            <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span>
+            <div class="text-muted mt-2">Loading failed analyses...</div>
+        </div>
+    }
+    else
+    {
+        <section class="card border mb-4" aria-labelledby="failed-analysis-title">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 id="failed-analysis-title" class="h5 mb-0">Failed analyses and provider failures</h2>
+                <span class="small text-muted">@_jobs.Count.ToString("N0", CultureInfo.InvariantCulture) shown</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Analysis</th>
+                            <th>Status</th>
+                            <th>Created (UTC)</th>
+                            <th>Latest failed attempt (UTC)</th>
+                            <th class="text-end">Attempts</th>
+                            <th class="text-end">Failed</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var job in _jobs)
+                        {
+                            <tr class="@(SelectedJob?.AnalysisId == job.AnalysisId ? "table-active" : null)" @key="job.AnalysisId">
+                                <td>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-start" @onclick="() => LoadAttemptsAsync(job)">
+                                        <code title="@job.AnalysisId">@ShortId(job.AnalysisId)</code>
+                                    </button>
+                                </td>
+                                <td><span class="badge @JobStatusClass(job.Status)">@job.Status</span></td>
+                                <td class="text-nowrap">@FormatUtc(job.CreatedAtUtc)</td>
+                                <td class="text-nowrap">@(job.LatestFailureAtUtc.HasValue ? FormatUtc(job.LatestFailureAtUtc.Value) : "-")</td>
+                                <td class="text-end">@job.AttemptCount.ToString("N0", CultureInfo.InvariantCulture)</td>
+                                <td class="text-end">@job.FailedAttemptCount.ToString("N0", CultureInfo.InvariantCulture)</td>
+                            </tr>
+                        }
+                        @if (_jobs.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-center text-muted py-4">No failed analyses match this search in the last 30 days.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+
+    @if (SelectedJob is { } selectedJob)
+    {
+        <section class="card border" aria-labelledby="attempt-history-title">
+            <div class="card-header bg-white">
+                <h2 id="attempt-history-title" class="h5 mb-0">Attempt history for <code title="@selectedJob.AnalysisId">@ShortId(selectedJob.AnalysisId)</code></h2>
+            </div>
+            @if (_attempts.Count == 0)
+            {
+                <div class="card-body text-muted">No AI provider attempts were recorded for this analysis.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle table-sm mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Time (UTC)</th>
+                                <th>Purpose</th>
+                                <th>Provider / model</th>
+                                <th>Attempt</th>
+                                <th>Result</th>
+                                <th>Latency</th>
+                                <th>Tokens (in / out)</th>
+                                <th>Est. cost</th>
+                                <th>Prompt / schema</th>
+                                <th>Error code</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var attempt in _attempts)
+                            {
+                                <tr @key="(attempt.OccurredAtUtc, attempt.Purpose, attempt.AttemptNumber, attempt.Model)">
+                                    <td class="text-nowrap">@FormatUtc(attempt.OccurredAtUtc)</td>
+                                    <td>@attempt.Purpose</td>
+                                    <td><div class="fw-semibold">@attempt.Model</div><div class="small text-muted">@attempt.Provider</div></td>
+                                    <td>@attempt.AttemptNumber.ToString(CultureInfo.InvariantCulture)</td>
+                                    <td>
+                                        <span class="badge @StatusClass(attempt.Status)">@attempt.Status</span>
+                                        @if (attempt.FallbackUsed)
+                                        {
+                                            <div><span class="badge text-bg-warning mt-1">Fallback</span></div>
+                                        }
+                                        @if (attempt.Retryable)
+                                        {
+                                            <div class="small text-muted mt-1">Retryable</div>
+                                        }
+                                    </td>
+                                    <td class="text-nowrap">@(attempt.LatencyMilliseconds.HasValue ? $"{attempt.LatencyMilliseconds.Value:N0} ms" : "-")</td>
+                                    <td class="text-nowrap">@attempt.InputTokens.ToString("N0", CultureInfo.InvariantCulture) / @attempt.OutputTokens.ToString("N0", CultureInfo.InvariantCulture)</td>
+                                    <td class="text-nowrap">@FormatUsd(attempt.EstimatedCostUsd)</td>
+                                    <td class="text-nowrap"><div>@attempt.PromptVersion</div><div class="small text-muted">@attempt.SchemaVersion</div></td>
+                                    <td>@(attempt.ErrorCode ?? "-")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<CrystalBallFailedJobSummary> _jobs = [];
+    private IReadOnlyList<CrystalBallAttemptLogEntry> _attempts = [];
+    private CrystalBallFailedJobSummary? SelectedJob { get; set; }
+    private string? _searchText;
+    private string? _loadError;
+    private bool _isLoading;
+
+    protected override Task OnInitializedAsync() => SearchAsync();
+
+    private async Task SearchAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _jobs = [];
+        SelectedJob = null;
+        _attempts = [];
+        try
+        {
+            _jobs = await AttemptLogService.SearchFailedJobsAsync(_searchText);
+            if (_jobs.Count > 0)
+            {
+                await LoadAttemptsAsync(_jobs[0]);
+            }
+        }
+        catch (DbException exception)
+        {
+            Logger.LogError(exception, "Unable to search Crystal Ball failed analysis logs.");
+            _loadError = "The failed-analysis search could not be loaded. Confirm the Crystal Ball tables are available and try again.";
+        }
+        catch (TimeoutException exception)
+        {
+            Logger.LogError(exception, "Timed out searching Crystal Ball failed analysis logs.");
+            _loadError = "The log search timed out. Try again shortly.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadAttemptsAsync(CrystalBallFailedJobSummary job)
+    {
+        _loadError = null;
+        SelectedJob = job;
+        try
+        {
+            _attempts = await AttemptLogService.GetAttemptHistoryAsync(job.AnalysisId);
+        }
+        catch (DbException exception)
+        {
+            Logger.LogError(exception, "Unable to load Crystal Ball provider attempt history.");
+            _attempts = [];
+            _loadError = "The attempt history could not be loaded. Confirm the Crystal Ball tables are available and try again.";
+        }
+        catch (TimeoutException exception)
+        {
+            Logger.LogError(exception, "Timed out loading Crystal Ball provider attempt history.");
+            _attempts = [];
+            _loadError = "The attempt-history query timed out. Try again shortly.";
+        }
+    }
+
+    private static string ShortId(Guid analysisId) => analysisId.ToString("N", CultureInfo.InvariantCulture)[..12];
+    private static string FormatUtc(DateTimeOffset value) => value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+    private static string FormatUsd(decimal value) => $"{value:N4} USD";
+
+    private static string JobStatusClass(string status) => status switch
+    {
+        "COMPLETED" => "text-bg-success",
+        "PARTIALLY_COMPLETED" => "text-bg-warning",
+        "CANCELLED_BY_USER" => "text-bg-secondary",
+        _ => "text-bg-danger"
+    };
+
+    private static string StatusClass(string status) => status switch
+    {
+        "SUCCEEDED" => "text-bg-success",
+        "CACHED" => "text-bg-secondary",
+        _ => "text-bg-danger"
+    };
+}

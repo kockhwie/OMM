@@ -101,7 +101,9 @@ builder.Services.AddScoped<IAuditLogger, AuditLogger>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 builder.Services.AddScoped<IPublicMemberManagementService, PublicMemberManagementService>();
 builder.Services.AddScoped<IInquiryAdminService, InquiryAdminService>();
-builder.Services.AddScoped<Phase5RuleAdministrationService>();
+builder.Services.AddScoped<ICrystalBallHealthService, CrystalBallHealthService>();
+builder.Services.AddScoped<ICrystalBallAttemptLogService, CrystalBallAttemptLogService>();
+builder.Services.AddScoped<ICrystalBallIncidentService, CrystalBallIncidentService>();
 // Register after MasterDataDbContext so PersistKeysToDbContext<MasterDataDbContext> can resolve it.
 // Both OMM.Admin and OMM.Public point to the same "DataProtectionKeys" table in PostgreSQL,
 // ensuring Admin can decrypt inquiry messages that Public encrypted — even after Render restarts.
@@ -157,8 +159,7 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-app.MapPhase5InquiryEndpoints();
-
+app.MapInquiryEndpoints();
 app.MapDatabaseHealthCheck();
 
 // Add additional endpoints required by the Identity /Account Razor components.

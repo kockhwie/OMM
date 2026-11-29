@@ -1,0 +1,10 @@
+.simulator-json {
+    max-height: 32rem;
+    overflow: auto;
+    padding: 1rem;
+    border: 1px solid var(--omm-ink-200);
+    border-radius: var(--omm-radius-sm);
+    background: var(--bs-light);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

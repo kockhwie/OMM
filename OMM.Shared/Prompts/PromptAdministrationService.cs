@@ -12,7 +12,7 @@ using OMM.Shared.Subscription;
 
 namespace OMM.Shared.Prompts;
 
-public sealed class PromptAdministrationService(
+public sealed partial class PromptAdministrationService(
     ISubscriptionDbContextFactory dbContextFactory,
     IMemoryCache cache,
     EmergencyPromptCatalog emergencyPrompts,
@@ -24,8 +24,10 @@ public sealed class PromptAdministrationService(
     public const string SettingsRevisionKey = "Phase5:SettingsRevision";
     private static readonly TimeSpan RevisionPollInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan PromptCacheDuration = TimeSpan.FromMinutes(5);
-    private static readonly Regex PlaceholderPattern = new(@"\{([A-Za-z][A-Za-z0-9_]*)\}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private const string RevisionCacheKey = "phase5:settings-revision";
+
+    [GeneratedRegex(@"\{([A-Za-z][A-Za-z0-9_]*)\}", RegexOptions.CultureInvariant)]
+    private static partial Regex PlaceholderPattern();
 
     public async Task<PromptVersionDto?> GetActivePromptAsync(string promptModeCode, CancellationToken cancellationToken = default)
     {
@@ -117,7 +119,7 @@ public sealed class PromptAdministrationService(
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .ToListAsync(cancellationToken);
-        return versions.Select(version => CacheVersion(version, revision)).ToArray();
+        return [.. versions.Select(version => CacheVersion(version, revision))];
     }
 
     public async Task<IReadOnlyList<AiPromptAuditEventDto>> GetAuditEventsAsync(
@@ -130,18 +132,20 @@ public sealed class PromptAdministrationService(
             .Join(db.AiPromptVersions.AsNoTracking().Where(x => x.PromptModeCode == promptModeCode),
                 audit => audit.PromptVersionId,
                 prompt => prompt.Id,
-                (audit, prompt) => new AiPromptAuditEventDto(
-                    audit.Id,
-                    audit.PromptVersionId,
-                    prompt.PromptModeCode,
-                    audit.Action,
-                    audit.ActorType,
-                    audit.ActorId,
-                    audit.OccurredAt,
-                    audit.Notes,
-                    audit.ChangeMetadataJson))
-            .OrderByDescending(x => x.OccurredAt)
+                (audit, prompt) => new { Audit = audit, Prompt = prompt })
+            .OrderByDescending(x => x.Audit.OccurredAt)
+            .ThenByDescending(x => x.Audit.Id)
             .Take(Math.Clamp(take, 1, 500))
+            .Select(x => new AiPromptAuditEventDto(
+                x.Audit.Id,
+                x.Audit.PromptVersionId,
+                x.Prompt.PromptModeCode,
+                x.Audit.Action,
+                x.Audit.ActorType,
+                x.Audit.ActorId,
+                x.Audit.OccurredAt,
+                x.Audit.Notes,
+                x.Audit.ChangeMetadataJson))
             .ToListAsync(cancellationToken);
         return events;
     }
@@ -223,7 +227,10 @@ public sealed class PromptAdministrationService(
         await db.SaveChangesAsync(cancellationToken);
         await CommitAsync(transaction, cancellationToken);
         InvalidateRevisionCache();
-        logger.LogInformation("Prompt version {PromptVersionId} was deactivated by {ActorId}.", promptVersionId, actorId ?? "System");
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Prompt version {PromptVersionId} was deactivated by {ActorId}.", promptVersionId, actorId ?? "System");
+        }
     }
 
     public async Task ArchiveAsync(
@@ -299,7 +306,10 @@ public sealed class PromptAdministrationService(
         await db.SaveChangesAsync(cancellationToken);
         await CommitAsync(transaction, cancellationToken);
         InvalidateRevisionCache();
-        logger.LogInformation("Prompt mode {PromptModeCode} activated version {PromptVersionId}; revision advanced.", target.PromptModeCode, target.Id);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Prompt mode {PromptModeCode} activated version {PromptVersionId}; revision advanced.", target.PromptModeCode, target.Id);
+        }
         return ToDto(target);
     }
 
@@ -372,7 +382,7 @@ public sealed class PromptAdministrationService(
 
     private void InvalidateRevisionCache() => cache.Remove(RevisionCacheKey);
 
-    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginTransactionAsync(
+    private static async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginTransactionAsync(
         ISubscriptionDbContext db,
         CancellationToken cancellationToken)
     {
@@ -434,7 +444,7 @@ public sealed class PromptAdministrationService(
             throw new ArgumentException("Both system instruction and user message template are required.");
         }
 
-        var placeholders = PlaceholderPattern.Matches(userMessageTemplate)
+        var placeholders = PlaceholderPattern().Matches(userMessageTemplate)
             .Select(match => match.Groups[1].Value)
             .Distinct(StringComparer.Ordinal)
             .ToArray();

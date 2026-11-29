@@ -15,7 +15,7 @@
             <i class="ti @(isDesktopSidebarCollapsed ? "ti-chevron-right" : "ti-chevron-left")"></i>
         </button>
 
-        <nav class="flex-grow-1 px-3 py-3 overflow-y-auto d-flex flex-column gap-1">
+        <nav class="admin-sidebar-nav flex-grow-1 px-3 py-3 overflow-y-auto d-flex flex-column gap-1">
             <NavLink class="sidebar-link" href="admin" Match="NavLinkMatch.All" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard">
                 <i class="ti ti-layout-dashboard"></i>
                 <span class="sidebar-label">Dashboard</span>
@@ -23,6 +23,10 @@
             <NavLink class="sidebar-link" href="admin/klse-stocks" data-bs-toggle="tooltip" data-bs-placement="right" title="KLSE Stocks">
                 <i class="ti ti-chart-candle"></i>
                 <span class="sidebar-label">KLSE Stocks</span>
+            </NavLink>
+            <NavLink class="sidebar-link" href="admin/company-exposure-mappings" data-bs-toggle="tooltip" data-bs-placement="right" title="Company Exposure Mappings">
+                <i class="ti ti-sitemap"></i>
+                <span class="sidebar-label">Company Exposure</span>
             </NavLink>
             <NavLink class="sidebar-link" href="admin/institutions" data-bs-toggle="tooltip" data-bs-placement="right" title="Institutions">
                 <i class="ti ti-building-bank"></i>
@@ -44,9 +48,17 @@
                 <i class="ti ti-flask"></i>
                 <span class="sidebar-label">Simulator</span>
             </NavLink>
-            <NavLink class="sidebar-link" href="admin/phase5-rules" data-bs-toggle="tooltip" data-bs-placement="right" title="Phase 5 Rules">
-                <i class="ti ti-route"></i>
-                <span class="sidebar-label">Phase 5 Rules</span>
+            <NavLink class="sidebar-link" href="admin/crystal-ball-health" data-bs-toggle="tooltip" data-bs-placement="right" title="Crystal Ball AI Health">
+                <i class="ti ti-activity"></i>
+                <span class="sidebar-label">AI Health</span>
+            </NavLink>
+            <NavLink class="sidebar-link" href="admin/crystal-ball-logs" data-bs-toggle="tooltip" data-bs-placement="right" title="Crystal Ball AI Logs">
+                <i class="ti ti-list-details"></i>
+                <span class="sidebar-label">AI Logs</span>
+            </NavLink>
+            <NavLink class="sidebar-link" href="admin/crystal-ball-incidents" data-bs-toggle="tooltip" data-bs-placement="right" title="Crystal Ball Incidents">
+                <i class="ti ti-alert-triangle"></i>
+                <span class="sidebar-label">Incidents</span>
             </NavLink>
             <NavLink class="sidebar-link" href="admin/inquiries" data-bs-toggle="tooltip" data-bs-placement="right" title="Inquiry Records">
                 <i class="ti ti-message-search"></i>
@@ -76,9 +88,6 @@
                 <i class="ti ti-settings"></i>
                 <span class="sidebar-label">Settings</span>
             </NavLink>
-        </nav>
-
-        <div class="admin-sidebar-footer p-3 border-top">
             <form action="Account/Logout" method="post" class="w-100">
                 <AntiforgeryToken />
                 <input type="hidden" name="ReturnUrl" value="/login" />
@@ -87,18 +96,10 @@
                     <span class="sidebar-label">Sign Out</span>
                 </button>
             </form>
-        </div>
-        <div class="admin-sidebar-footer p-3 border-top">
-            <div class="d-flex align-items-center justify-content-between small px-2 mb-2">
-                <span class="badge admin-sidebar-meta bg-secondary-subtle text-secondary sidebar-label">OMM Admin v2.0</span>
+            <div class="admin-sidebar-meta px-3 pt-2">
+                <span class="sidebar-label">OMM Admin v2.0</span>
             </div>
-        </div>
-        <div class="admin-sidebar-footer p-3 border-top">
-            <div class="d-flex align-items-center justify-content-between small px-2 mb-2">
-                <span class="badge admin-sidebar-meta bg-secondary-subtle text-secondary sidebar-label">Neon PG</span>
-            </div>
-
-        </div>
+        </nav>
     </aside>
 
     <!-- Mobile Sidebar Offcanvas -->
@@ -116,7 +117,7 @@
                         <i class="ti ti-x fs-4"></i>
                     </button>
                 </div>
-                <nav class="flex-grow-1 px-3 py-3 overflow-y-auto d-flex flex-column gap-1">
+                <nav class="admin-sidebar-nav flex-grow-1 px-3 py-3 overflow-y-auto d-flex flex-column gap-1">
                     <NavLink class="sidebar-link" href="admin" Match="NavLinkMatch.All" @onclick="ToggleMobileNav">
                         <i class="ti ti-layout-dashboard"></i>
                         <span>Dashboard</span>
@@ -124,6 +125,10 @@
                     <NavLink class="sidebar-link" href="admin/klse-stocks" @onclick="ToggleMobileNav">
                         <i class="ti ti-chart-candle"></i>
                         <span>KLSE Stocks</span>
+                    </NavLink>
+                    <NavLink class="sidebar-link" href="admin/company-exposure-mappings" @onclick="ToggleMobileNav">
+                        <i class="ti ti-sitemap"></i>
+                        <span>Company Exposure</span>
                     </NavLink>
                     <NavLink class="sidebar-link" href="admin/institutions" @onclick="ToggleMobileNav">
                         <i class="ti ti-building-bank"></i>
@@ -145,9 +150,17 @@
                         <i class="ti ti-flask"></i>
                         <span>Simulator</span>
                     </NavLink>
-                    <NavLink class="sidebar-link" href="admin/phase5-rules" @onclick="ToggleMobileNav">
-                        <i class="ti ti-route"></i>
-                        <span>Phase 5 Rules</span>
+                    <NavLink class="sidebar-link" href="admin/crystal-ball-health" @onclick="ToggleMobileNav">
+                        <i class="ti ti-activity"></i>
+                        <span>AI Health</span>
+                    </NavLink>
+                    <NavLink class="sidebar-link" href="admin/crystal-ball-logs" @onclick="ToggleMobileNav">
+                        <i class="ti ti-list-details"></i>
+                        <span>AI Logs</span>
+                    </NavLink>
+                    <NavLink class="sidebar-link" href="admin/crystal-ball-incidents" @onclick="ToggleMobileNav">
+                        <i class="ti ti-alert-triangle"></i>
+                        <span>Incidents</span>
                     </NavLink>
                     <NavLink class="sidebar-link" href="admin/inquiries" @onclick="ToggleMobileNav">
                         <i class="ti ti-message-search"></i>
@@ -173,8 +186,6 @@
                         <i class="ti ti-settings"></i>
                         <span>Settings</span>
                     </NavLink>
-                </nav>
-                <div class="admin-sidebar-footer p-3 border-top">
                     <form action="Account/Logout" method="post" class="w-100">
                         <AntiforgeryToken />
                         <input type="hidden" name="ReturnUrl" value="/login" />
@@ -183,7 +194,10 @@
                             <span>Sign Out</span>
                         </button>
                     </form>
-                </div>
+                    <div class="admin-sidebar-meta px-3 pt-2">
+                        <span>OMM Admin v2.0</span>
+                    </div>
+                </nav>
             </div>
         </div>
     }

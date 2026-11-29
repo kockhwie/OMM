@@ -1,0 +1,4 @@
+-- PostgreSQL seed script moved to seed_crystal_ball_master_data.pgsql.
+-- Run the .pgsql file with PostgreSQL tooling (for example, psql).
+-- This file is intentionally comment-only so SQL Server tooling does not parse
+-- PostgreSQL-specific syntax and report SQL80001 errors.

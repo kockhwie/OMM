@@ -23,12 +23,10 @@ public partial class ApplicationDbContext : ISubscriptionDbContext
     public DbSet<InquirySelectionEvent> InquirySelectionEvents => Set<InquirySelectionEvent>();
     public DbSet<InquiryOutcome> InquiryOutcomes => Set<InquiryOutcome>();
     public DbSet<InquiryTelemetryEvent> InquiryTelemetryEvents => Set<InquiryTelemetryEvent>();
-    public DbSet<Phase5EventTypeRule> Phase5EventTypeRules => Set<Phase5EventTypeRule>();
-    public DbSet<Phase5ImpactRule> Phase5ImpactRules => Set<Phase5ImpactRule>();
 
-    static partial void ConfigurePhase5Data(ModelBuilder modelBuilder)
+    static partial void ConfigureSharedFeatureData(ModelBuilder modelBuilder)
     {
-        Phase5ModelConfiguration.Configure(modelBuilder);
+        SharedFeatureModelConfiguration.Configure(modelBuilder);
 
         modelBuilder.Entity<MemberSubscription>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
         modelBuilder.Entity<SubscriptionUpgradeRequest>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);

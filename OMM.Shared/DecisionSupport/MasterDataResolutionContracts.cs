@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using OMM.Shared.Models.Phase5;
 using OMM.Shared.Subscription;
 
 namespace OMM.Shared.DecisionSupport;
@@ -15,20 +14,12 @@ public sealed record ResolvedEntity(
     bool IsResolved,
     int? RelatedEntityId = null);
 
-public sealed record ImpactEvaluationResult(
-    int? EventTypeRuleId,
-    string? EventTypeCode,
-    string? EventDisplayName,
-    bool IsSensitiveEvent,
-    IReadOnlyList<Phase5ImpactRule> MatchedRules);
-
 public interface IMasterDataResolutionService
 {
     Task<ResolvedEntity?> ResolveSecurityAsync(string? rawText, CancellationToken cancellationToken = default);
     Task<ResolvedEntity?> ResolveSectorAsync(string? rawText, CancellationToken cancellationToken = default);
     Task<ResolvedEntity?> ResolveCountryAsync(string? rawText, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ResolvedEntity>> ResolveAllAsync(string? security, string? sector, string? country, CancellationToken cancellationToken = default);
-    Task<ImpactEvaluationResult> EvaluateImpactRulesAsync(string? signalType, string? eventName, IReadOnlyList<ResolvedEntity> resolvedEntities, CancellationToken cancellationToken = default);
 }
 
 public sealed class MasterDataResolutionService(
@@ -183,95 +174,13 @@ public sealed class MasterDataResolutionService(
             }
         }
 
-        logger.LogDebug("Resolved entities for security='{Security}', sector='{Sector}', country='{Country}'. Found {Count} entities.",
-            security, sector, country, results.Count);
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            logger.LogDebug("Resolved entities for security='{Security}', sector='{Sector}', country='{Country}'. Found {Count} entities.",
+                security, sector, country, results.Count);
+        }
 
         return results;
     }
 
-    public async Task<ImpactEvaluationResult> EvaluateImpactRulesAsync(
-        string? signalType,
-        string? eventName,
-        IReadOnlyList<ResolvedEntity> resolvedEntities,
-        CancellationToken cancellationToken = default)
-    {
-        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-
-        // Match event taxonomy by exact code/name and effective date only.
-        // Substring searches can silently select the wrong taxonomy row.
-        Phase5EventTypeRule? matchedEventType = null;
-        var now = DateTimeOffset.UtcNow;
-        if (!string.IsNullOrWhiteSpace(eventName))
-        {
-            var cleanEventName = eventName.Trim();
-            var eventTypeMatches = await db.Phase5EventTypeRules.AsNoTracking()
-                .Where(r => r.IsActive && r.EffectiveFrom <= now && (r.EffectiveTo == null || r.EffectiveTo > now) &&
-                    (EF.Functions.ILike(r.DisplayName, cleanEventName) || EF.Functions.ILike(r.Code, cleanEventName)))
-                .OrderByDescending(r => r.Version)
-                .Take(2)
-                .ToListAsync(cancellationToken);
-            if (eventTypeMatches.Count == 1) matchedEventType = eventTypeMatches[0];
-        }
-
-        if (matchedEventType is null && !string.IsNullOrWhiteSpace(signalType))
-        {
-            var eventTypeMatches = await db.Phase5EventTypeRules.AsNoTracking()
-                .Where(r => r.IsActive && r.EffectiveFrom <= now && (r.EffectiveTo == null || r.EffectiveTo > now) &&
-                    EF.Functions.ILike(r.Code, signalType.Trim()))
-                .OrderByDescending(r => r.Version)
-                .Take(2)
-                .ToListAsync(cancellationToken);
-            if (eventTypeMatches.Count == 1) matchedEventType = eventTypeMatches[0];
-        }
-
-        if (matchedEventType is null)
-        {
-            return new ImpactEvaluationResult(null, null, null, false, []);
-        }
-
-        // 2. Match active impact rules for this event type
-        var activeRules = await db.Phase5ImpactRules.AsNoTracking()
-            .Where(r => r.IsActive && r.EventTypeRuleId == matchedEventType.Id &&
-                r.EffectiveFrom <= now && (r.EffectiveTo == null || r.EffectiveTo > now))
-            .OrderByDescending(r => r.Version)
-            .ToListAsync(cancellationToken);
-
-        if (resolvedEntities.Count == 0)
-        {
-            // Event taxonomy may be known, but without a resolved entity there
-            // is no safe endpoint to connect to a configured impact rule.
-            return new ImpactEvaluationResult(
-                matchedEventType.Id,
-                matchedEventType.Code,
-                matchedEventType.DisplayName,
-                matchedEventType.IsSensitive,
-                []);
-        }
-
-        // Rules are eligible only when an endpoint matches both an approved
-        // entity type and its canonical master-data key. Malaysia relevance is
-        // metadata; it does not establish an entity relationship.
-        var resolved = resolvedEntities.Where(entity => entity.IsResolved).ToList();
-        var filtered = activeRules.Where(rule => resolved.Any(entity =>
-            EndpointMatches(rule.SourceEntityType, rule.SourceEntityKey, entity) ||
-            EndpointMatches(rule.TargetEntityType, rule.TargetEntityKey, entity))).ToList();
-
-        return new ImpactEvaluationResult(
-            matchedEventType.Id,
-            matchedEventType.Code,
-            matchedEventType.DisplayName,
-            matchedEventType.IsSensitive,
-            filtered);
-    }
-
-    private static bool EndpointMatches(string ruleType, string ruleKey, ResolvedEntity entity)
-    {
-        var normalizedRuleType = ruleType.Trim().ToUpperInvariant() switch
-        {
-            "SECURITY" => "STOCK",
-            _ => ruleType.Trim().ToUpperInvariant()
-        };
-        return string.Equals(normalizedRuleType, entity.EntityType.Trim().ToUpperInvariant(), StringComparison.Ordinal) &&
-               string.Equals(ruleKey.Trim(), entity.EntityKey.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
 }

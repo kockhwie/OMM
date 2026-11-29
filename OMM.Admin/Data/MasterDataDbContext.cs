@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using OMM.Shared.DecisionSupport;
+using OMM.Shared.CrystalBall;
 using OMM.Shared.Models;
 using OMM.Shared.Models.MasterData;
 using OMM.Shared.Models.Phase5;
@@ -11,7 +12,7 @@ namespace OMM.Admin.Data;
 // MasterDataDbContext implements IDataProtectionKeyContext so that OMM.Admin can read
 // the same DataProtectionKeys table that OMM.Public writes to. Both apps must share the
 // same key ring to encrypt (Public) and decrypt (Admin) inquiry raw messages.
-// The table lives in the public PostgreSQL schema alongside all other Phase 5 tables.
+// The table lives in the public PostgreSQL schema alongside shared application data.
 public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) : DbContext(options), ISubscriptionDbContext, IDataProtectionKeyContext
 {
     // Data Protection key ring — shared with OMM.Public via the public schema DataProtectionKeys table.
@@ -24,6 +25,7 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
     public DbSet<SubSector> SubSectors => Set<SubSector>();
     public DbSet<Institution> Institutions => Set<Institution>();
     public DbSet<Stock> Stocks => Set<Stock>();
+    public DbSet<CrystalBallStockSectorMapping> CrystalBallStockSectorMappings => Set<CrystalBallStockSectorMapping>();
     public DbSet<SignalTemplate> DecisionSignalTemplates => Set<SignalTemplate>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<AiPromptMode> AiPromptModes => Set<AiPromptMode>();
@@ -43,14 +45,11 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
     public DbSet<InquirySelectionEvent> InquirySelectionEvents => Set<InquirySelectionEvent>();
     public DbSet<InquiryOutcome> InquiryOutcomes => Set<InquiryOutcome>();
     public DbSet<InquiryTelemetryEvent> InquiryTelemetryEvents => Set<InquiryTelemetryEvent>();
-    public DbSet<Phase5EventTypeRule> Phase5EventTypeRules => Set<Phase5EventTypeRule>();
-    public DbSet<Phase5ImpactRule> Phase5ImpactRules => Set<Phase5ImpactRule>();
-
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        Phase5ModelConfiguration.Configure(modelBuilder);
+        SharedFeatureModelConfiguration.Configure(modelBuilder);
+        CrystalBallModelConfiguration.ConfigureStockSectorMappings(modelBuilder);
 
         modelBuilder.Entity<SignalTemplate>(entity =>
         {

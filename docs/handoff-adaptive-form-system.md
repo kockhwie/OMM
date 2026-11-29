@@ -43,6 +43,14 @@ Metadata remains type-specific and is serialized to the existing PostgreSQL `jso
 
 `OMM.Integration.Tests/PublicYieldDeclarationTests.cs` creates a temporary PostgreSQL database, applies migrations, seeds minimal data, and covers successful atomic persistence and rollback when income-record persistence is forced to fail.
 
+For local runs, configure `OMM_TEST_CONNECTION_STRING` in the integration-test project's .NET User Secrets so Visual Studio Test Explorer can load it without storing credentials in the repository:
+
+```powershell
+dotnet user-secrets set OMM_TEST_CONNECTION_STRING "Host=127.0.0.1;Port=5432;Database=postgres;Username=<local-test-role>;Password=<password>" --project OMM.Integration.Tests
+```
+
+The role must be able to create and drop databases. An `OMM_TEST_CONNECTION_STRING` environment variable takes precedence over the user secret. The fixture creates and removes a uniquely named temporary database; do not point it at a remote or production server.
+
 ## Current verification status
 
 Verified:

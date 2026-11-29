@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace OMM.Shared.Models.Phase5;
 
-public static class Phase5ModelConfiguration
+public static class SharedFeatureModelConfiguration
 {
     public static void Configure(ModelBuilder modelBuilder)
     {
@@ -21,8 +21,6 @@ public static class Phase5ModelConfiguration
         ConfigureInquiryTurn(modelBuilder.Entity<InquiryTurn>());
         ConfigureInquiryRawMessage(modelBuilder.Entity<InquiryRawMessage>());
         ConfigureInquiryAnalytics(modelBuilder);
-        ConfigurePhase5Rules(modelBuilder);
-
         Seed(modelBuilder);
     }
 
@@ -280,35 +278,6 @@ public static class Phase5ModelConfiguration
         telemetry.HasIndex(x => x.ExpiresAt);
     }
 
-    private static void ConfigurePhase5Rules(ModelBuilder modelBuilder)
-    {
-        var eventType = modelBuilder.Entity<Phase5EventTypeRule>();
-        eventType.ToTable("Phase5EventTypeRule", "public");
-        eventType.HasKey(x => x.Id);
-        eventType.HasIndex(x => new { x.Code, x.Version }).IsUnique();
-        eventType.Property(x => x.Code).HasMaxLength(80).IsRequired();
-        eventType.Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
-        eventType.Property(x => x.EffectiveFrom).IsRequired();
-        eventType.HasIndex(x => new { x.IsActive, x.EffectiveFrom, x.EffectiveTo });
-
-        var impact = modelBuilder.Entity<Phase5ImpactRule>();
-        impact.ToTable("Phase5ImpactRule", "public");
-        impact.HasKey(x => x.Id);
-        impact.Property(x => x.SourceEntityType).HasMaxLength(40).IsRequired();
-        impact.Property(x => x.SourceEntityKey).HasMaxLength(160).IsRequired();
-        impact.Property(x => x.TargetEntityType).HasMaxLength(40).IsRequired();
-        impact.Property(x => x.TargetEntityKey).HasMaxLength(160).IsRequired();
-        impact.Property(x => x.TransmissionMechanism).HasMaxLength(100).IsRequired();
-        impact.Property(x => x.Direction).HasMaxLength(20).IsRequired();
-        impact.Property(x => x.Strength).HasMaxLength(20).IsRequired();
-        impact.Property(x => x.TimeHorizon).HasMaxLength(30).IsRequired();
-        impact.Property(x => x.Assumptions).HasMaxLength(1000);
-        impact.Property(x => x.CreatedByUserId).HasColumnType("text");
-        impact.HasOne<Phase5EventTypeRule>().WithMany().HasForeignKey(x => x.EventTypeRuleId).OnDelete(DeleteBehavior.Restrict);
-        impact.HasIndex(x => new { x.EventTypeRuleId, x.SourceEntityType, x.SourceEntityKey, x.TargetEntityType, x.TargetEntityKey, x.Version }).IsUnique();
-        impact.HasIndex(x => new { x.IsActive, x.EffectiveFrom, x.EffectiveTo });
-    }
-
     private static void Seed(ModelBuilder modelBuilder)
     {
         var seededAt = new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
@@ -357,14 +326,6 @@ public static class Phase5ModelConfiguration
             new InquiryPurpose { Code = "SET_ALERT", DisplayNameEn = "Set an alert", DescriptionEn = "Choose a condition to monitor. Alerts require separate confirmation.", SortOrder = 7, IsActive = true },
             new InquiryPurpose { Code = "CRYSTALBALL_PLAN", DisplayNameEn = "Continue with CrystalBall planning", DescriptionEn = "Continue through a structured planning flow.", SortOrder = 8, IsActive = true },
             new InquiryPurpose { Code = "GUIDE_ME", DisplayNameEn = "I’m not sure — guide me", DescriptionEn = "Let OMM guide you through the most relevant next questions.", SortOrder = 9, IsActive = true });
-        modelBuilder.Entity<Phase5EventTypeRule>().HasData(
-            new Phase5EventTypeRule { Id = 1, Code = "RATE_CHANGE", DisplayName = "Interest-rate change", IsSensitive = false, IsActive = true, Version = 1, EffectiveFrom = seededAt, CreatedAt = seededAt },
-            new Phase5EventTypeRule { Id = 2, Code = "COMMODITY_MOVE", DisplayName = "Commodity price movement", IsSensitive = false, IsActive = true, Version = 1, EffectiveFrom = seededAt, CreatedAt = seededAt },
-            new Phase5EventTypeRule { Id = 3, Code = "GOVERNANCE_EVENT", DisplayName = "Governance or regulatory event", IsSensitive = true, IsActive = true, Version = 1, EffectiveFrom = seededAt, CreatedAt = seededAt });
-        modelBuilder.Entity<Phase5ImpactRule>().HasData(
-            new Phase5ImpactRule { Id = 1, EventTypeRuleId = 1, SourceEntityType = "Rate", SourceEntityKey = "POLICY_RATE", TargetEntityType = "Sector", TargetEntityKey = "BANKING", TransmissionMechanism = "Funding cost and credit demand", Direction = "Mixed", Strength = "Moderate", TimeHorizon = "MediumTerm", MalaysiaRelevant = true, IsActive = true, Version = 1, EffectiveFrom = seededAt, CreatedAt = seededAt, CreatedByUserId = "system" },
-            new Phase5ImpactRule { Id = 2, EventTypeRuleId = 2, SourceEntityType = "Commodity", SourceEntityKey = "CRUDE_PALM_OIL", TargetEntityType = "Sector", TargetEntityKey = "PLANTATION", TransmissionMechanism = "Export revenue and margin", Direction = "Positive", Strength = "Moderate", TimeHorizon = "ShortTerm", MalaysiaRelevant = true, IsActive = true, Version = 1, EffectiveFrom = seededAt, CreatedAt = seededAt, CreatedByUserId = "system" },
-            new Phase5ImpactRule { Id = 3, EventTypeRuleId = 3, SourceEntityType = "Event", SourceEntityKey = "REGULATORY_ACTION", TargetEntityType = "Portfolio", TargetEntityKey = "EXPOSURE_REVIEW", TransmissionMechanism = "Uncertainty and valuation sensitivity", Direction = "Negative", Strength = "Material", TimeHorizon = "ShortTerm", MalaysiaRelevant = true, IsActive = true, Version = 1, EffectiveFrom = seededAt, CreatedAt = seededAt, CreatedByUserId = "system" });
         modelBuilder.Entity<SystemSetting>().HasData(
             new SystemSetting
             {

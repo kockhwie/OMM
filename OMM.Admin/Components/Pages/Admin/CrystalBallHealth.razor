@@ -1,0 +1,244 @@
+@page "/admin/crystal-ball-health"
+@layout AdminLayout
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "RequireAdminRole")]
+@using System.Data.Common
+@using System.Globalization
+@using OMM.Admin.Services.Admin
+@inject ICrystalBallHealthService HealthService
+@inject ILogger<CrystalBallHealth> Logger
+
+<PageTitle>Crystal Ball AI Health - OMM Admin</PageTitle>
+
+<div class="container-fluid p-0">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1">Crystal Ball AI Health</h1>
+            <p class="text-muted mb-0">Provider and model performance, usage, and job status over the last 24 hours.</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="LoadAsync" disabled="@_isLoading">
+            <i class="ti ti-refresh @(_isLoading ? "ti-spin" : string.Empty)" aria-hidden="true"></i>
+            <span>Refresh</span>
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_loadError))
+    {
+        <div class="alert alert-danger" role="alert">
+            <div class="fw-semibold">AI health data is unavailable</div>
+            <div>@_loadError</div>
+        </div>
+    }
+
+    @if (_isLoading && _snapshot is null)
+    {
+        <div class="text-center py-5" role="status">
+            <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span>
+            <div class="text-muted mt-2">Loading AI health metrics...</div>
+        </div>
+    }
+    else if (_snapshot is { } snapshot)
+    {
+        <div class="d-flex flex-column gap-2 mb-4 small text-muted">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge @ProviderBadgeClass(snapshot.ProviderStatus)">@snapshot.ProviderStatus</span>
+                <span>@snapshot.ConfiguredProvider provider</span>
+            </div>
+            <div>Refreshed @snapshot.RefreshedAtUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture). Request status reflects the latest recorded response, not an active provider probe.</div>
+        </div>
+
+        @if (snapshot.Alerts.Count > 0)
+        {
+            <section aria-label="Active observability alerts" class="mb-4">
+                @foreach (var alert in snapshot.Alerts)
+                {
+                    <div class="alert @AlertClass(alert) d-flex flex-column gap-2" role="alert" @key="alert.Code">
+                        <div><span class="badge @AlertBadgeClass(alert)">@alert.Severity.ToUpperInvariant()</span></div>
+                        <div><strong>@alert.Title.</strong> @alert.Description</div>
+                        @if (alert.Threshold.HasValue)
+                        {
+                            <div class="small">Configured threshold: @FormatThreshold(alert)</div>
+                        }
+                    </div>
+                }
+            </section>
+        }
+        else
+        {
+            <div class="alert alert-success d-flex flex-column gap-2 mb-4" role="status">
+                <div><span class="badge text-bg-success">No active alerts</span></div>
+                <div>No failure-rate, failed-job, or estimated-spend alerts were triggered in the last 24 hours.</div>
+            </div>
+        }
+
+        <div class="row g-3 mb-4">
+            @foreach (var metric in BuildMetrics(snapshot))
+            {
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="omm-card metric-card">
+                        <div class="stat-label d-flex align-items-center gap-2">
+                            <span class="stat-icon-inline bg-@metric.Tone-subtle text-@metric.Tone"><i class="ti @metric.Icon" aria-hidden="true"></i></span>
+                            @metric.Label
+                        </div>
+                        <div class="stat-value mt-1">@metric.Value</div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <section class="card border mb-4" aria-labelledby="model-health-title">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 id="model-health-title" class="h5 mb-0">Model performance</h2>
+                <span class="small text-muted">Cached responses: @snapshot.CachedResults.ToString("N0")</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Provider / model</th>
+                            <th>Purpose</th>
+                            <th class="text-end">Requests</th>
+                            <th class="text-end">Success</th>
+                            <th class="text-end">Errors</th>
+                            <th class="text-end">Fallback</th>
+                            <th class="text-end">Avg. latency</th>
+                            <th class="text-end">Tokens</th>
+                            <th class="text-end">Est. cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var model in snapshot.Models)
+                        {
+                            <tr>
+                                <td><div class="fw-semibold">@model.Model</div><div class="small text-muted">@model.Provider</div></td>
+                                <td>@model.Purpose</td>
+                                <td class="text-end">@model.ProviderAttempts.ToString("N0")</td>
+                                <td class="text-end">@FormatPercent(model.SuccessRatePercent)</td>
+                                <td class="text-end">@FormatPercent(model.ErrorRatePercent)</td>
+                                <td class="text-end">@FormatPercent(model.FallbackRatePercent)</td>
+                                <td class="text-end">@FormatLatency(model.AverageLatencyMilliseconds)</td>
+                                <td class="text-end">@((model.InputTokens + model.OutputTokens).ToString("N0"))</td>
+                                <td class="text-end">@FormatUsd(model.EstimatedCostUsd)</td>
+                            </tr>
+                        }
+                        @if (snapshot.Models.Count == 0)
+                        {
+                            <tr><td colspan="9" class="text-center text-muted py-4">No AI attempts were recorded in the last 24 hours.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card border" aria-labelledby="recent-failures-title">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 id="recent-failures-title" class="h5 mb-0">Recent provider failures</h2>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small text-muted">Latest 10 · no member content displayed</span>
+                    <a class="btn btn-sm btn-outline-secondary" href="/admin/crystal-ball-logs">View logs</a>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Time (UTC)</th><th>Analysis</th><th>Provider / model</th><th>Purpose</th><th>Error code</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var failure in snapshot.RecentFailures)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@failure.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                                <td><code>@failure.AnalysisId.ToString("N")[..12]</code></td>
+                                <td><div class="fw-semibold">@failure.Model</div><div class="small text-muted">@failure.Provider</div></td>
+                                <td>@failure.Purpose</td>
+                                <td><span class="badge text-bg-danger">@(failure.ErrorCode ?? "UNSPECIFIED")</span></td>
+                            </tr>
+                        }
+                        @if (snapshot.RecentFailures.Count == 0)
+                        {
+                            <tr><td colspan="5" class="text-center text-muted py-4">No provider failures were recorded in the last 24 hours.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private CrystalBallHealthSnapshot? _snapshot;
+    private bool _isLoading;
+    private string? _loadError;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            _snapshot = await HealthService.GetSnapshotAsync();
+        }
+        catch (DbException exception)
+        {
+            Logger.LogError(exception, "Unable to load Crystal Ball AI health dashboard data.");
+            _loadError = "Database health data could not be loaded. Confirm the Crystal Ball tables have been applied and try again.";
+        }
+        catch (TimeoutException exception)
+        {
+            Logger.LogError(exception, "Timed out loading Crystal Ball AI health dashboard data.");
+            _loadError = "The health query timed out. Try again shortly.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string ProviderBadgeClass(string status) => status switch
+    {
+        "Last request succeeded" => "text-bg-success",
+        "Last request failed" => "text-bg-danger",
+        "Disabled" => "text-bg-secondary",
+        _ => "text-bg-warning"
+    };
+
+    private static string AlertClass(CrystalBallHealthAlert alert) => alert.Severity switch
+    {
+        "danger" => "alert-danger",
+        _ => "alert-warning"
+    };
+
+    private static string AlertBadgeClass(CrystalBallHealthAlert alert) => alert.Severity switch
+    {
+        "danger" => "text-bg-danger",
+        _ => "text-bg-warning"
+    };
+
+    private static string FormatThreshold(CrystalBallHealthAlert alert) => alert.Code switch
+    {
+        "PROVIDER_FAILURE_RATE" => $"{alert.Threshold:N1}% error rate",
+        "DAILY_ESTIMATED_COST" => $"{FormatUsd(alert.Threshold!.Value)} in 24 hours",
+        _ => alert.Threshold!.Value.ToString("N0", CultureInfo.InvariantCulture)
+    };
+
+    private static string FormatPercent(decimal? value) => value.HasValue ? $"{value.Value:N1}%" : "-";
+    private static string FormatLatency(decimal? value) => value.HasValue ? $"{value.Value:N0} ms" : "-";
+    private static string FormatUsd(decimal value) => $"{value:N4} USD";
+    private static string FormatCountRate(long count, long total, decimal? rate) => $"{count:N0} / {total:N0} ({FormatPercent(rate)})";
+
+    private static IReadOnlyList<(string Label, string Value, string Icon, string Tone)> BuildMetrics(CrystalBallHealthSnapshot snapshot) =>
+    [
+        ("Provider attempts", snapshot.ProviderAttempts.ToString("N0"), "ti-activity", "primary"),
+        ("Success rate", FormatPercent(snapshot.SuccessRatePercent), "ti-circle-check", "success"),
+        ("Error rate", FormatPercent(snapshot.ErrorRatePercent), "ti-alert-triangle", "danger"),
+        ("Average latency", FormatLatency(snapshot.AverageLatencyMilliseconds), "ti-clock", "info"),
+        ("Fallback rate", FormatPercent(snapshot.FallbackRatePercent), "ti-route", "warning"),
+        ("Schema-validation failures", FormatCountRate(snapshot.SchemaValidationFailures, snapshot.TotalAnalyses, snapshot.SchemaValidationFailureRatePercent), "ti-shield-exclamation", "secondary"),
+        ("Tokens used", (snapshot.InputTokens + snapshot.OutputTokens).ToString("N0"), "ti-coins", "primary"),
+        ("Estimated cost", FormatUsd(snapshot.EstimatedCostUsd), "ti-currency-dollar", "success"),
+        ("Active jobs", snapshot.ActiveJobs.ToString("N0"), "ti-loader", "info"),
+        ("Failed jobs (24h)", snapshot.FailedJobs.ToString("N0"), "ti-circle-x", "danger")
+    ];
+}

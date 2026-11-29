@@ -62,12 +62,34 @@ h1:focus {
     overflow: visible;
 }
 
-.admin-sidebar-footer {
-    border-color: var(--omm-ink-800) !important;
+.admin-sidebar-nav {
+    scrollbar-width: thin;
+    scrollbar-color: var(--omm-ink-600) transparent;
+}
+
+.admin-sidebar-nav::-webkit-scrollbar {
+    width: 6px;
+}
+
+.admin-sidebar-nav::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.admin-sidebar-nav::-webkit-scrollbar-thumb {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background-color: var(--omm-ink-600);
+    background-clip: padding-box;
+}
+
+.admin-sidebar-nav::-webkit-scrollbar-thumb:hover {
+    background-color: var(--omm-ink-500);
 }
 
 .admin-sidebar-meta {
-    font-size: 0.65rem;
+    color: var(--omm-ink-500);
+    font-size: 0.68rem;
+    line-height: 1.25;
 }
 
 .admin-mobile-overlay {
@@ -192,20 +214,6 @@ h1:focus {
 .admin-sidebar.is-collapsed .sidebar-link.active {
     border-left-width: 0;
     box-shadow: inset 3px 0 0 var(--omm-admin-accent);
-}
-
-.admin-sidebar.is-collapsed > div:last-child {
-    padding-left: 0.5rem !important;
-    padding-right: 0.5rem !important;
-}
-
-.admin-sidebar.is-collapsed > div:last-child .d-flex {
-    justify-content: center !important;
-}
-
-.admin-sidebar.is-collapsed > div:last-child .sidebar-link {
-    padding-left: 0.65rem !important;
-    padding-right: 0.65rem !important;
 }
 
 .admin-content-shell {

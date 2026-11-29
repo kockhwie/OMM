@@ -1,0 +1,300 @@
+.crystal-ball-page {
+    max-width: 62rem;
+}
+
+.crystal-ball-portfolio-impact-table {
+    min-width: 70rem;
+}
+
+.crystal-ball-sector-impact-table {
+    min-width: 58rem;
+}
+
+.crystal-ball-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.crystal-ball-table-scroll:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+}
+
+.crystal-ball-table-scroll-hint {
+    margin-bottom: 0.5rem;
+}
+
+.crystal-ball-portfolio-cards,
+.crystal-ball-sector-impact-cards {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.crystal-ball-portfolio-card,
+.crystal-ball-sector-impact-card {
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid var(--omm-ink-200);
+    border-radius: var(--omm-radius-sm);
+    background: #fff;
+}
+
+.crystal-ball-portfolio-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 0.875rem;
+    border-bottom: 1px solid var(--omm-ink-200);
+}
+
+.crystal-ball-portfolio-holding {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.crystal-ball-portfolio-weight {
+    flex: 0 0 auto;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.crystal-ball-portfolio-label {
+    display: block;
+    margin-bottom: 0.35rem;
+    color: var(--omm-ink-600);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.crystal-ball-portfolio-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    padding: 0.875rem 0;
+    border-bottom: 1px solid var(--omm-ink-200);
+}
+
+.crystal-ball-portfolio-metric {
+    min-width: 0;
+}
+
+.crystal-ball-portfolio-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    padding-top: 0.875rem;
+}
+
+.crystal-ball-sector-impact-card .crystal-ball-portfolio-details {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.crystal-ball-portfolio-details section {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.crystal-ball-portfolio-trigger-list {
+    padding-left: 1.1rem;
+}
+
+.crystal-ball-portfolio-trigger-list li + li {
+    margin-top: 0.25rem;
+}
+
+.crystal-ball-impact-rationale,
+.crystal-ball-impact-monitoring {
+    min-width: 12rem;
+    white-space: normal;
+}
+
+.crystal-ball-header {
+    max-width: 48rem;
+}
+
+.crystal-ball-eyebrow {
+    color: var(--omm-clay-600);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.crystal-ball-callout {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.crystal-ball-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.crystal-ball-examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.crystal-ball-example {
+    white-space: normal;
+    text-align: left;
+}
+
+.crystal-ball-progress-list {
+    display: grid;
+    gap: 0.75rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.crystal-ball-progress-step {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--omm-ink-500);
+}
+
+.crystal-ball-progress-step.is-current {
+    color: var(--omm-ink-900);
+    font-weight: 600;
+}
+
+.crystal-ball-progress-step.is-complete {
+    color: var(--omm-mine-green);
+}
+
+.crystal-ball-progress-marker {
+    display: inline-flex;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: 0 0 1.75rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--omm-ink-300);
+    border-radius: 50%;
+    font-size: 0.8rem;
+}
+
+.crystal-ball-progress-step.is-current .crystal-ball-progress-marker {
+    border-color: var(--omm-clay-500);
+    color: var(--omm-clay-600);
+}
+
+.crystal-ball-progress-step.is-complete .crystal-ball-progress-marker {
+    border-color: var(--omm-mine-green);
+}
+
+.crystal-ball-case-grid {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.crystal-ball-case,
+.crystal-ball-recommendation {
+    padding: 1rem;
+    border: 1px solid var(--omm-ink-200);
+    border-radius: var(--omm-radius-sm);
+}
+
+.crystal-ball-case h4 {
+    margin-bottom: 0.5rem;
+}
+
+.crystal-ball-table th {
+    color: var(--omm-ink-600);
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.crystal-ball-reading-guide {
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--omm-ink-200);
+    border-radius: var(--omm-radius-sm);
+    background: var(--bs-light);
+}
+
+.crystal-ball-reading-guide summary {
+    color: var(--omm-ink-700);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.crystal-ball-reading-guide-grid p {
+    margin-bottom: 0.75rem;
+}
+
+.crystal-ball-reading-guide-grid p:last-child {
+    margin-bottom: 0;
+}
+
+.crystal-ball-scenario-meta {
+    color: var(--omm-ink-600);
+    font-size: 0.82rem;
+}
+
+.crystal-ball-score {
+    font-variant-numeric: tabular-nums;
+}
+
+.crystal-ball-clarifying-questions,
+.crystal-ball-source-list {
+    display: grid;
+    gap: 0.5rem;
+    padding-left: 1.25rem;
+}
+
+.crystal-ball-disclaimer {
+    line-height: 1.6;
+}
+
+@media (min-width: 768px) {
+    .crystal-ball-case-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .crystal-ball-reading-guide-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 1.5rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .crystal-ball-portfolio-card,
+    .crystal-ball-sector-impact-card {
+        padding: 0.875rem;
+    }
+
+    .crystal-ball-portfolio-card-header {
+        gap: 0.75rem;
+    }
+
+    .crystal-ball-portfolio-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .crystal-ball-portfolio-details {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.875rem;
+    }
+
+    .crystal-ball-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .crystal-ball-actions .btn {
+        width: 100%;
+    }
+}

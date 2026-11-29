@@ -1,5 +1,6 @@
 @page "/crystalball"
 @page "/dashboard/crystalball"
+@page "/crystalball/ui-preview"
 @rendermode InteractiveServer
 @using System.Security.Claims
 @using System.Text.Json
@@ -15,6 +16,8 @@
 @inject ICrystalBallOrchestrationService OrchestrationService
 @inject ILogger<CrystalBall> Logger
 @inject IOptionsMonitor<CrystalBallFeatureOptions> CrystalBallFeatureOptionsMonitor
+@inject IWebHostEnvironment WebHostEnvironment
+@inject NavigationManager NavigationManager
 
 <PageTitle>Crystal Ball | OMM</PageTitle>
 
@@ -25,16 +28,35 @@
         <p class="text-secondary mb-0">
             Ask how a market event, company development, or economic change could affect sectors and, if you choose, your OMM portfolio.
         </p>
+        @if (WebHostEnvironment.IsDevelopment() && !isUiPreview)
+        {
+            <button type="button" class="btn btn-outline-secondary btn-sm mt-3" @onclick="OpenUiPreview">Open UI-only preview</button>
+        }
     </header>
 
-    @if (isCheckingAccess)
+    @if (isUiPreview)
+    {
+        <div class="alert alert-info crystal-ball-callout" role="status">
+            <p class="mb-2"><span class="badge text-bg-info">UI preview · sample data</span></p>
+            <p class="mb-0">This Development-only preview makes no AI requests, reads no member portfolio, saves no analysis, and uses no tokens. The analysis below is illustrative; the submit action is disabled.</p>
+        </div>
+    }
+
+    @if (isPreviewUnavailable)
+    {
+        <section class="alert alert-warning crystal-ball-callout" role="status">
+            <p class="mb-2"><span class="badge text-bg-warning">Preview unavailable</span></p>
+            <p class="mb-0">The UI-only preview is available only in the Development environment. No analysis was run.</p>
+        </section>
+    }
+    else if (isCheckingAccess)
     {
         <div class="alert alert-light border" role="status">
             <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
             Checking Crystal Ball access…
         </div>
     }
-    else if (!IsCrystalBallEnabled)
+    else if (!IsCrystalBallEnabled && !isUiPreview)
     {
         <section class="alert alert-warning crystal-ball-callout" role="status" aria-live="polite">
             <p class="mb-2"><span class="badge text-bg-warning">Temporarily unavailable</span></p>
@@ -62,7 +84,7 @@
             <p class="mb-0">@accessError</p>
         </div>
     }
-    else if (!HasCrystalBallAccess)
+    else if (!HasCrystalBallAccess && !isUiPreview)
     {
         <section class="alert alert-info crystal-ball-callout" aria-labelledby="crystal-ball-pro-heading">
             <p class="mb-2"><span class="badge text-bg-info">Pro feature</span></p>
@@ -143,7 +165,14 @@
                                 <span>Analyse scenario</span>
                             }
                         </button>
-                        <span class="omm-form-help">Analysis usage limits apply according to your plan.</span>
+                         @if (isUiPreview)
+                         {
+                             <span class="omm-form-help">Disabled in this preview; no AI request will be sent.</span>
+                         }
+                         else
+                         {
+                             <span class="omm-form-help">Analysis usage limits apply according to your plan.</span>
+                         }
                     </div>
                 </div>
             </div>
@@ -702,6 +731,8 @@
     private string? analysisError;
     private bool isAuthenticated;
     private bool isCheckingAccess = true;
+    private bool isUiPreview;
+    private bool isPreviewUnavailable;
     private bool isSubmitting;
     private bool memberAiConsent;
     private bool portfolioAnalysisOptIn;
@@ -709,9 +740,9 @@
     private CrystalBallAnalysis? CurrentAnalysis => operationResult?.Analysis;
     private bool HasCrystalBallAccess => entitlement is { Tier: EntitlementTier.Pro, IsAdvisoryPermitted: true, IsUnavailable: false, IsStale: false };
     private bool IsCrystalBallEnabled => CrystalBallFeatureOptionsMonitor.CurrentValue.IsEnabled;
-    private bool CanSubmit => IsCrystalBallEnabled && HasCrystalBallAccess && memberAiConsent && !isSubmitting &&
+    private bool CanSubmit => !isUiPreview && IsCrystalBallEnabled && HasCrystalBallAccess && memberAiConsent && !isSubmitting &&
                               !string.IsNullOrWhiteSpace(questionText) && questionText.Length <= MaximumQuestionLength;
-    private bool CanSubmitClarification => IsCrystalBallEnabled && CurrentAnalysis is { Status: CrystalBallJobStatus.AWAITING_MEMBER_CLARIFICATION, ParentAnalysisId: null } &&
+    private bool CanSubmitClarification => !isUiPreview && IsCrystalBallEnabled && CurrentAnalysis is { Status: CrystalBallJobStatus.AWAITING_MEMBER_CLARIFICATION, ParentAnalysisId: null } &&
                                            !string.IsNullOrWhiteSpace(clarificationText) && clarificationText.Length <= 500 && !isSubmitting;
     private int CurrentProgressIndex => currentProgressIndex;
     private string ProgressMessage => currentProgressStatus switch
@@ -730,6 +761,24 @@
     {
         try
         {
+            var currentPath = NavigationManager.ToAbsoluteUri(NavigationManager.Uri).AbsolutePath.Trim('/');
+            if (string.Equals(currentPath, "crystalball/ui-preview", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!WebHostEnvironment.IsDevelopment())
+                {
+                    isPreviewUnavailable = true;
+                    return;
+                }
+
+                isUiPreview = true;
+                isAuthenticated = true;
+                questionText = "What if investment in AI data centres slows sharply over the next two years?";
+                operationResult = CreateUiPreviewResult();
+                currentProgressStatus = CrystalBallJobStatus.COMPLETED;
+                currentProgressIndex = ProgressSteps.Length;
+                return;
+            }
+
             if (!IsCrystalBallEnabled)
             {
                 return;
@@ -767,9 +816,211 @@
         }
     }
 
+    private static OrchestratorResult CreateUiPreviewResult()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var analysisId = Guid.Parse("11111111-1111-4111-8111-111111111111");
+        var scenarioId = Guid.Parse("22222222-2222-4222-8222-222222222222");
+        var analysis = new CrystalBallAnalysis
+        {
+            AnalysisId = analysisId,
+            MemberId = "ui-preview",
+            QuestionText = "What if investment in AI data centres slows sharply over the next two years?",
+            Status = CrystalBallJobStatus.COMPLETED,
+            PortfolioAnalysisOptIn = true,
+            MemberAiProcessingConsent = true,
+            SectorTaxonomyVersion = "preview",
+            PortfolioSnapshotId = Guid.Parse("33333333-3333-4333-8333-333333333333"),
+            PortfolioSnapshotVersion = "Preview snapshot",
+            PortfolioSnapshotCapturedAt = now.AddMinutes(-2),
+            CreatedAt = now.AddMinutes(-3),
+            CompletedAt = now
+        };
+        var scenario = new CrystalBallScenario
+        {
+            ScenarioId = scenarioId,
+            AnalysisId = analysisId,
+            ScenarioTitle = "A pause in AI infrastructure spending",
+            ScenarioFamily = "TECHNOLOGY",
+            ScenarioType = "AI_CAPITAL_SPENDING_SLOWDOWN",
+            TimeHorizon = "MEDIUM_TERM",
+            OverallMarketImpact = "MIXED",
+            AnalysisConfidence = "MEDIUM",
+            SectorTaxonomyVersion = "preview",
+            BaseCase = "Cloud providers and data-centre operators slow new projects after a period of rapid investment. Demand remains, but equipment orders and power capacity additions grow more slowly.",
+            UpsideCase = "Efficiency gains and continued adoption keep utilisation high, allowing infrastructure investment to resume without a prolonged downturn.",
+            DownsideCase = "Lower expected returns lead to project cancellations, weaker equipment orders, and delayed power and data-centre projects.",
+            MonitoringPlanJson = JsonSerializer.Serialize(new[]
+            {
+                "Review quarterly capital expenditure guidance from major cloud providers.",
+                "Track data-centre vacancy, power connection delays, and semiconductor order trends."
+            }),
+            Disclaimer = "Illustrative sample only. This is not a forecast or investment recommendation.",
+            CreatedAt = now.AddMinutes(-3)
+        };
+
+        scenario.SectorImpacts.Add(new CrystalBallSectorImpact
+        {
+            ImpactId = Guid.Parse("44444444-4444-4444-8444-444444444441"),
+            ScenarioId = scenarioId,
+            OmmSectorId = 4,
+            SectorNameEn = "Technology",
+            SubsectorCode = "SEMICONDUCTORS",
+            ImpactDirection = "NEGATIVE",
+            OpportunityOrRisk = "RISK",
+            ImpactStrength = "HIGH",
+            TimeHorizon = "MEDIUM_TERM",
+            Confidence = "MEDIUM",
+            Rationale = "A slower build-out could reduce near-term demand for accelerators and related equipment, although existing workloads and replacement cycles may cushion the effect."
+        });
+        scenario.SectorImpacts.Add(new CrystalBallSectorImpact
+        {
+            ImpactId = Guid.Parse("44444444-4444-4444-8444-444444444442"),
+            ScenarioId = scenarioId,
+            OmmSectorId = 4,
+            SectorNameEn = "Technology",
+            SubsectorCode = "DATA_CENTRE_SERVICES",
+            ImpactDirection = "MIXED",
+            OpportunityOrRisk = "MIXED",
+            ImpactStrength = "MEDIUM",
+            TimeHorizon = "MEDIUM_TERM",
+            Confidence = "MEDIUM",
+            Rationale = "Slower capacity additions may pressure growth, while operators with existing capacity could benefit if utilisation remains strong."
+        });
+        scenario.SectorImpacts.Add(new CrystalBallSectorImpact
+        {
+            ImpactId = Guid.Parse("44444444-4444-4444-8444-444444444443"),
+            ScenarioId = scenarioId,
+            OmmSectorId = 7,
+            SectorNameEn = "Utilities",
+            SubsectorCode = "ELECTRIC_UTILITIES",
+            ImpactDirection = "NEGATIVE",
+            OpportunityOrRisk = "RISK",
+            ImpactStrength = "LOW",
+            TimeHorizon = "LONG_TERM",
+            Confidence = "LOW",
+            Rationale = "Utilities planning new generation or grid capacity for data-centre demand could see projects deferred."
+        });
+        scenario.PortfolioImpacts.Add(new CrystalBallPortfolioImpact
+        {
+            ImpactId = Guid.Parse("55555555-5555-4555-8555-555555555551"),
+            ScenarioId = scenarioId,
+            AssetIdentifierType = "US_TICKER",
+            AssetIdentifier = "NVDA",
+            HoldingName = "NVIDIA Corporation",
+            AssetType = "STOCK",
+            OmmSectorId = 4,
+            SectorNameEn = "Technology",
+            SubsectorCode = "SEMICONDUCTORS",
+            PortfolioWeight = 18.4m,
+            ScenarioSensitivity = "HIGH",
+            ExposurePriorityScore = 14.72m,
+            ImpactDirection = "NEGATIVE",
+            OpportunityOrRisk = "RISK",
+            Rationale = "This sample holding is mapped to semiconductors, where a sharp slowdown in infrastructure orders could affect near-term demand.",
+            MonitoringTriggersJson = JsonSerializer.Serialize(new[]
+            {
+                "Changes to major cloud providers' capital expenditure guidance.",
+                "Quarterly data-centre accelerator order trends."
+            }),
+            DataCompleteness = "COMPLETE"
+        });
+        scenario.PortfolioImpacts.Add(new CrystalBallPortfolioImpact
+        {
+            ImpactId = Guid.Parse("55555555-5555-4555-8555-555555555552"),
+            ScenarioId = scenarioId,
+            AssetIdentifierType = "CRYPTO_SYMBOL",
+            AssetIdentifier = "BTC",
+            HoldingName = "Bitcoin",
+            AssetType = "CRYPTO",
+            PortfolioWeight = 7.3m,
+            ScenarioSensitivity = "VERY_HIGH",
+            ExposurePriorityScore = 7.3m,
+            ImpactDirection = "NEUTRAL",
+            OpportunityOrRisk = "NEUTRAL",
+            Rationale = "The sample scenario does not establish a direct sector relationship for this holding. Its inclusion demonstrates how an unmapped holding is displayed.",
+            MonitoringTriggersJson = "[]",
+            DataCompleteness = "PARTIAL_UNMAPPED_SECTOR"
+        });
+        scenario.PortfolioImpacts.Add(new CrystalBallPortfolioImpact
+        {
+            ImpactId = Guid.Parse("55555555-5555-4555-8555-555555555553"),
+            ScenarioId = scenarioId,
+            AssetIdentifierType = "US_TICKER",
+            AssetIdentifier = "NEE",
+            HoldingName = "NextEra Energy",
+            AssetType = "STOCK",
+            OmmSectorId = 7,
+            SectorNameEn = "Utilities",
+            SubsectorCode = "ELECTRIC_UTILITIES",
+            PortfolioWeight = 9.2m,
+            ScenarioSensitivity = "MEDIUM",
+            ExposurePriorityScore = 4.6m,
+            ImpactDirection = "NEGATIVE",
+            OpportunityOrRisk = "RISK",
+            Rationale = "The sample scenario could delay some planned capacity projects tied to incremental data-centre demand.",
+            MonitoringTriggersJson = JsonSerializer.Serialize(new[] { "Updates to planned generation and grid investment." }),
+            DataCompleteness = "COMPLETE"
+        });
+        scenario.Recommendations.Add(new CrystalBallRecommendation
+        {
+            RecommendationId = Guid.Parse("66666666-6666-4666-8666-666666666661"),
+            ScenarioId = scenarioId,
+            RecommendationAction = "MONITOR",
+            Confidence = "MEDIUM",
+            SuitabilityStatus = "REVIEW_REQUIRED",
+            SuggestedAction = "Review concentration in holdings linked to AI infrastructure.",
+            Rationale = "The scenario could affect several related holdings at the same time. Consider whether the exposure is consistent with your own risk limits.",
+            ConditionsJson = JsonSerializer.Serialize(new
+            {
+                summary = new[]
+                {
+                    "Compare portfolio weights with your personal concentration limits.",
+                    "Revisit the assessment when company guidance changes."
+                }
+            }),
+            CreatedAt = now
+        });
+
+        analysis.Scenarios.Add(scenario);
+        analysis.HistoricalEventReferences.Add(new CrystalBallHistoricalEventReference
+        {
+            ReferenceId = Guid.Parse("77777777-7777-4777-8777-777777777771"),
+            AnalysisId = analysisId,
+            ReferenceKey = "AI_INFRASTRUCTURE_CYCLE_PREVIEW",
+            EventName = "Illustrative infrastructure investment cycle",
+            EventType = "INDUSTRY_CYCLE",
+            Description = "A sample historical-context entry used to demonstrate this section; it is not a verified event reference.",
+            IsVerified = false
+        });
+        analysis.Sources.Add(new CrystalBallSource
+        {
+            SourceId = Guid.Parse("88888888-8888-4888-8888-888888888881"),
+            AnalysisId = analysisId,
+            SourceType = "OMM_TAXONOMY",
+            Title = "OMM sector taxonomy (sample)",
+            Publisher = "OMM",
+            RetrievedAt = now,
+            Reliability = "REFERENCE",
+            UsedFor = "Demonstrating the sources list"
+        });
+        analysis.Sources.Add(new CrystalBallSource
+        {
+            SourceId = Guid.Parse("88888888-8888-4888-8888-888888888882"),
+            AnalysisId = analysisId,
+            SourceType = "PREVIEW_FIXTURE",
+            Title = "Sample source entry",
+            Publisher = "UI preview",
+            RetrievedAt = now,
+            UsedFor = "Demonstrating source metadata"
+        });
+
+        return new OrchestratorResult(true, analysis, null, Array.Empty<string>());
+    }
+
     private async Task SubmitQuestionAsync()
     {
-        if (!IsCrystalBallEnabled || !CanSubmit || memberId is null)
+        if (isUiPreview || !IsCrystalBallEnabled || !CanSubmit || memberId is null)
         {
             return;
         }
@@ -808,7 +1059,7 @@
 
     private async Task SubmitClarificationAsync()
     {
-        if (!IsCrystalBallEnabled || !CanSubmitClarification || CurrentAnalysis is null)
+        if (isUiPreview || !IsCrystalBallEnabled || !CanSubmitClarification || CurrentAnalysis is null)
         {
             return;
         }
@@ -851,6 +1102,8 @@
     });
 
     private void UseExample(string example) => questionText = example;
+
+    private void OpenUiPreview() => NavigationManager.NavigateTo("/crystalball/ui-preview", forceLoad: true);
 
     private void OnConsentChanged()
     {

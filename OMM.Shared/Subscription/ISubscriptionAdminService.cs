@@ -315,185 +315,196 @@ public sealed class SubscriptionAdminService(
             throw new ArgumentOutOfRangeException(nameof(durationMonths), "Manual Pro grant must have a finite term greater than zero months.");
         }
 
-        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var plan = await db.SubscriptionPlans.FirstOrDefaultAsync(p => p.Id == planId, cancellationToken)
-            ?? throw new InvalidOperationException($"Plan {planId} was not found.");
-
-        if (plan.Code != SubscriptionConstants.PlanCodes.Pro || !plan.IsActive)
-        {
-            throw new InvalidOperationException("Manual subscription grants require an active Pro plan.");
-        }
-
-        var proModeIsAdvisory = await db.AiPromptModes
-            .AnyAsync(mode => mode.Code == plan.PromptModeCode && mode.IsAdvisory, cancellationToken);
-        if (!proModeIsAdvisory)
-        {
-            throw new InvalidOperationException("The active Pro plan must use an advisory-enabled prompt mode.");
-        }
-
         var now = timeProvider.GetUtcNow();
-        var isRelational = db.Database.IsRelational();
-        await using var transaction = isRelational ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-
+        MemberSubscription newSub;
         try
         {
-            var userSubscriptions = await db.MemberSubscriptions
-                .Where(s => s.UserId == userId &&
-                           (s.Status == SubscriptionConstants.Statuses.Active ||
-                             s.Status == SubscriptionConstants.Statuses.Scheduled ||
-                             s.Status == SubscriptionConstants.Statuses.Suspended))
-                .ToListAsync(cancellationToken);
-
-            if (userSubscriptions.Any(s => s.Status == SubscriptionConstants.Statuses.Suspended))
+            newSub = await ExecuteWithExecutionStrategyAsync(async (db, ct) =>
             {
-                throw new InvalidOperationException("Member has a suspended subscription. Resolve it before granting a new Pro term.");
-            }
+                var plan = await db.SubscriptionPlans.FirstOrDefaultAsync(p => p.Id == planId, ct)
+                    ?? throw new InvalidOperationException($"Plan {planId} was not found.");
 
-            var currentActive = userSubscriptions.FirstOrDefault(s => s.EntitlementSlot == SubscriptionConstants.Slots.Current && s.Status == SubscriptionConstants.Statuses.Active);
-            var scheduled = userSubscriptions.FirstOrDefault(s => s.EntitlementSlot == SubscriptionConstants.Slots.Scheduled && s.Status == SubscriptionConstants.Statuses.Scheduled);
-
-            MemberSubscription newSub;
-
-            if (currentActive is not null && currentActive.SubscriptionPlanId == plan.Id && currentActive.SubscriptionExpiryDate.HasValue && currentActive.SubscriptionExpiryDate.Value > now)
-            {
-                // Active Pro member: manual grant becomes scheduled renewal
-                if (scheduled is not null)
+                if (plan.Code != SubscriptionConstants.PlanCodes.Pro || !plan.IsActive)
                 {
-                    throw new InvalidOperationException("Member already has a scheduled renewal. Cancel or wait for existing renewal before granting an additional term.");
+                    throw new InvalidOperationException("Manual subscription grants require an active Pro plan.");
                 }
 
-                var start = currentActive.SubscriptionExpiryDate.Value;
-                var expiry = start.AddMonths(durationMonths);
-
-                newSub = new MemberSubscription
+                var proModeIsAdvisory = await db.AiPromptModes
+                    .AnyAsync(mode => mode.Code == plan.PromptModeCode && mode.IsAdvisory, ct);
+                if (!proModeIsAdvisory)
                 {
-                    UserId = userId,
-                    SubscriptionPlanId = plan.Id,
-                    IsPaid = isPaid,
-                    ManuallyGranted = true,
-                    Status = SubscriptionConstants.Statuses.Scheduled,
-                    EntitlementSlot = SubscriptionConstants.Slots.Scheduled,
-                    StartedAt = start,
-                    SubscriptionExpiryDate = expiry,
-                    TerminatedAt = null,
-                    CreatedAt = now,
-                    CreatedByUserId = adminUserId,
-                    UpdatedAt = now,
-                    UpdatedByUserId = adminUserId,
-                    PaymentReference = paymentReference
-                };
-
-                db.MemberSubscriptions.Add(newSub);
-                await db.SaveChangesAsync(cancellationToken);
-
-                db.SubscriptionChangeEvents.Add(new SubscriptionChangeEvent
-                {
-                    UserId = userId,
-                    SubscriptionId = newSub.Id,
-                    Action = isPaid ? "ManualPaymentRenewal" : "ManualGrantRenewal",
-                    ActorType = "Admin",
-                    ActorId = adminUserId,
-                    OccurredAt = now,
-                    Reason = reason,
-                    Notes = notes,
-                    NewStateJson = JsonSerializer.Serialize(new { newSub.Id, newSub.Status, newSub.EntitlementSlot, newSub.IsPaid, newSub.ManuallyGranted, newSub.PaymentReference, newSub.StartedAt, newSub.SubscriptionExpiryDate })
-                });
-            }
-            else
-            {
-                if (scheduled is not null)
-                {
-                    throw new InvalidOperationException("Member already has a scheduled subscription. Resolve it before granting a new Pro term.");
+                    throw new InvalidOperationException("The active Pro plan must use an advisory-enabled prompt mode.");
                 }
 
-                // Terminate previous active subscription (e.g. Standard)
-                if (currentActive is not null)
-                {
-                    var prevJson = JsonSerializer.Serialize(new { currentActive.Id, currentActive.Status, currentActive.EntitlementSlot });
-                    currentActive.Status = SubscriptionConstants.Statuses.Terminated;
-                    currentActive.EntitlementSlot = null;
-                    currentActive.TerminatedAt = now;
-                    currentActive.UpdatedAt = now;
-                    currentActive.UpdatedByUserId = adminUserId;
+                await using var transaction = db.Database.IsRelational()
+                    ? await db.Database.BeginTransactionAsync(ct)
+                    : null;
 
-                    db.SubscriptionChangeEvents.Add(new SubscriptionChangeEvent
+                try
+                {
+                    var userSubscriptions = await db.MemberSubscriptions
+                        .Where(s => s.UserId == userId &&
+                                   (s.Status == SubscriptionConstants.Statuses.Active ||
+                                     s.Status == SubscriptionConstants.Statuses.Scheduled ||
+                                     s.Status == SubscriptionConstants.Statuses.Suspended))
+                        .ToListAsync(ct);
+
+                    if (userSubscriptions.Any(s => s.Status == SubscriptionConstants.Statuses.Suspended))
                     {
-                        UserId = userId,
-                        SubscriptionId = currentActive.Id,
-                        Action = "Terminated",
-                        ActorType = "Admin",
-                        ActorId = adminUserId,
-                        OccurredAt = now,
-                        Reason = reason,
-                        Notes = isPaid
-                            ? "Terminated previous subscription when activating a manually recorded cash payment."
-                            : "Terminated previous subscription upon manual Pro activation.",
-                        PreviousStateJson = prevJson,
-                        NewStateJson = JsonSerializer.Serialize(new { currentActive.Id, currentActive.Status, currentActive.EntitlementSlot, currentActive.TerminatedAt })
-                    });
+                        throw new InvalidOperationException("Member has a suspended subscription. Resolve it before granting a new Pro term.");
+                    }
+
+                    var currentActive = userSubscriptions.FirstOrDefault(s => s.EntitlementSlot == SubscriptionConstants.Slots.Current && s.Status == SubscriptionConstants.Statuses.Active);
+                    var scheduled = userSubscriptions.FirstOrDefault(s => s.EntitlementSlot == SubscriptionConstants.Slots.Scheduled && s.Status == SubscriptionConstants.Statuses.Scheduled);
+
+                    if (currentActive is not null && currentActive.SubscriptionPlanId == plan.Id && currentActive.SubscriptionExpiryDate.HasValue && currentActive.SubscriptionExpiryDate.Value > now)
+                    {
+                        // Active Pro member: manual grant becomes scheduled renewal
+                        if (scheduled is not null)
+                        {
+                            throw new InvalidOperationException("Member already has a scheduled renewal. Cancel or wait for existing renewal before granting an additional term.");
+                        }
+
+                        var start = currentActive.SubscriptionExpiryDate.Value;
+                        var expiry = start.AddMonths(durationMonths);
+
+                        newSub = new MemberSubscription
+                        {
+                            UserId = userId,
+                            SubscriptionPlanId = plan.Id,
+                            IsPaid = isPaid,
+                            ManuallyGranted = true,
+                            Status = SubscriptionConstants.Statuses.Scheduled,
+                            EntitlementSlot = SubscriptionConstants.Slots.Scheduled,
+                            StartedAt = start,
+                            SubscriptionExpiryDate = expiry,
+                            TerminatedAt = null,
+                            CreatedAt = now,
+                            CreatedByUserId = adminUserId,
+                            UpdatedAt = now,
+                            UpdatedByUserId = adminUserId,
+                            PaymentReference = paymentReference
+                        };
+
+                        db.MemberSubscriptions.Add(newSub);
+                        await db.SaveChangesAsync(ct);
+
+                        db.SubscriptionChangeEvents.Add(new SubscriptionChangeEvent
+                        {
+                            UserId = userId,
+                            SubscriptionId = newSub.Id,
+                            Action = isPaid ? "ManualPaymentRenewal" : "ManualGrantRenewal",
+                            ActorType = "Admin",
+                            ActorId = adminUserId,
+                            OccurredAt = now,
+                            Reason = reason,
+                            Notes = notes,
+                            NewStateJson = JsonSerializer.Serialize(new { newSub.Id, newSub.Status, newSub.EntitlementSlot, newSub.IsPaid, newSub.ManuallyGranted, newSub.PaymentReference, newSub.StartedAt, newSub.SubscriptionExpiryDate })
+                        });
+                    }
+                    else
+                    {
+                        if (scheduled is not null)
+                        {
+                            throw new InvalidOperationException("Member already has a scheduled subscription. Resolve it before granting a new Pro term.");
+                        }
+
+                        // Terminate previous active subscription (e.g. Standard)
+                        if (currentActive is not null)
+                        {
+                            var prevJson = JsonSerializer.Serialize(new { currentActive.Id, currentActive.Status, currentActive.EntitlementSlot });
+                            currentActive.Status = SubscriptionConstants.Statuses.Terminated;
+                            currentActive.EntitlementSlot = null;
+                            currentActive.TerminatedAt = now;
+                            currentActive.UpdatedAt = now;
+                            currentActive.UpdatedByUserId = adminUserId;
+
+                            db.SubscriptionChangeEvents.Add(new SubscriptionChangeEvent
+                            {
+                                UserId = userId,
+                                SubscriptionId = currentActive.Id,
+                                Action = "Terminated",
+                                ActorType = "Admin",
+                                ActorId = adminUserId,
+                                OccurredAt = now,
+                                Reason = reason,
+                                Notes = isPaid
+                                    ? "Terminated previous subscription when activating a manually recorded cash payment."
+                                    : "Terminated previous subscription upon manual Pro activation.",
+                                PreviousStateJson = prevJson,
+                                NewStateJson = JsonSerializer.Serialize(new { currentActive.Id, currentActive.Status, currentActive.EntitlementSlot, currentActive.TerminatedAt })
+                            });
+                        }
+
+                        var expiry = now.AddMonths(durationMonths);
+                        newSub = new MemberSubscription
+                        {
+                            UserId = userId,
+                            SubscriptionPlanId = plan.Id,
+                            IsPaid = isPaid,
+                            ManuallyGranted = true,
+                            Status = SubscriptionConstants.Statuses.Active,
+                            EntitlementSlot = SubscriptionConstants.Slots.Current,
+                            StartedAt = now,
+                            SubscriptionExpiryDate = expiry,
+                            TerminatedAt = null,
+                            CreatedAt = now,
+                            CreatedByUserId = adminUserId,
+                            UpdatedAt = now,
+                            UpdatedByUserId = adminUserId,
+                            PaymentReference = paymentReference
+                        };
+
+                        db.MemberSubscriptions.Add(newSub);
+                        await db.SaveChangesAsync(ct);
+
+                        db.SubscriptionChangeEvents.Add(new SubscriptionChangeEvent
+                        {
+                            UserId = userId,
+                            SubscriptionId = newSub.Id,
+                            Action = isPaid ? "ManualPaymentGrant" : "ManualGrant",
+                            ActorType = "Admin",
+                            ActorId = adminUserId,
+                            OccurredAt = now,
+                            Reason = reason,
+                            Notes = notes,
+                            NewStateJson = JsonSerializer.Serialize(new { newSub.Id, newSub.Status, newSub.EntitlementSlot, newSub.IsPaid, newSub.ManuallyGranted, newSub.PaymentReference, newSub.StartedAt, newSub.SubscriptionExpiryDate })
+                        });
+                    }
+
+                    await db.SaveChangesAsync(ct);
+
+                    if (transaction is not null)
+                    {
+                        await transaction.CommitAsync(ct);
+                    }
+
+                    return newSub;
                 }
-
-                var expiry = now.AddMonths(durationMonths);
-                newSub = new MemberSubscription
+                catch
                 {
-                    UserId = userId,
-                    SubscriptionPlanId = plan.Id,
-                    IsPaid = isPaid,
-                    ManuallyGranted = true,
-                    Status = SubscriptionConstants.Statuses.Active,
-                    EntitlementSlot = SubscriptionConstants.Slots.Current,
-                    StartedAt = now,
-                    SubscriptionExpiryDate = expiry,
-                    TerminatedAt = null,
-                    CreatedAt = now,
-                    CreatedByUserId = adminUserId,
-                    UpdatedAt = now,
-                    UpdatedByUserId = adminUserId,
-                    PaymentReference = paymentReference
-                };
-
-                db.MemberSubscriptions.Add(newSub);
-                await db.SaveChangesAsync(cancellationToken);
-
-                db.SubscriptionChangeEvents.Add(new SubscriptionChangeEvent
-                {
-                    UserId = userId,
-                    SubscriptionId = newSub.Id,
-                    Action = isPaid ? "ManualPaymentGrant" : "ManualGrant",
-                    ActorType = "Admin",
-                    ActorId = adminUserId,
-                    OccurredAt = now,
-                    Reason = reason,
-                    Notes = notes,
-                    NewStateJson = JsonSerializer.Serialize(new { newSub.Id, newSub.Status, newSub.EntitlementSlot, newSub.IsPaid, newSub.ManuallyGranted, newSub.PaymentReference, newSub.StartedAt, newSub.SubscriptionExpiryDate })
-                });
-            }
-
-            await db.SaveChangesAsync(cancellationToken);
-
-            if (transaction is not null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-
-            entitlementService.InvalidateEntitlementCache(userId);
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation("Admin {AdminId} issued manual Pro subscription {SubscriptionId} for user {UserId} ({Duration} months; paid {IsPaid}).",
-                    adminUserId, newSub.Id, userId, durationMonths, isPaid);
-            }
-
-            return newSub;
+                    if (transaction is not null)
+                    {
+                        await transaction.RollbackAsync(ct);
+                    }
+                    throw;
+                }
+            }, cancellationToken);
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-            }
-            logger.LogError(ex, "Failed to issue manual grant for user {UserId}.", userId);
+            logger.LogError(exception, "Failed to issue manual grant for user {UserId}.", userId);
             throw;
         }
+
+        entitlementService.InvalidateEntitlementCache(userId);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Admin {AdminId} issued manual Pro subscription {SubscriptionId} for user {UserId} ({Duration} months; paid {IsPaid}).",
+                adminUserId, newSub.Id, userId, durationMonths, isPaid);
+        }
+
+        return newSub;
     }
 
     public async Task<MemberSubscription> GrantManualProPaymentAsync(
@@ -988,6 +999,20 @@ public sealed class SubscriptionAdminService(
         return await query
             .OrderByDescending(e => e.OccurredAt)
             .ToListAsync(cancellationToken);
+    }
+
+    private async Task<T> ExecuteWithExecutionStrategyAsync<T>(
+        Func<ISubscriptionDbContext, CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken)
+    {
+        await using var strategyDb = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var strategy = strategyDb.Database.CreateExecutionStrategy();
+
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+            return await operation(db, cancellationToken);
+        });
     }
 }
 

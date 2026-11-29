@@ -130,6 +130,24 @@ public sealed class Call2ScenarioMapTests
     }
 
     [Fact]
+    public void ValidateAndParse_NonUnverifiedNonRumourWithDualPaths_FailsValidation()
+    {
+        var jsonWithClaimPaths = ValidCall2Json.Replace(
+            "\"unverified_claim_paths\": null",
+            """
+            "unverified_claim_paths": {
+              "if_claim_is_true": { "summary": "The claim is true.", "sector_impacts": [] },
+              "if_claim_is_false_but_believed": { "summary": "The claim is believed despite being false.", "sector_impacts": [] }
+            }
+            """);
+
+        var (output, errors) = Call2OutputValidator.ValidateAndParse(jsonWithClaimPaths, WhatIfCall1, ValidSectors);
+
+        Assert.Null(output);
+        Assert.Contains(errors, error => error.Contains("must be null"));
+    }
+
+    [Fact]
     public void ValidateAndParse_FabricatedSourceUrl_FailsValidation()
     {
         var badJson = ValidCall2Json.Replace("\"sources\": []", "\"sources\": [{ \"title\": \"Fake\", \"url\": \"https://fake.example.com\" }]");

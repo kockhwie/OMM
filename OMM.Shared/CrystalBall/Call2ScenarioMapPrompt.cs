@@ -7,7 +7,7 @@ namespace OMM.Shared.CrystalBall;
 /// </summary>
 public static class Call2ScenarioMapPrompt
 {
-    public const string PromptVersion = "cb-call2-v2";
+    public const string PromptVersion = "cb-call2-v3";
     public const string SchemaVersion = "cb-call2-schema-v1";
 
     public const string SystemInstruction = """
@@ -24,7 +24,7 @@ public static class Call2ScenarioMapPrompt
         4. Never state that a rumour is true.
         5. Treat missing evidence as uncertainty, not neutrality.
         6. Preserve the member's scenario premise. You may identify assumptions, risks, or alternative paths, but you must not silently replace the member's question with a different scenario.
-        7. For unverified, uncertain, or rumour claims, populate unverified_claim_paths with both if_claim_is_true and if_claim_is_false_but_believed. For all other cases, set unverified_claim_paths to null.
+        7. Populate unverified_claim_paths with both if_claim_is_true and if_claim_is_false_but_believed only when claim_status is UNVERIFIED or UNCERTAIN, or time_framing.event_status is RUMOUR. If neither condition is true, include unverified_claim_paths with the JSON value null; do not omit it or return an empty object.
         8. Assign impact_direction using only POSITIVE, NEGATIVE, MIXED, NEUTRAL, INSUFFICIENT_INFORMATION.
         9. Assign impact_strength using only VERY_LOW, LOW, MEDIUM, HIGH, VERY_HIGH.
         10. Assign opportunity_or_risk using only OPPORTUNITY, RISK, MIXED, NEUTRAL, INSUFFICIENT_INFORMATION.

@@ -65,24 +65,27 @@
     {
         <section aria-labelledby="simulator-results-heading">
             <h2 id="simulator-results-heading" class="h4 mb-3">Pipeline results</h2>
+            <p class="text-secondary">Review a readable summary first, inspect the exact provider request when needed, or expand the raw JSON response. Prompt content is kept only for this simulator run and is not logged or saved.</p>
             @foreach (var step in steps)
             {
                 <article class="card border rounded-3 mb-3">
                     <div class="card-body p-3 p-md-4">
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
                             <h3 class="h5 mb-0">@step.Title</h3>
-                            <span class="badge @(step.Result.Succeeded ? "text-bg-success" : "text-bg-danger")">@(step.Result.Succeeded ? "Validated" : "Failed")</span>
+                            <div class="d-flex flex-wrap gap-2">
+                                <span class="badge @(step.HasValidatedOutput ? "text-bg-success" : step.Result.Succeeded ? "text-bg-warning" : "text-bg-danger")">@(step.HasValidatedOutput ? "Validated" : step.Result.Succeeded ? "Validation failed" : "Failed")</span>
+                                @if (step.Result.IsCacheHit)
+                                {
+                                    <span class="badge text-bg-secondary">Cache hit · no prompt sent</span>
+                                }
+                            </div>
                         </div>
-                        <p class="small text-secondary mb-3">
-                            Model: @step.Result.ModelUsed
-                            · @step.Result.InputTokens input / @step.Result.OutputTokens output tokens
-                            · @step.Result.LatencyMs ms
-                            · USD @step.Result.EstimatedCostUsd.ToString("0.000000")
-                            @if (step.Result.IsCacheHit)
-                            {
-                                <span> · Cache hit</span>
-                            }
-                        </p>
+                        <dl class="simulator-run-metrics mb-3">
+                            <div><dt>Model</dt><dd>@(step.Result.ModelUsed ?? "Not reported")</dd></div>
+                            <div><dt>Tokens</dt><dd>@step.Result.InputTokens input · @step.Result.OutputTokens output</dd></div>
+                            <div><dt>Latency</dt><dd>@step.Result.LatencyMs ms</dd></div>
+                            <div><dt>Estimated cost</dt><dd>USD @step.Result.EstimatedCostUsd.ToString("0.000000")</dd></div>
+                        </dl>
                         @if (!step.Result.Succeeded)
                         {
                             <p class="text-danger">@(step.Result.ErrorCode ?? "Provider or validation error")@(string.IsNullOrWhiteSpace(step.Result.ErrorMessage) ? string.Empty : $": {step.Result.ErrorMessage}")</p>
@@ -96,10 +99,294 @@
                                 }
                             </ul>
                         }
+
+                        @if (step.Result.PromptTraces.Count > 0)
+                        {
+                            <details class="simulator-prompt-panel mb-3">
+                                <summary>@(step.Result.IsCacheHit ? "Inspect prepared prompt · not sent" : "Inspect AI request prompt") · @step.Result.PromptTraces.Count @(step.Result.PromptTraces.Count == 1 ? "prompt round" : "prompt rounds")</summary>
+                                <p class="small text-secondary mt-2">@(step.Result.IsCacheHit ? "This request was assembled for the stage, but a cached result was returned, so it was not sent to the provider." : "This is the request content passed to the configured provider. If validation failed on the first response, the corrective retry appears as a separate prompt round.")</p>
+                                @for (var promptIndex = 0; promptIndex < step.Result.PromptTraces.Count; promptIndex++)
+                                {
+                                    var promptTrace = step.Result.PromptTraces[promptIndex];
+                                    <section class="simulator-prompt-round">
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                            <h4 class="h6 mb-0">@(promptIndex == 0 ? "Initial request" : $"Corrective request {promptIndex}")</h4>
+                                            <span class="small text-secondary">@(promptTrace.ProviderAttempts == 1 ? "1 provider attempt" : $"{promptTrace.ProviderAttempts} provider attempts")</span>
+                                        </div>
+                                        <dl class="simulator-prompt-metadata mb-2">
+                                            <div><dt>Prompt version</dt><dd>@promptTrace.PromptVersion</dd></div>
+                                            <div><dt>Schema version</dt><dd>@promptTrace.SchemaVersion</dd></div>
+                                            <div><dt>Purpose</dt><dd>@ReadableLabel(promptTrace.Purpose.ToString())</dd></div>
+                                            <div><dt>Temperature</dt><dd>@(promptTrace.Temperature?.ToString("0.##") ?? "Provider default")</dd></div>
+                                            <div><dt>Model override</dt><dd>@(promptTrace.ModelOverride ?? "Provider default")</dd></div>
+                                            <div><dt>Max provider attempts</dt><dd>@promptTrace.MaximumAttempts</dd></div>
+                                        </dl>
+                                        <details>
+                                            <summary>System instruction</summary>
+                                            <pre class="simulator-prompt-content mt-2"><code>@promptTrace.SystemInstruction</code></pre>
+                                        </details>
+                                        <details>
+                                            <summary>User content and supplied context</summary>
+                                            <pre class="simulator-prompt-content mt-2"><code>@promptTrace.UserContent</code></pre>
+                                        </details>
+                                        @if (promptTrace.ResponseSchemaJson is not null)
+                                        {
+                                            <details>
+                                                <summary>Response schema</summary>
+                                                <pre class="simulator-prompt-content mt-2"><code>@promptTrace.ResponseSchemaJson</code></pre>
+                                            </details>
+                                        }
+                                    </section>
+                                }
+                            </details>
+                        }
+                        else if (step.Result.IsCacheHit)
+                        {
+                            <p class="alert alert-light border small mb-3">This call returned a cached result. No prompt was sent to the AI provider during this run.</p>
+                        }
+
+                        @if (step.StructuredOutput is Call1Output understanding)
+                        {
+                            <section class="simulator-readable-output" aria-label="Question understanding summary">
+                                <h4 class="h6 mb-3">Question understanding</h4>
+                                <dl class="simulator-fact-grid mb-3">
+                                    <div><dt>Primary intent</dt><dd><span class="badge text-bg-primary">@ReadableLabel(understanding.PrimaryIntent)</span></dd></div>
+                                    <div><dt>Claim status</dt><dd><span class="badge text-bg-secondary">@ReadableLabel(understanding.ClaimStatus)</span></dd></div>
+                                    <div><dt>Financial relevance</dt><dd><span class="badge text-bg-info">@ReadableLabel(understanding.FinancialRelevance)</span></dd></div>
+                                    <div><dt>Confidence</dt><dd>@understanding.Confidence.ToString("P0")</dd></div>
+                                    <div><dt>Secondary intents</dt><dd>@DisplayItems(understanding.SecondaryIntents.Select(ReadableLabel))</dd></div>
+                                    <div><dt>Portfolio analysis applicable</dt><dd>@(understanding.PortfolioAnalysisApplicable ? "Yes" : "No")</dd></div>
+                                    <div><dt>Time horizon</dt><dd>@ReadableLabel(understanding.TimeFraming.TimeHorizon)</dd></div>
+                                </dl>
+                                <div class="row g-3">
+                                    <div class="col-12 col-lg-5">
+                                        <section class="simulator-detail-block h-100">
+                                            <h5 class="h6">Time framing</h5>
+                                            <p class="mb-1"><strong>Question time:</strong> @ReadableLabel(understanding.TimeFraming.QuestionTime)</p>
+                                            <p class="mb-1"><strong>Event status:</strong> @ReadableLabel(understanding.TimeFraming.EventStatus)</p>
+                                            @if (understanding.TimeFraming.ExplicitYear is { } explicitYear)
+                                            {
+                                                <p class="mb-1"><strong>Year:</strong> @explicitYear</p>
+                                            }
+                                            <p class="mb-0"><strong>Historical references:</strong> @DisplayItems(understanding.TimeFraming.HistoricalReferences)</p>
+                                        </section>
+                                    </div>
+                                    <div class="col-12 col-lg-7">
+                                        <section class="simulator-detail-block h-100">
+                                            <h5 class="h6">Entities detected</h5>
+                                            <p class="mb-1"><strong>Companies:</strong> @DisplayItems(understanding.Entities.Companies)</p>
+                                            <p class="mb-1"><strong>Tickers:</strong> @DisplayItems(understanding.Entities.Tickers)</p>
+                                            <p class="mb-1"><strong>Sectors:</strong> @DisplayItems(understanding.Entities.Sectors)</p>
+                                            <p class="mb-1"><strong>Countries / currencies:</strong> @DisplayItems(understanding.Entities.Countries.Concat(understanding.Entities.Currencies))</p>
+                                            <p class="mb-1"><strong>Assets:</strong> @DisplayItems(understanding.Entities.Assets)</p>
+                                            <p class="mb-1"><strong>Dates:</strong> @DisplayItems(understanding.Entities.Dates)</p>
+                                            <p class="mb-0"><strong>Events:</strong> @DisplayItems(understanding.Entities.Events)</p>
+                                        </section>
+                                    </div>
+                                </div>
+                                @if (understanding.RequiredData.Count > 0 || understanding.ClarifyingQuestions.Count > 0)
+                                {
+                                    <div class="row g-3 mt-0">
+                                        @if (understanding.RequiredData.Count > 0)
+                                        {
+                                            <div class="col-12 col-lg-6">
+                                                <section class="simulator-detail-block h-100">
+                                                    <h5 class="h6">Required data</h5>
+                                                    <ul class="mb-0">@foreach (var item in understanding.RequiredData) { <li>@item</li> }</ul>
+                                                </section>
+                                            </div>
+                                        }
+                                        @if (understanding.ClarifyingQuestions.Count > 0)
+                                        {
+                                            <div class="col-12 col-lg-6">
+                                                <section class="simulator-detail-block h-100">
+                                                    <h5 class="h6">Clarifying questions</h5>
+                                                    <ul class="mb-0">@foreach (var item in understanding.ClarifyingQuestions) { <li>@item</li> }</ul>
+                                                </section>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </section>
+                        }
+                        else if (step.StructuredOutput is Call2Output scenarioMap)
+                        {
+                            <section class="simulator-readable-output" aria-label="Scenario map summary">
+                                <h4 class="h6 mb-3">Scenario map</h4>
+                                <h5 class="h5">@scenarioMap.Scenario.Title</h5>
+                                <dl class="simulator-fact-grid mb-3">
+                                    <div><dt>Scenario family</dt><dd>@ReadableLabel(scenarioMap.Scenario.ScenarioFamily)</dd></div>
+                                    <div><dt>Scenario type</dt><dd>@ReadableLabel(scenarioMap.Scenario.ScenarioType)</dd></div>
+                                    <div><dt>Time horizon</dt><dd>@ReadableLabel(scenarioMap.Scenario.TimeHorizon)</dd></div>
+                                    <div><dt>Overall impact</dt><dd><span class="badge @DirectionBadgeClass(scenarioMap.Scenario.OverallMarketImpact)">@ReadableLabel(scenarioMap.Scenario.OverallMarketImpact)</span></dd></div>
+                                    <div><dt>Analysis confidence</dt><dd>@ReadableLabel(scenarioMap.Scenario.AnalysisConfidence)</dd></div>
+                                    <div><dt>Graph</dt><dd>@scenarioMap.TransmissionGraph.Nodes.Count nodes · @scenarioMap.TransmissionGraph.Edges.Count links</dd></div>
+                                    <div><dt>unverified_claim_paths</dt><dd>@(scenarioMap.UnverifiedClaimPaths is null ? "null · not applicable" : "Two claim paths returned")</dd></div>
+                                </dl>
+                                <p class="small text-secondary">Claim paths are required only when Call 1 marks the claim UNVERIFIED or UNCERTAIN, or the event status RUMOUR.</p>
+                                <div class="row g-3 mb-3">
+                                    <div class="col-12"><section class="simulator-detail-block"><h5 class="h6">Base case</h5><p class="mb-0">@scenarioMap.Scenario.BaseCase</p></section></div>
+                                    @if (!string.IsNullOrWhiteSpace(scenarioMap.Scenario.UpsideCase))
+                                    {
+                                        <div class="col-12 col-lg-6"><section class="simulator-detail-block h-100"><h5 class="h6">If conditions improve</h5><p class="mb-0">@scenarioMap.Scenario.UpsideCase</p></section></div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(scenarioMap.Scenario.DownsideCase))
+                                    {
+                                        <div class="col-12 col-lg-6"><section class="simulator-detail-block h-100"><h5 class="h6">If conditions worsen</h5><p class="mb-0">@scenarioMap.Scenario.DownsideCase</p></section></div>
+                                    }
+                                </div>
+                                <h5 class="h6">Sector impacts · @scenarioMap.SectorImpacts.Count</h5>
+                                @if (scenarioMap.SectorImpacts.Count == 0)
+                                {
+                                    <p class="text-secondary">No sector impacts were returned.</p>
+                                }
+                                else
+                                {
+                                    <div class="table-responsive mb-3">
+                                        <table class="table table-sm align-middle">
+                                            <thead><tr><th>Sector / subsector</th><th>Direction</th><th>Strength</th><th>Opportunity / risk</th><th>Horizon</th><th>Rationale</th></tr></thead>
+                                            <tbody>
+                                                @foreach (var impact in scenarioMap.SectorImpacts)
+                                                {
+                                                    <tr>
+                                                        <th scope="row">@impact.SectorName <span class="text-secondary">(#@impact.OmmSectorId)</span><span class="d-block small fw-normal text-secondary">@(impact.OmmSubsectorName ?? impact.OmmSubsectorCode ?? "Sector-level")</span></th>
+                                                        <td><span class="badge @DirectionBadgeClass(impact.ImpactDirection)">@ReadableLabel(impact.ImpactDirection)</span></td>
+                                                        <td>@ReadableLabel(impact.ImpactStrength)</td>
+                                                        <td>@ReadableLabel(impact.OpportunityOrRisk)</td>
+                                                        <td>@ReadableLabel(impact.TimeHorizon)</td>
+                                                        <td>@impact.Rationale</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                                <details class="simulator-graph-details">
+                                    <summary>Transmission graph · @scenarioMap.TransmissionGraph.Nodes.Count nodes and @scenarioMap.TransmissionGraph.Edges.Count links</summary>
+                                    <div class="row g-3 mt-1">
+                                        <div class="col-12 col-lg-5">
+                                            <h6>Nodes</h6>
+                                            <ul class="mb-0">@foreach (var node in scenarioMap.TransmissionGraph.Nodes) { <li><strong>@node.Label</strong> <span class="text-secondary">· @ReadableLabel(node.NodeType)</span></li> }</ul>
+                                        </div>
+                                        <div class="col-12 col-lg-7">
+                                            <h6>Links</h6>
+                                            @if (scenarioMap.TransmissionGraph.Edges.Count == 0)
+                                            {
+                                                <p class="text-secondary mb-0">No links were returned.</p>
+                                            }
+                                            else
+                                            {
+                                                <ol class="mb-0">@foreach (var edge in scenarioMap.TransmissionGraph.Edges) { <li><strong>@GraphNodeLabel(scenarioMap.TransmissionGraph, edge.FromNodeId)</strong> → <strong>@GraphNodeLabel(scenarioMap.TransmissionGraph, edge.ToNodeId)</strong>: @ReadableLabel(edge.Relationship), @ReadableLabel(edge.ImpactDirection) / @ReadableLabel(edge.ImpactStrength). <span class="text-secondary">@edge.Rationale</span></li> }</ol>
+                                            }
+                                        </div>
+                                    </div>
+                                </details>
+                                @if (scenarioMap.UnverifiedClaimPaths is { } claimPaths)
+                                {
+                                    <details class="mt-3">
+                                        <summary>Unverified claim paths</summary>
+                                        <div class="row g-3 mt-1">
+                                            <div class="col-12 col-lg-6">
+                                                <section class="simulator-detail-block">
+                                                    <h6>If the claim is true</h6>
+                                                    <p>@claimPaths.IfClaimIsTrue.Summary</p>
+                                                    <ul class="mb-0">@foreach (var impact in claimPaths.IfClaimIsTrue.SectorImpacts) { <li>@impact.SectorName: @ReadableLabel(impact.ImpactDirection) · @impact.Rationale</li> }</ul>
+                                                </section>
+                                            </div>
+                                            <div class="col-12 col-lg-6">
+                                                <section class="simulator-detail-block">
+                                                    <h6>If it is false but believed</h6>
+                                                    <p>@claimPaths.IfClaimIsFalseButBelieved.Summary</p>
+                                                    <ul class="mb-0">@foreach (var impact in claimPaths.IfClaimIsFalseButBelieved.SectorImpacts) { <li>@impact.SectorName: @ReadableLabel(impact.ImpactDirection) · @impact.Rationale</li> }</ul>
+                                                </section>
+                                            </div>
+                                        </div>
+                                    </details>
+                                }
+                                @if (scenarioMap.Sources.Count > 0)
+                                {
+                                    <p class="small text-secondary mt-3 mb-0"><strong>Sources returned:</strong> @string.Join("; ", scenarioMap.Sources.Select(source => source.Title ?? source.Publisher ?? source.Url ?? "Untitled"))</p>
+                                }
+                            </section>
+                        }
+                        else if (step.StructuredOutput is Call3Output playbook)
+                        {
+                            <section class="simulator-readable-output" aria-label="Portfolio playbook summary">
+                                <h4 class="h6 mb-3">Portfolio playbook</h4>
+                                <dl class="simulator-fact-grid mb-3">
+                                    <div><dt>Recommendation status</dt><dd><span class="badge text-bg-secondary">@ReadableLabel(playbook.ProfessionalView.RecommendationStatus)</span></dd></div>
+                                    <div><dt>Suggested approach</dt><dd>@ReadableLabel(playbook.ProfessionalView.PrimaryRecommendation)</dd></div>
+                                    <div><dt>Confidence</dt><dd>@ReadableLabel(playbook.ProfessionalView.Confidence)</dd></div>
+                                    <div><dt>Portfolio impacts</dt><dd>@playbook.PortfolioImpacts.Count</dd></div>
+                                </dl>
+                                <section class="simulator-detail-block mb-3">
+                                    <h5 class="h6">Professional view</h5>
+                                    <p><strong>Suggested action:</strong> @playbook.ProfessionalView.SuggestedAction</p>
+                                    <p>@playbook.ProfessionalView.Rationale</p>
+                                    @if (playbook.ProfessionalView.ConditionSummary.Count > 0)
+                                    {
+                                        <h6>Conditions to review</h6>
+                                        <ul class="mb-0">@foreach (var condition in playbook.ProfessionalView.ConditionSummary) { <li>@condition</li> }</ul>
+                                    }
+                                    @if (playbook.ProfessionalView.Conditions.Count > 0)
+                                    {
+                                        <div class="table-responsive mt-3">
+                                            <table class="table table-sm mb-0">
+                                                <thead><tr><th>Condition</th><th>Sector</th><th>Threshold</th><th>Current value</th><th>Met</th></tr></thead>
+                                                <tbody>
+                                                    @foreach (var condition in playbook.ProfessionalView.Conditions)
+                                                    {
+                                                        <tr>
+                                                            <td>@ReadableLabel(condition.ConditionType)</td>
+                                                            <td>@(condition.Sector ?? "Not specified")</td>
+                                                            <td>@(condition.Threshold?.ToString("0.##") ?? "Not specified")</td>
+                                                            <td>@(condition.CurrentValue?.ToString() ?? "Not specified")</td>
+                                                            <td>@(condition.Met ? "Yes" : "No")</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    }
+                                </section>
+                                <h5 class="h6">Holding impacts</h5>
+                                @if (playbook.PortfolioImpacts.Count == 0)
+                                {
+                                    <p class="text-secondary">No holding impacts were returned.</p>
+                                }
+                                else
+                                {
+                                    <div class="table-responsive mb-3">
+                                        <table class="table table-sm align-middle">
+                                            <thead><tr><th>Holding token</th><th>Direction</th><th>Sensitivity</th><th>Opportunity / risk</th><th>Rationale and monitoring triggers</th></tr></thead>
+                                            <tbody>
+                                                @foreach (var impact in playbook.PortfolioImpacts)
+                                                {
+                                                    <tr>
+                                                        <th scope="row"><code>@impact.HoldingToken</code></th>
+                                                        <td><span class="badge @DirectionBadgeClass(impact.ImpactDirection)">@ReadableLabel(impact.ImpactDirection)</span></td>
+                                                        <td>@ReadableLabel(impact.ScenarioSensitivity)</td>
+                                                        <td>@ReadableLabel(impact.OpportunityOrRisk)</td>
+                                                        <td><p class="mb-1">@impact.Rationale</p><ul class="mb-0">@foreach (var trigger in impact.MonitoringTriggers) { <li>@trigger</li> }</ul></td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                                @if (playbook.MonitoringPlan.Count > 0)
+                                {
+                                    <h5 class="h6">Monitoring plan</h5>
+                                    <ul>@foreach (var item in playbook.MonitoringPlan) { <li>@item</li> }</ul>
+                                }
+                                <p class="small text-secondary mb-0">@playbook.Disclaimer</p>
+                            </section>
+                        }
+
                         @if (step.OutputJson is not null)
                         {
-                            <details>
-                                <summary>View validated JSON output</summary>
+                            <details class="simulator-raw-output mt-3">
+                                <summary>@(step.HasValidatedOutput ? "View raw provider JSON response" : "View raw provider response")</summary>
                                 <pre class="simulator-json mt-2 mb-0"><code>@step.OutputJson</code></pre>
                             </details>
                         }
@@ -136,7 +423,8 @@
         {
             var call1 = await QuestionUnderstandingService.UnderstandAsync(
                 question.Trim(),
-                correlationId);
+                correlationId,
+                capturePromptTrace: true);
             AddStep("Call 1 · Understand the question", call1.AiResult, call1.Output, call1.ValidationErrors);
             if (!call1.Succeeded || call1.Output is null)
             {
@@ -150,7 +438,8 @@
                 question.Trim(),
                 call1.Output,
                 retrieval,
-                correlationId);
+                correlationId,
+                capturePromptTrace: true);
             AddStep("Call 2 · Build the scenario map", call2.AiResult, call2.Output, call2.ValidationErrors);
             if (!call2.Succeeded || call2.Output is null || !includeSyntheticPortfolio)
             {
@@ -167,8 +456,9 @@
             var call3 = await PortfolioPlaybookService.AnalysePortfolioAsync(
                 call2.Output,
                 snapshot,
-                correlationId);
-            AddStep("Call 3 · Assess the synthetic holding", call3.AiResult, call3.Output, call3.ValidationErrors);
+                correlationId,
+                capturePromptTrace: true);
+            AddStep("Call 3 · Assess the synthetic holding", call3.AiResult, call3.Output, call3.ValidationErrors, call3.CalculatedExposures);
         }
         catch (Exception exception)
         {
@@ -317,18 +607,47 @@
         string title,
         AiCompletionResult result,
         T? output,
-        IReadOnlyList<string> validationErrors)
+        IReadOnlyList<string> validationErrors,
+        IReadOnlyList<CalculatedHoldingExposure>? calculatedExposures = null)
     {
         steps.Add(new SimulationStep(
             title,
             result,
-            output is null ? null : JsonSerializer.Serialize(output, JsonOptions),
+            output,
+            result.ContentJson ?? (output is null ? null : JsonSerializer.Serialize(output, JsonOptions)),
+            output is not null,
+            calculatedExposures ?? [],
             validationErrors));
     }
+
+    private static string ReadableLabel(string? value) => string.IsNullOrWhiteSpace(value)
+        ? "Not specified"
+        : string.Join(" ", value.Split('_', StringSplitOptions.RemoveEmptyEntries));
+
+    private static string DisplayItems(IEnumerable<string> values)
+    {
+        var items = values.Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
+        return items.Length == 0 ? "None identified" : string.Join(", ", items);
+    }
+
+    private static string DirectionBadgeClass(string? value) => value?.ToUpperInvariant() switch
+    {
+        "POSITIVE" or "OPPORTUNITY" => "text-bg-success",
+        "NEGATIVE" or "RISK" => "text-bg-danger",
+        "MIXED" => "text-bg-warning",
+        "NEUTRAL" => "text-bg-secondary",
+        _ => "text-bg-light border"
+    };
+
+    private static string GraphNodeLabel(Call2TransmissionGraph graph, string nodeId) =>
+        graph.Nodes.FirstOrDefault(node => string.Equals(node.NodeId, nodeId, StringComparison.Ordinal))?.Label ?? nodeId;
 
     private sealed record SimulationStep(
         string Title,
         AiCompletionResult Result,
+        object? StructuredOutput,
         string? OutputJson,
+        bool HasValidatedOutput,
+        IReadOnlyList<CalculatedHoldingExposure> CalculatedExposures,
         IReadOnlyList<string> ValidationErrors);
 }

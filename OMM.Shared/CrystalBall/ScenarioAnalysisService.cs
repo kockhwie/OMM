@@ -20,6 +20,7 @@ public sealed class ScenarioAnalysisService(
         Call1Output call1,
         CrystalBallRetrievalResult retrieval,
         string correlationId,
+        bool capturePromptTrace = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userQuestion);
@@ -60,7 +61,10 @@ public sealed class ScenarioAnalysisService(
                 return new ScenarioAnalysisResult(
                     Succeeded: true,
                     Output: cachedValidatedOutput,
-                    AiResult: AiCompletionResult.FromCache(JsonSerializer.Serialize(cachedValidatedOutput)),
+                    AiResult: AiCompletionResult.FromCache(JsonSerializer.Serialize(cachedValidatedOutput)) with
+                    {
+                        PromptTraces = capturePromptTrace ? [AiPromptTrace.FromRequest(request, providerAttempts: 0)] : []
+                    },
                     ValidationErrors: []);
             }
 
@@ -72,6 +76,7 @@ public sealed class ScenarioAnalysisService(
             circuitBreaker,
             request,
             rawJson => Call2OutputValidator.ValidateAndParse(rawJson, call1, retrieval.Sectors),
+            capturePromptTrace,
             cancellationToken);
         var aiResult = completion.AiResult;
         if (!aiResult.Succeeded)

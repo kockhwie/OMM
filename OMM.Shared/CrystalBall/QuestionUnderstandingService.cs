@@ -18,6 +18,7 @@ public sealed class QuestionUnderstandingService(
         string userQuestion,
         string correlationId,
         string? optionalMarketContext = null,
+        bool capturePromptTrace = false,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(userQuestion))
@@ -48,7 +49,10 @@ public sealed class QuestionUnderstandingService(
             return new QuestionUnderstandingResult(
                 Succeeded: true,
                 Output: cachedOutput,
-                AiResult: AiCompletionResult.FromCache(JsonSerializer.Serialize(cachedOutput)),
+                AiResult: AiCompletionResult.FromCache(JsonSerializer.Serialize(cachedOutput)) with
+                {
+                    PromptTraces = capturePromptTrace ? [AiPromptTrace.FromRequest(request, providerAttempts: 0)] : []
+                },
                 ValidationErrors: []);
         }
 
@@ -57,6 +61,7 @@ public sealed class QuestionUnderstandingService(
             circuitBreaker,
             request,
             Call1OutputValidator.ValidateAndParse,
+            capturePromptTrace,
             cancellationToken);
         var aiResult = completion.AiResult;
         if (!aiResult.Succeeded)

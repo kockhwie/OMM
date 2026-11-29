@@ -510,7 +510,7 @@ public sealed class CrystalBallOrchestrationService(
                 call1,
                 retrieval,
                 analysisId.ToString("N"),
-                ct);
+                cancellationToken: ct);
             attempts.Add(CreateAttempt(AiPurpose.ScenarioAnalysis, call2Result.AiResult));
 
             var call2BudgetMessage = GetAnalysisBudgetFailureMessage(attempts);

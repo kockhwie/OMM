@@ -62,5 +62,6 @@ public interface IPortfolioPlaybookService
         string correlationId,
         string? memberRiskProfile = null,
         string? memberId = null,
+        bool capturePromptTrace = false,
         CancellationToken cancellationToken = default);
 }

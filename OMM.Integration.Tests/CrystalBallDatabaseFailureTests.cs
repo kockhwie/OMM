@@ -88,6 +88,7 @@ public sealed class CrystalBallDatabaseFailureTests
             string userQuestion,
             string correlationId,
             string? optionalMarketContext = null,
+            bool capturePromptTrace = false,
             CancellationToken cancellationToken = default)
         {
             CallCount++;

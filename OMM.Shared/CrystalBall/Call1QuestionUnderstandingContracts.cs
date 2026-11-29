@@ -53,5 +53,6 @@ public interface IQuestionUnderstandingService
         string userQuestion,
         string correlationId,
         string? optionalMarketContext = null,
+        bool capturePromptTrace = false,
         CancellationToken cancellationToken = default);
 }

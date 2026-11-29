@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace OMM.Shared.CrystalBall;
 
 /// <summary>
@@ -44,6 +46,8 @@ public sealed record AiCompletionResult(
     string? ErrorMessage = null,
     bool IsCacheHit = false)
 {
+    public IReadOnlyList<AiPromptTrace> PromptTraces { get; init; } = [];
+
     public static AiCompletionResult FromCache(string contentJson) => new(
         Succeeded: true,
         ContentJson: contentJson,
@@ -56,6 +60,36 @@ public sealed record AiCompletionResult(
         IsRetryable: false,
         IsSafetyRefusal: false,
         IsCacheHit: true);
+}
+
+/// <summary>
+/// Transient record of the exact provider request for a prompt round, including requests prepared before a cache hit.
+/// </summary>
+public sealed record AiPromptTrace(
+    AiPurpose Purpose,
+    string PromptVersion,
+    string SchemaVersion,
+    string SystemInstruction,
+    string UserContent,
+    string? ResponseSchemaJson,
+    string? ModelOverride,
+    int MaximumAttempts,
+    double? Temperature,
+    int ProviderAttempts)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    public static AiPromptTrace FromRequest(AiCompletionRequest request, int providerAttempts) => new(
+        request.Purpose,
+        request.PromptVersion,
+        request.SchemaVersion,
+        request.SystemInstruction,
+        request.UserContent,
+        request.ResponseSchema is null ? null : JsonSerializer.Serialize(request.ResponseSchema, JsonOptions),
+        request.ModelOverride,
+        request.MaximumAttempts,
+        request.Temperature,
+        providerAttempts);
 }
 
 /// <summary>

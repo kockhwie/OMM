@@ -19,13 +19,18 @@ public sealed class AiValidatedCompletionResilienceTests
             breaker,
             CreateRequest(),
             Validate,
-            CancellationToken.None);
+            capturePromptTrace: true,
+            cancellationToken: CancellationToken.None);
 
         Assert.NotNull(completion.Output);
         Assert.Equal("valid-json", completion.Output.Value);
         Assert.Empty(completion.ValidationErrors);
         Assert.Equal(2, provider.Requests.Count);
         Assert.Contains("did not pass OMM validation", provider.Requests[1].SystemInstruction);
+        Assert.Equal(2, completion.AiResult.PromptTraces.Count);
+        Assert.Equal(provider.Requests[0].SystemInstruction, completion.AiResult.PromptTraces[0].SystemInstruction);
+        Assert.Equal(provider.Requests[0].UserContent, completion.AiResult.PromptTraces[0].UserContent);
+        Assert.Equal(provider.Requests[1].SystemInstruction, completion.AiResult.PromptTraces[1].SystemInstruction);
         Assert.Equal(2, completion.AiResult.Attempts);
         Assert.Equal(30, completion.AiResult.InputTokens);
         Assert.Equal(13, completion.AiResult.OutputTokens);
@@ -50,6 +55,7 @@ public sealed class AiValidatedCompletionResilienceTests
         Assert.Null(completion.Output);
         Assert.NotEmpty(completion.ValidationErrors);
         Assert.Equal(2, provider.Requests.Count);
+        Assert.Empty(completion.AiResult.PromptTraces);
     }
 
     private static AiModelCircuitBreaker CreateCircuitBreaker() => new(

@@ -38,7 +38,7 @@
     {
         <div class="alert alert-info crystal-ball-callout" role="status">
             <p class="mb-2"><span class="badge text-bg-info">UI preview · sample data</span></p>
-            <p class="mb-0">This Development-only preview makes no AI requests, reads no member portfolio, saves no analysis, and uses no tokens. The analysis below is illustrative; the submit action is disabled.</p>
+            <p class="mb-0">This Development-only preview makes no AI requests, reads no member portfolio, saves no analysis, and uses no tokens. It uses OMM's real sector taxonomy and real listed-company examples; portfolio weights, impacts, rationale, and analysis text are illustrative. The submit action is disabled.</p>
         </div>
     }
 
@@ -299,11 +299,28 @@
                     </div>
                 }
 
-                @foreach (var scenario in analysis.Scenarios.OrderBy(item => item.CreatedAt))
+                @{
+                    var orderedScenarios = analysis.Scenarios.OrderBy(item => item.CreatedAt).ThenBy(item => item.ScenarioId).ToArray();
+                }
+                @for (var scenarioIndex = 0; scenarioIndex < orderedScenarios.Length; scenarioIndex++)
                 {
-                    <article class="card border rounded-3 mb-4">
+                    var scenario = orderedScenarios[scenarioIndex];
+                    var sectorImpacts = scenario.SectorImpacts
+                        .OrderBy(item => item.SectorNameEn)
+                        .ThenBy(item => item.SubsectorCode)
+                        .ThenBy(item => item.OmmSectorId)
+                        .ToArray();
+                    var portfolioImpacts = scenario.PortfolioImpacts
+                        .OrderByDescending(item => item.ExposurePriorityScore.HasValue)
+                        .ThenByDescending(item => item.ExposurePriorityScore)
+                        .ThenBy(item => item.AssetIdentifier)
+                        .ToArray();
+                    var recommendations = scenario.Recommendations.ToArray();
+
+                    <article class="card border rounded-3 mb-4 crystal-ball-scenario-card">
                         <div class="card-body p-3 p-md-4">
-                            <div class="d-flex flex-column gap-2 mb-4">
+                            <header class="crystal-ball-scenario-header @ImpactToneClass(scenario.OverallMarketImpact)">
+                                <p class="crystal-ball-item-position mb-1" aria-label="@ItemPositionLabel("Scenario", scenarioIndex, orderedScenarios.Length)">@ItemPositionText("Scenario", scenarioIndex, orderedScenarios.Length)</p>
                                 <p class="crystal-ball-scenario-meta mb-0">
                                     @FormatLabel(scenario.ScenarioFamily)
                                     @if (!string.IsNullOrWhiteSpace(scenario.ScenarioType))
@@ -320,21 +337,21 @@
                                     <h3 class="h4 mb-2">@scenario.ScenarioTitle</h3>
                                     <p class="mb-0">@scenario.BaseCase</p>
                                 </div>
-                            </div>
+                            </header>
 
                             @if (!string.IsNullOrWhiteSpace(scenario.UpsideCase) || !string.IsNullOrWhiteSpace(scenario.DownsideCase))
                             {
                                 <div class="crystal-ball-case-grid mb-4">
                                     @if (!string.IsNullOrWhiteSpace(scenario.UpsideCase))
                                     {
-                                        <section class="crystal-ball-case">
+                                        <section class="crystal-ball-case crystal-ball-case-upside">
                                             <h4 class="h6">If conditions improve</h4>
                                             <p class="mb-0">@scenario.UpsideCase</p>
                                         </section>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(scenario.DownsideCase))
                                     {
-                                        <section class="crystal-ball-case">
+                                        <section class="crystal-ball-case crystal-ball-case-downside">
                                             <h4 class="h6">If conditions worsen</h4>
                                             <p class="mb-0">@scenario.DownsideCase</p>
                                         </section>
@@ -343,9 +360,12 @@
                             }
 
                             <section class="mb-4" aria-labelledby="sector-impact-heading-@scenario.ScenarioId">
-                                <h4 id="sector-impact-heading-@scenario.ScenarioId" class="h5 mb-2">Sector impacts</h4>
+                                <h4 id="sector-impact-heading-@scenario.ScenarioId" class="h5 crystal-ball-section-heading">
+                                    <span>Sector impacts</span>
+                                    <span class="crystal-ball-item-count">@CountLabel(sectorImpacts.Length, "impact", "impacts")</span>
+                                </h4>
                                 <p class="small text-secondary mb-3">OMM groups industries into sectors and more specific subsectors. Rows with the same sector name are separate subsectors, not duplicate results.</p>
-                                @if (scenario.SectorImpacts.Count == 0)
+                                @if (sectorImpacts.Length == 0)
                                 {
                                     <p class="text-secondary mb-0">No supported sector exposure was identified for this scenario.</p>
                                 }
@@ -359,6 +379,7 @@
                                             <caption class="visually-hidden">Sector impacts for @scenario.ScenarioTitle</caption>
                                             <thead>
                                                 <tr>
+                                                    <th scope="col">No.</th>
                                                     <th scope="col">Sector / subsector</th>
                                                     <th scope="col">Impact</th>
                                                     <th scope="col">Opportunity / risk</th>
@@ -367,9 +388,11 @@
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                @foreach (var impact in scenario.SectorImpacts.OrderBy(item => item.SectorNameEn).ThenBy(item => item.SubsectorCode))
+                                                @for (var impactIndex = 0; impactIndex < sectorImpacts.Length; impactIndex++)
                                                 {
+                                                    var impact = sectorImpacts[impactIndex];
                                                     <tr>
+                                                        <td><span class="crystal-ball-table-index" aria-label="@ItemPositionLabel("Sector impact", impactIndex, sectorImpacts.Length)">@ItemPositionText("Impact", impactIndex, sectorImpacts.Length)</span></td>
                                                         <td>
                                                             @if (!string.IsNullOrWhiteSpace(impact.SubsectorCode))
                                                             {
@@ -400,14 +423,42 @@
                                             </tbody>
                                         </table>
                                     </div>
+                                    <div class="crystal-ball-sector-impact-cards d-xl-none">
+                                        @for (var impactIndex = 0; impactIndex < sectorImpacts.Length; impactIndex++)
+                                        {
+                                            var impact = sectorImpacts[impactIndex];
+                                            <article class="crystal-ball-sector-impact-card crystal-ball-impact-card @ImpactToneClass(impact.ImpactDirection)">
+                                                <header class="crystal-ball-impact-card-header @ImpactToneClass(impact.ImpactDirection)">
+                                                    <span class="crystal-ball-item-position" aria-label="@ItemPositionLabel("Sector impact", impactIndex, sectorImpacts.Length)">@ItemPositionText("Sector impact", impactIndex, sectorImpacts.Length)</span>
+                                                    <div class="crystal-ball-impact-card-title">
+                                                        <h5 class="h6 mb-1">@(string.IsNullOrWhiteSpace(impact.SubsectorCode) ? impact.SectorNameEn ?? $"OMM sector {impact.OmmSectorId}" : FormatLabel(impact.SubsectorCode))</h5>
+                                                        <p class="small text-secondary mb-0">@(string.IsNullOrWhiteSpace(impact.SubsectorCode) ? "Sector-level impact" : impact.SectorNameEn ?? $"OMM sector {impact.OmmSectorId}")</p>
+                                                    </div>
+                                                    <span class="badge @ImpactBadgeClass(impact.ImpactDirection)">@FormatLabel(impact.ImpactDirection)</span>
+                                                </header>
+                                                <dl class="crystal-ball-sector-impact-metrics mb-0">
+                                                    <div><dt>Opportunity / risk</dt><dd>@FormatLabel(impact.OpportunityOrRisk)</dd></div>
+                                                    <div><dt>Strength</dt><dd>@FormatLabel(impact.ImpactStrength)</dd></div>
+                                                    <div><dt>Timeframe</dt><dd>@FormatLabel(impact.TimeHorizon)</dd></div>
+                                                </dl>
+                                                <div class="crystal-ball-sector-impact-rationale">
+                                                    <h6 class="crystal-ball-portfolio-label">Why it may matter</h6>
+                                                    <p class="mb-0">@impact.Rationale</p>
+                                                </div>
+                                            </article>
+                                        }
+                                    </div>
                                 }
                             </section>
 
                             @if (analysis.PortfolioAnalysisOptIn)
                             {
                                 <section class="mb-4" aria-labelledby="portfolio-impact-heading-@scenario.ScenarioId">
-                                    <h4 id="portfolio-impact-heading-@scenario.ScenarioId" class="h5 mb-3">Portfolio exposure</h4>
-                                    @if (scenario.PortfolioImpacts.Count == 0)
+                                    <h4 id="portfolio-impact-heading-@scenario.ScenarioId" class="h5 crystal-ball-section-heading">
+                                        <span>Portfolio exposure</span>
+                                        <span class="crystal-ball-item-count">@CountLabel(portfolioImpacts.Length, "holding", "holdings")</span>
+                                    </h4>
+                                    @if (portfolioImpacts.Length == 0)
                                     {
                                         <div class="alert alert-light border mb-0">No supported holding-level impact was identified. This does not guarantee that the portfolio has no exposure.</div>
                                     }
@@ -432,13 +483,13 @@
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    @foreach (var impact in scenario.PortfolioImpacts
-                                                        .OrderByDescending(item => item.ExposurePriorityScore.HasValue)
-                                                        .ThenByDescending(item => item.ExposurePriorityScore))
+                                                    @for (var impactIndex = 0; impactIndex < portfolioImpacts.Length; impactIndex++)
                                                     {
+                                                        var impact = portfolioImpacts[impactIndex];
                                                         var priorityBand = GetPriorityBand(impact);
                                                         <tr>
                                                             <th scope="row">
+                                                                <span class="crystal-ball-table-index d-block mb-1" aria-label="@ItemPositionLabel("Holding", impactIndex, portfolioImpacts.Length)">@ItemPositionText("Holding", impactIndex, portfolioImpacts.Length)</span>
                                                                 <span class="fw-semibold">@(string.IsNullOrWhiteSpace(impact.AssetIdentifier) ? FormatLabel(impact.AssetType) : impact.AssetIdentifier)</span>
                                                                 <span class="d-block text-secondary small">@PortfolioHoldingDescription(impact)</span>
                                                                 @if (IsUnmappedSector(impact))
@@ -493,14 +544,14 @@
                                             </table>
                                         </div>
                                         <div class="crystal-ball-portfolio-cards d-xl-none">
-                                            @foreach (var impact in scenario.PortfolioImpacts
-                                                .OrderByDescending(item => item.ExposurePriorityScore.HasValue)
-                                                .ThenByDescending(item => item.ExposurePriorityScore))
+                                            @for (var impactIndex = 0; impactIndex < portfolioImpacts.Length; impactIndex++)
                                             {
+                                                var impact = portfolioImpacts[impactIndex];
                                                 var priorityBand = GetPriorityBand(impact);
-                                                <article class="crystal-ball-portfolio-card">
-                                                    <header class="crystal-ball-portfolio-card-header">
+                                                <article class="crystal-ball-portfolio-card crystal-ball-impact-card @ImpactToneClass(impact.ImpactDirection)">
+                                                    <header class="crystal-ball-portfolio-card-header crystal-ball-impact-card-header @ImpactToneClass(impact.ImpactDirection)">
                                                         <div class="crystal-ball-portfolio-holding">
+                                                            <span class="crystal-ball-item-position" aria-label="@ItemPositionLabel("Holding", impactIndex, portfolioImpacts.Length)">@ItemPositionText("Holding", impactIndex, portfolioImpacts.Length)</span>
                                                             <h5 class="h6 mb-1">@(string.IsNullOrWhiteSpace(impact.AssetIdentifier) ? FormatLabel(impact.AssetType) : impact.AssetIdentifier)</h5>
                                                             <p class="small text-secondary mb-0">@PortfolioHoldingDescription(impact)</p>
                                                             @if (IsUnmappedSector(impact))
@@ -577,18 +628,23 @@
                                 </section>
                             }
 
-                            @if (scenario.Recommendations.Count > 0)
+                            @if (recommendations.Length > 0)
                             {
                                 <section class="mb-4" aria-labelledby="professional-view-heading-@scenario.ScenarioId">
-                                    <h4 id="professional-view-heading-@scenario.ScenarioId" class="h5 mb-2">Portfolio playbook</h4>
+                                    <h4 id="professional-view-heading-@scenario.ScenarioId" class="h5 crystal-ball-section-heading">
+                                        <span>Portfolio playbook</span>
+                                        <span class="crystal-ball-item-count">@CountLabel(recommendations.Length, "recommendation", "recommendations")</span>
+                                    </h4>
                                     <p class="small text-secondary mb-3">AI-generated scenario considerations for the holdings in this snapshot—not personalised financial advice or an instruction to trade.</p>
-                                    @foreach (var recommendation in scenario.Recommendations)
+                                    @for (var recommendationIndex = 0; recommendationIndex < recommendations.Length; recommendationIndex++)
                                     {
+                                        var recommendation = recommendations[recommendationIndex];
                                         <article class="crystal-ball-recommendation mb-3">
-                                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                            <header class="crystal-ball-recommendation-header mb-3">
+                                                <span class="crystal-ball-item-position" aria-label="@ItemPositionLabel("Recommendation", recommendationIndex, recommendations.Length)">@ItemPositionText("Recommendation", recommendationIndex, recommendations.Length)</span>
                                                 <span class="badge text-bg-primary">@FormatLabel(recommendation.RecommendationAction)</span>
                                                 <span class="small text-secondary">Confidence: @FormatLabel(recommendation.Confidence) · Suitability: @FormatLabel(recommendation.SuitabilityStatus)</span>
-                                            </div>
+                                            </header>
                                             <p class="fw-semibold mb-1">@recommendation.SuggestedAction</p>
                                             <p class="mb-2">@recommendation.Rationale</p>
                                             @if (ReadConditionSummaries(recommendation.ConditionsJson) is { Count: > 0 } conditions)
@@ -608,14 +664,17 @@
                             @if (ReadStringArray(scenario.MonitoringPlanJson, "monitoring plan") is { Count: > 0 } monitoringItems)
                             {
                                 <section class="mb-4" aria-labelledby="monitoring-plan-heading-@scenario.ScenarioId">
-                                    <h4 id="monitoring-plan-heading-@scenario.ScenarioId" class="h5 mb-1">Monitoring ideas</h4>
+                                    <h4 id="monitoring-plan-heading-@scenario.ScenarioId" class="h5 crystal-ball-section-heading">
+                                        <span>Monitoring ideas</span>
+                                        <span class="crystal-ball-item-count">@CountLabel(monitoringItems.Count, "signal", "signals")</span>
+                                    </h4>
                                     <p class="small text-secondary">These are suggested signals to review; OMM does not monitor them or send alerts automatically.</p>
-                                    <ul class="mb-0">
+                                    <ol class="mb-0">
                                         @foreach (var item in monitoringItems)
                                         {
                                             <li>@item</li>
                                         }
-                                    </ul>
+                                    </ol>
                                 </section>
                             }
 
@@ -629,12 +688,17 @@
 
                 @if (analysis.HistoricalEventReferences.Count > 0)
                 {
+                    var historicalEvents = analysis.HistoricalEventReferences.OrderBy(item => item.EventName).ToArray();
                     <section class="card border rounded-3 mb-4" aria-labelledby="historical-events-heading">
                         <div class="card-body p-3 p-md-4">
-                            <h3 id="historical-events-heading" class="h5">Historical context</h3>
-                            <ul class="mb-0">
-                                @foreach (var historicalEvent in analysis.HistoricalEventReferences)
+                            <h3 id="historical-events-heading" class="h5 crystal-ball-section-heading">
+                                <span>Historical context</span>
+                                <span class="crystal-ball-item-count">@CountLabel(historicalEvents.Length, "reference", "references")</span>
+                            </h3>
+                            <ol class="mb-0">
+                                @for (var historicalIndex = 0; historicalIndex < historicalEvents.Length; historicalIndex++)
                                 {
+                                    var historicalEvent = historicalEvents[historicalIndex];
                                     <li>
                                         <span class="fw-semibold">@historicalEvent.EventName</span>
                                         @if (!string.IsNullOrWhiteSpace(historicalEvent.Description))
@@ -647,21 +711,24 @@
                                         }
                                     </li>
                                 }
-                            </ul>
+                            </ol>
                         </div>
                     </section>
                 }
 
                 <section class="card border rounded-3 mb-4" aria-labelledby="sources-heading">
                     <div class="card-body p-3 p-md-4">
-                        <h3 id="sources-heading" class="h5">Sources</h3>
+                        <h3 id="sources-heading" class="h5 crystal-ball-section-heading">
+                            <span>Sources</span>
+                            <span class="crystal-ball-item-count">@CountLabel(analysis.Sources.Count, "source", "sources")</span>
+                        </h3>
                         @if (analysis.Sources.Count == 0)
                         {
                             <p class="text-secondary mb-0">No external sources were available for this analysis. Treat scenario assumptions and company-specific claims as unverified.</p>
                         }
                         else
                         {
-                            <ul class="crystal-ball-source-list mb-0">
+                            <ol class="crystal-ball-source-list mb-0">
                                 @foreach (var source in analysis.Sources)
                                 {
                                     <li>
@@ -676,7 +743,7 @@
                                         <span class="text-secondary small"> — @source.SourceType · retrieved @source.RetrievedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
                                     </li>
                                 }
-                            </ul>
+                            </ol>
                         }
                     </div>
                 </section>
@@ -865,13 +932,14 @@
             ScenarioId = scenarioId,
             OmmSectorId = 4,
             SectorNameEn = "Technology",
+            OmmSubsectorId = 17,
             SubsectorCode = "SEMICONDUCTORS",
             ImpactDirection = "NEGATIVE",
             OpportunityOrRisk = "RISK",
             ImpactStrength = "HIGH",
             TimeHorizon = "MEDIUM_TERM",
             Confidence = "MEDIUM",
-            Rationale = "A slower build-out could reduce near-term demand for accelerators and related equipment, although existing workloads and replacement cycles may cushion the effect."
+            Rationale = "Cloud providers slowing new data-centre projects could reduce near-term orders for AI accelerators, while existing workloads and replacement cycles may cushion the effect."
         });
         scenario.SectorImpacts.Add(new CrystalBallSectorImpact
         {
@@ -879,27 +947,59 @@
             ScenarioId = scenarioId,
             OmmSectorId = 4,
             SectorNameEn = "Technology",
-            SubsectorCode = "DATA_CENTRE_SERVICES",
+            OmmSubsectorId = 18,
+            SubsectorCode = "SOFTWARE",
             ImpactDirection = "MIXED",
             OpportunityOrRisk = "MIXED",
             ImpactStrength = "MEDIUM",
             TimeHorizon = "MEDIUM_TERM",
             Confidence = "MEDIUM",
-            Rationale = "Slower capacity additions may pressure growth, while operators with existing capacity could benefit if utilisation remains strong."
+            Rationale = "A slower infrastructure build-out could delay some cloud expansion, but software demand may continue as customers use existing capacity more efficiently."
         });
         scenario.SectorImpacts.Add(new CrystalBallSectorImpact
         {
             ImpactId = Guid.Parse("44444444-4444-4444-8444-444444444443"),
             ScenarioId = scenarioId,
-            OmmSectorId = 7,
-            SectorNameEn = "Utilities",
-            SubsectorCode = "ELECTRIC_UTILITIES",
+            OmmSectorId = 8,
+            SectorNameEn = "Real Estate Investment Trusts (REITs)",
+            OmmSubsectorId = 31,
+            SubsectorCode = "INDUSTRIAL",
             ImpactDirection = "NEGATIVE",
             OpportunityOrRisk = "RISK",
+            ImpactStrength = "MEDIUM",
+            TimeHorizon = "MEDIUM_TERM",
+            Confidence = "LOW",
+            Rationale = "Data-centre landlords could face slower leasing or postponed expansion if large technology tenants defer capacity plans."
+        });
+        scenario.SectorImpacts.Add(new CrystalBallSectorImpact
+        {
+            ImpactId = Guid.Parse("44444444-4444-4444-8444-444444444444"),
+            ScenarioId = scenarioId,
+            OmmSectorId = 10,
+            SectorNameEn = "Energy",
+            OmmSubsectorId = 38,
+            SubsectorCode = "RENEWABLE",
+            ImpactDirection = "MIXED",
+            OpportunityOrRisk = "MIXED",
             ImpactStrength = "LOW",
             TimeHorizon = "LONG_TERM",
             Confidence = "LOW",
-            Rationale = "Utilities planning new generation or grid capacity for data-centre demand could see projects deferred."
+            Rationale = "If data-centre power demand grows more slowly, some new supply contracts may be delayed, although grid decarbonisation plans have other demand drivers."
+        });
+        scenario.SectorImpacts.Add(new CrystalBallSectorImpact
+        {
+            ImpactId = Guid.Parse("44444444-4444-4444-8444-444444444445"),
+            ScenarioId = scenarioId,
+            OmmSectorId = 13,
+            SectorNameEn = "Utilities",
+            OmmSubsectorId = 46,
+            SubsectorCode = "ELECTRICITY",
+            ImpactDirection = "NEGATIVE",
+            OpportunityOrRisk = "RISK",
+            ImpactStrength = "MEDIUM",
+            TimeHorizon = "LONG_TERM",
+            Confidence = "LOW",
+            Rationale = "Utilities may need to revisit the timing of grid upgrades or generation projects planned around faster data-centre load growth."
         });
         scenario.PortfolioImpacts.Add(new CrystalBallPortfolioImpact
         {
@@ -911,13 +1011,14 @@
             AssetType = "STOCK",
             OmmSectorId = 4,
             SectorNameEn = "Technology",
+            OmmSubsectorId = 17,
             SubsectorCode = "SEMICONDUCTORS",
             PortfolioWeight = 18.4m,
             ScenarioSensitivity = "HIGH",
             ExposurePriorityScore = 14.72m,
             ImpactDirection = "NEGATIVE",
             OpportunityOrRisk = "RISK",
-            Rationale = "This sample holding is mapped to semiconductors, where a sharp slowdown in infrastructure orders could affect near-term demand.",
+            Rationale = "A prolonged pause in data-centre investment could slow accelerator orders, though existing workloads and replacement demand may provide support.",
             MonitoringTriggersJson = JsonSerializer.Serialize(new[]
             {
                 "Changes to major cloud providers' capital expenditure guidance.",
@@ -929,48 +1030,99 @@
         {
             ImpactId = Guid.Parse("55555555-5555-4555-8555-555555555552"),
             ScenarioId = scenarioId,
-            AssetIdentifierType = "CRYPTO_SYMBOL",
-            AssetIdentifier = "BTC",
-            HoldingName = "Bitcoin",
-            AssetType = "CRYPTO",
-            PortfolioWeight = 7.3m,
-            ScenarioSensitivity = "VERY_HIGH",
+            AssetIdentifierType = "US_TICKER",
+            AssetIdentifier = "MSFT",
+            HoldingName = "Microsoft Corporation",
+            AssetType = "STOCK",
+            OmmSectorId = 4,
+            SectorNameEn = "Technology",
+            OmmSubsectorId = 18,
+            SubsectorCode = "SOFTWARE",
+            PortfolioWeight = 14.6m,
+            ScenarioSensitivity = "MEDIUM",
             ExposurePriorityScore = 7.3m,
-            ImpactDirection = "NEUTRAL",
-            OpportunityOrRisk = "NEUTRAL",
-            Rationale = "The sample scenario does not establish a direct sector relationship for this holding. Its inclusion demonstrates how an unmapped holding is displayed.",
-            MonitoringTriggersJson = "[]",
-            DataCompleteness = "PARTIAL_UNMAPPED_SECTOR"
+            ImpactDirection = "MIXED",
+            OpportunityOrRisk = "MIXED",
+            Rationale = "Slower data-centre expansion could weigh on cloud growth expectations, while ongoing demand for software and workloads on existing infrastructure could offset part of the effect.",
+            MonitoringTriggersJson = JsonSerializer.Serialize(new[]
+            {
+                "Cloud revenue growth and capacity utilisation.",
+                "Changes in planned capital expenditure."
+            }),
+            DataCompleteness = "COMPLETE"
         });
         scenario.PortfolioImpacts.Add(new CrystalBallPortfolioImpact
         {
             ImpactId = Guid.Parse("55555555-5555-4555-8555-555555555553"),
             ScenarioId = scenarioId,
+            AssetIdentifierType = "REIT_TICKER",
+            AssetIdentifier = "EQIX",
+            HoldingName = "Equinix, Inc.",
+            AssetType = "REIT",
+            OmmSectorId = 8,
+            SectorNameEn = "Real Estate Investment Trusts (REITs)",
+            OmmSubsectorId = 31,
+            SubsectorCode = "INDUSTRIAL",
+            PortfolioWeight = 12.3m,
+            ScenarioSensitivity = "HIGH",
+            ExposurePriorityScore = 9.84m,
+            ImpactDirection = "NEGATIVE",
+            OpportunityOrRisk = "RISK",
+            Rationale = "A slower pace of AI-related capacity commitments could soften leasing demand or delay expansion at data-centre properties.",
+            MonitoringTriggersJson = JsonSerializer.Serialize(new[]
+            {
+                "New leasing commitments and renewal rates.",
+                "Guidance for planned data-centre capacity additions."
+            }),
+            DataCompleteness = "COMPLETE"
+        });
+        scenario.PortfolioImpacts.Add(new CrystalBallPortfolioImpact
+        {
+            ImpactId = Guid.Parse("55555555-5555-4555-8555-555555555554"),
+            ScenarioId = scenarioId,
             AssetIdentifierType = "US_TICKER",
             AssetIdentifier = "NEE",
-            HoldingName = "NextEra Energy",
+            HoldingName = "NextEra Energy, Inc.",
             AssetType = "STOCK",
-            OmmSectorId = 7,
+            OmmSectorId = 13,
             SectorNameEn = "Utilities",
-            SubsectorCode = "ELECTRIC_UTILITIES",
+            OmmSubsectorId = 46,
+            SubsectorCode = "ELECTRICITY",
             PortfolioWeight = 9.2m,
             ScenarioSensitivity = "MEDIUM",
             ExposurePriorityScore = 4.6m,
-            ImpactDirection = "NEGATIVE",
-            OpportunityOrRisk = "RISK",
-            Rationale = "The sample scenario could delay some planned capacity projects tied to incremental data-centre demand.",
-            MonitoringTriggersJson = JsonSerializer.Serialize(new[] { "Updates to planned generation and grid investment." }),
+            ImpactDirection = "MIXED",
+            OpportunityOrRisk = "MIXED",
+            Rationale = "A slower increase in data-centre load could change some power-demand forecasts, but utility investment and renewable projects have other drivers.",
+            MonitoringTriggersJson = JsonSerializer.Serialize(new[] { "Updates to electricity-demand forecasts and grid investment plans." }),
             DataCompleteness = "COMPLETE"
+        });
+        scenario.PortfolioImpacts.Add(new CrystalBallPortfolioImpact
+        {
+            ImpactId = Guid.Parse("55555555-5555-4555-8555-555555555555"),
+            ScenarioId = scenarioId,
+            AssetIdentifierType = "CRYPTO_SYMBOL",
+            AssetIdentifier = "BTC",
+            HoldingName = "Bitcoin",
+            AssetType = "CRYPTO",
+            PortfolioWeight = 7.3m,
+            ScenarioSensitivity = null,
+            ExposurePriorityScore = null,
+            ImpactDirection = "INSUFFICIENT_INFORMATION",
+            OpportunityOrRisk = "INSUFFICIENT_INFORMATION",
+            Rationale = "OMM's sector taxonomy does not classify cryptocurrency, and this scenario does not provide evidence for a direct impact. No sector-based sensitivity or priority score is assigned.",
+            MonitoringTriggersJson = "[]",
+            DataCompleteness = "PARTIAL_UNMAPPED_SECTOR"
         });
         scenario.Recommendations.Add(new CrystalBallRecommendation
         {
             RecommendationId = Guid.Parse("66666666-6666-4666-8666-666666666661"),
             ScenarioId = scenarioId,
-            RecommendationAction = "MONITOR",
+            RecommendationAction = "MONITOR_EXPOSURE",
             Confidence = "MEDIUM",
-            SuitabilityStatus = "REVIEW_REQUIRED",
+            SuitabilityStatus = "APPLICABLE",
             SuggestedAction = "Review concentration in holdings linked to AI infrastructure.",
-            Rationale = "The scenario could affect several related holdings at the same time. Consider whether the exposure is consistent with your own risk limits.",
+            Rationale = "The sample holdings include semiconductor, software, data-centre property, and electricity exposures. Their responses may differ, so review each against your own risk limits.",
             ConditionsJson = JsonSerializer.Serialize(new
             {
                 summary = new[]
@@ -987,32 +1139,32 @@
         {
             ReferenceId = Guid.Parse("77777777-7777-4777-8777-777777777771"),
             AnalysisId = analysisId,
-            ReferenceKey = "AI_INFRASTRUCTURE_CYCLE_PREVIEW",
-            EventName = "Illustrative infrastructure investment cycle",
+            ReferenceKey = "DOT_COM_DOWNTURN_2000_2002",
+            EventName = "Dot-com market downturn (2000–2002)",
+            EventType = "TECHNOLOGY_MARKET_DOWNTURN",
+            Description = "Technology shares fell sharply after the dot-com boom. This is a historical comparison, not evidence that a similar outcome will recur.",
+            IsVerified = true
+        });
+        analysis.HistoricalEventReferences.Add(new CrystalBallHistoricalEventReference
+        {
+            ReferenceId = Guid.Parse("77777777-7777-4777-8777-777777777772"),
+            AnalysisId = analysisId,
+            ReferenceKey = "SEMICONDUCTOR_INVENTORY_CYCLE_2022_2023",
+            EventName = "Semiconductor inventory correction (2022–2023)",
             EventType = "INDUSTRY_CYCLE",
-            Description = "A sample historical-context entry used to demonstrate this section; it is not a verified event reference.",
-            IsVerified = false
+            Description = "A recent chip-market downcycle illustrates how orders can weaken when customers work through excess inventory; it is not a forecast for the current AI cycle.",
+            IsVerified = true
         });
         analysis.Sources.Add(new CrystalBallSource
         {
             SourceId = Guid.Parse("88888888-8888-4888-8888-888888888881"),
             AnalysisId = analysisId,
             SourceType = "OMM_TAXONOMY",
-            Title = "OMM sector taxonomy (sample)",
+            Title = "OMM master-data sector and subsector taxonomy",
             Publisher = "OMM",
             RetrievedAt = now,
             Reliability = "REFERENCE",
-            UsedFor = "Demonstrating the sources list"
-        });
-        analysis.Sources.Add(new CrystalBallSource
-        {
-            SourceId = Guid.Parse("88888888-8888-4888-8888-888888888882"),
-            AnalysisId = analysisId,
-            SourceType = "PREVIEW_FIXTURE",
-            Title = "Sample source entry",
-            Publisher = "UI preview",
-            RetrievedAt = now,
-            UsedFor = "Demonstrating source metadata"
+            UsedFor = "Sector and subsector labels shown in this illustrative preview"
         });
 
         return new OrchestratorResult(true, analysis, null, Array.Empty<string>());
@@ -1179,6 +1331,24 @@
         "NEUTRAL" => "text-bg-secondary",
         _ => "text-bg-light border"
     };
+
+    private static string ImpactToneClass(string? value) => value?.ToUpperInvariant() switch
+    {
+        "POSITIVE" or "OPPORTUNITY" => "is-positive",
+        "NEGATIVE" or "RISK" => "is-negative",
+        "MIXED" => "is-mixed",
+        "NEUTRAL" => "is-neutral",
+        _ => "is-unknown"
+    };
+
+    private static string CountLabel(int count, string singular, string plural) =>
+        $"{count} {(count == 1 ? singular : plural)}";
+
+    private static string ItemPositionText(string itemName, int index, int total) =>
+        $"{itemName} {index + 1:00} / {total:00}";
+
+    private static string ItemPositionLabel(string itemName, int index, int total) =>
+        $"{itemName} {index + 1} of {total}";
 
     private static string GetPriorityBand(CrystalBallPortfolioImpact impact) =>
         impact.PortfolioWeight is > 0m

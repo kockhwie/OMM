@@ -25,6 +25,7 @@ public sealed class PortfolioPlaybookService(
         string correlationId,
         string? memberRiskProfile = null,
         string? memberId = null,
+        bool capturePromptTrace = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call2);
@@ -68,7 +69,10 @@ public sealed class PortfolioPlaybookService(
                     Succeeded: true,
                     Output: cachedValidatedOutput,
                     CalculatedExposures: cachedPlaybook.CalculatedExposures,
-                    AiResult: AiCompletionResult.FromCache(JsonSerializer.Serialize(cachedValidatedOutput)),
+                    AiResult: AiCompletionResult.FromCache(JsonSerializer.Serialize(cachedValidatedOutput)) with
+                    {
+                        PromptTraces = capturePromptTrace ? [AiPromptTrace.FromRequest(request, providerAttempts: 0)] : []
+                    },
                     ValidationErrors: []);
             }
 
@@ -80,6 +84,7 @@ public sealed class PortfolioPlaybookService(
             circuitBreaker,
             request,
             rawJson => Call3OutputValidator.ValidateAndParse(rawJson, portfolioSnapshot),
+            capturePromptTrace,
             cancellationToken);
         var aiResult = completion.AiResult;
         if (!aiResult.Succeeded)

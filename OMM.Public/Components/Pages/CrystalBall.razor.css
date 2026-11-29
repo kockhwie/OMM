@@ -210,6 +210,27 @@
     margin-bottom: 0.5rem;
 }
 
+.crystal-ball-case-upside {
+    border-left: 0.25rem solid var(--bs-success);
+    background: rgba(var(--bs-success-rgb), 0.05);
+}
+
+.crystal-ball-case-downside {
+    border-left: 0.25rem solid var(--bs-danger);
+    background: rgba(var(--bs-danger-rgb), 0.05);
+}
+
+.crystal-ball-recommendation-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem;
+    border-left: 0.25rem solid var(--bs-primary);
+    border-radius: var(--omm-radius-sm);
+    background: rgba(var(--bs-primary-rgb), 0.06);
+}
+
 .crystal-ball-table th {
     color: var(--omm-ink-600);
     font-size: 0.78rem;
@@ -247,6 +268,139 @@
     font-variant-numeric: tabular-nums;
 }
 
+.crystal-ball-section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.crystal-ball-item-count {
+    color: var(--omm-ink-600);
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+.crystal-ball-item-position,
+.crystal-ball-table-index {
+    color: var(--omm-ink-600);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.015em;
+    white-space: nowrap;
+}
+
+.crystal-ball-scenario-header {
+    margin-bottom: 1.25rem;
+    padding: 1rem;
+    border-left: 0.25rem solid var(--bs-secondary);
+    border-radius: var(--omm-radius-sm);
+}
+
+.crystal-ball-scenario-header.is-positive {
+    border-left-color: var(--bs-success);
+    background: rgba(var(--bs-success-rgb), 0.07);
+}
+
+.crystal-ball-scenario-header.is-negative {
+    border-left-color: var(--bs-danger);
+    background: rgba(var(--bs-danger-rgb), 0.07);
+}
+
+.crystal-ball-scenario-header.is-mixed {
+    border-left-color: var(--bs-warning);
+    background: rgba(var(--bs-warning-rgb), 0.11);
+}
+
+.crystal-ball-scenario-header.is-neutral,
+.crystal-ball-scenario-header.is-unknown {
+    border-left-color: var(--bs-secondary);
+    background: rgba(var(--bs-secondary-rgb), 0.06);
+}
+
+.crystal-ball-impact-card {
+    border-left-width: 0.25rem;
+}
+
+.crystal-ball-impact-card.is-positive {
+    border-left-color: var(--bs-success);
+}
+
+.crystal-ball-impact-card.is-negative {
+    border-left-color: var(--bs-danger);
+}
+
+.crystal-ball-impact-card.is-mixed {
+    border-left-color: var(--bs-warning);
+}
+
+.crystal-ball-impact-card.is-neutral,
+.crystal-ball-impact-card.is-unknown {
+    border-left-color: var(--bs-secondary);
+}
+
+.crystal-ball-impact-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem;
+    border-radius: var(--omm-radius-sm);
+}
+
+.crystal-ball-impact-card-header.is-positive {
+    background: rgba(var(--bs-success-rgb), 0.07);
+}
+
+.crystal-ball-impact-card-header.is-negative {
+    background: rgba(var(--bs-danger-rgb), 0.07);
+}
+
+.crystal-ball-impact-card-header.is-mixed {
+    background: rgba(var(--bs-warning-rgb), 0.11);
+}
+
+.crystal-ball-impact-card-header.is-neutral,
+.crystal-ball-impact-card-header.is-unknown {
+    background: rgba(var(--bs-secondary-rgb), 0.06);
+}
+
+.crystal-ball-impact-card-title {
+    flex: 1 1 8rem;
+    min-width: 0;
+}
+
+.crystal-ball-portfolio-card-header.crystal-ball-impact-card-header {
+    padding-bottom: 0.75rem;
+    border-bottom: 0;
+}
+
+.crystal-ball-sector-impact-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    padding: 0.875rem 0;
+    border-bottom: 1px solid var(--omm-ink-200);
+}
+
+.crystal-ball-sector-impact-metrics dt {
+    margin-bottom: 0.35rem;
+    color: var(--omm-ink-600);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.crystal-ball-sector-impact-metrics dd {
+    margin-bottom: 0;
+    overflow-wrap: anywhere;
+}
+
+.crystal-ball-sector-impact-rationale {
+    padding-top: 0.875rem;
+}
+
 .crystal-ball-clarifying-questions,
 .crystal-ball-source-list {
     display: grid;
@@ -281,6 +435,10 @@
     }
 
     .crystal-ball-portfolio-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .crystal-ball-sector-impact-metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 

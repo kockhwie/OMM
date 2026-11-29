@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Primitives;
 using OMM.Admin.Components.Account.Pages;
 using OMM.Admin.Components.Account.Pages.Manage;
@@ -11,7 +12,7 @@ using OMM.Admin.Data;
 using System.Security.Claims;
 using System.Text.Json;
 
-namespace Microsoft.AspNetCore.Routing;
+namespace OMM.Admin.Components.Account;
 
 internal static class IdentityComponentsEndpointRouteBuilderExtensions
 {
@@ -52,7 +53,7 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
             {
                 return TypedResults.LocalRedirect(destination);
             }
-            if (destination.StartsWith("/"))
+            if (destination.StartsWith('/'))
             {
                 return TypedResults.LocalRedirect(destination);
             }
@@ -89,9 +90,19 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
             [FromServices] UserManager<ApplicationUser> userManager,
             [FromServices] SignInManager<ApplicationUser> signInManager,
             [FromServices] IAntiforgery antiforgery,
+            [FromServices] ILoggerFactory loggerFactory,
             [FromQuery] string? username) =>
         {
-            await antiforgery.ValidateRequestAsync(context);
+            try
+            {
+                await antiforgery.ValidateRequestAsync(context);
+            }
+            catch (AntiforgeryValidationException)
+            {
+                var logger = loggerFactory.CreateLogger("PasskeyRequestOptions");
+                logger.LogDebug("Rejected passkey request-options request due to an invalid or stale antiforgery token.");
+                return Results.Text("The sign-in page is out of date. Reload it and try again.", statusCode: StatusCodes.Status400BadRequest);
+            }
 
             var user = string.IsNullOrEmpty(username) ? null : await userManager.FindByNameAsync(username);
             var optionsJson = await signInManager.MakePasskeyRequestOptionsAsync(user);
@@ -131,8 +142,11 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
                 return Results.NotFound($"Unable to load user with ID '{userManager.GetUserId(context.User)}'.");
             }
 
-            var userId = await userManager.GetUserIdAsync(user);
-            downloadLogger.LogInformation("User with ID '{UserId}' asked for their personal data.", userId);
+            if (downloadLogger.IsEnabled(LogLevel.Information))
+            {
+                var userId = await userManager.GetUserIdAsync(user);
+                downloadLogger.LogInformation("User with ID '{UserId}' asked for their personal data.", userId);
+            }
 
             // Only include personal data for download
             var personalData = new Dictionary<string, string>();

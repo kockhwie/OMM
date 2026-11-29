@@ -85,5 +85,6 @@ public interface IScenarioAnalysisService
         Call1Output call1,
         CrystalBallRetrievalResult retrieval,
         string correlationId,
+        bool capturePromptTrace = false,
         CancellationToken cancellationToken = default);
 }

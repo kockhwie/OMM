@@ -7,10 +7,30 @@ namespace OMM.Admin.Services.Admin;
 public sealed class PublicMemberDbContext(DbContextOptions<PublicMemberDbContext> options)
     : IdentityDbContext<PublicMemberUser>(options)
 {
+    public DbSet<PublicMemberProfileRecord> MemberProfiles => Set<PublicMemberProfileRecord>();
+    public DbSet<PublicMemberCountryRecord> MemberCountries => Set<PublicMemberCountryRecord>();
+    public DbSet<PublicMemberCurrencyRecord> MemberCurrencies => Set<PublicMemberCurrencyRecord>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
         builder.HasDefaultSchema("public");
+        builder.Entity<PublicMemberProfileRecord>(entity =>
+        {
+            entity.HasNoKey();
+            entity.ToView("MinerProfile");
+            entity.HasQueryFilter(profile => !profile.IsDeleted);
+        });
+        builder.Entity<PublicMemberCountryRecord>(entity =>
+        {
+            entity.HasNoKey();
+            entity.ToView("Country");
+        });
+        builder.Entity<PublicMemberCurrencyRecord>(entity =>
+        {
+            entity.HasNoKey();
+            entity.ToView("Currency");
+        });
     }
 }
 
@@ -19,6 +39,30 @@ public sealed class PublicMemberUser : IdentityUser
     public string? FirstName { get; set; }
     public string? LastName { get; set; }
     public bool MustChangePassword { get; set; }
+}
+
+public sealed class PublicMemberProfileRecord
+{
+    public string UserId { get; set; } = string.Empty;
+    public string? DisplayName { get; set; }
+    public int? CountryId { get; set; }
+    public int? CurrencyId { get; set; }
+    public string? Language { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public bool IsDeleted { get; set; }
+}
+
+public sealed class PublicMemberCountryRecord
+{
+    public int Id { get; set; }
+    public string CountryName_EN { get; set; } = string.Empty;
+}
+
+public sealed class PublicMemberCurrencyRecord
+{
+    public int Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name_EN { get; set; } = string.Empty;
 }
 
 public sealed record PublicMemberListDto(
@@ -30,7 +74,13 @@ public sealed record PublicMemberListDto(
     bool EmailConfirmed,
     bool MustChangePassword,
     string? LockoutEnd,
-    DateTimeOffset? LastLoginAt);
+    DateTimeOffset? LastLoginAt,
+    string? DisplayName,
+    string? CountryName,
+    DateTimeOffset? MemberSince,
+    string? BaseCurrencyCode,
+    string? BaseCurrencyName,
+    string? Language);
 
 public sealed record PublicMemberUpdateDto(string UserId, string? FirstName, string? LastName);
 
@@ -58,43 +108,50 @@ public sealed class PublicMemberManagementService(
         CancellationToken cancellationToken = default)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var query = db.Users.AsNoTracking().AsQueryable();
+        var query =
+            from user in db.Users.AsNoTracking()
+            join profile in db.MemberProfiles.AsNoTracking()
+                on user.Id equals profile.UserId into profiles
+            from profile in profiles.DefaultIfEmpty()
+            join country in db.MemberCountries.AsNoTracking()
+                on profile.CountryId equals (int?)country.Id into countries
+            from country in countries.DefaultIfEmpty()
+            join currency in db.MemberCurrencies.AsNoTracking()
+                on profile.CurrencyId equals (int?)currency.Id into currencies
+            from currency in currencies.DefaultIfEmpty()
+            select new { User = user, Profile = profile, Country = country, Currency = currency };
 
         if (!string.IsNullOrWhiteSpace(searchTerm))
         {
             var term = searchTerm.Trim();
-            query = query.Where(user =>
-                (user.UserName != null && user.UserName.Contains(term)) ||
-                (user.Email != null && user.Email.Contains(term)) ||
-                (user.FirstName != null && user.FirstName.Contains(term)) ||
-                (user.LastName != null && user.LastName.Contains(term)));
+            query = query.Where(member =>
+                (member.User.UserName != null && member.User.UserName.Contains(term)) ||
+                (member.User.Email != null && member.User.Email.Contains(term)) ||
+                (member.User.FirstName != null && member.User.FirstName.Contains(term)) ||
+                (member.User.LastName != null && member.User.LastName.Contains(term)) ||
+                (member.Profile != null && member.Profile.DisplayName != null && member.Profile.DisplayName.Contains(term)) ||
+                (member.Country != null && member.Country.CountryName_EN.Contains(term)));
         }
 
-        var users = await query
-            .OrderBy(user => user.UserName)
-            .Select(user => new
-            {
-                user.Id,
-                UserName = user.UserName ?? string.Empty,
-                Email = user.Email ?? string.Empty,
-                user.FirstName,
-                user.LastName,
-                user.EmailConfirmed,
-                user.MustChangePassword,
-                user.LockoutEnd
-            })
+        return await query
+            .OrderBy(member => member.User.UserName)
+            .Select(member => new PublicMemberListDto(
+                member.User.Id,
+                member.User.UserName ?? string.Empty,
+                member.User.Email ?? string.Empty,
+                member.User.FirstName,
+                member.User.LastName,
+                member.User.EmailConfirmed,
+                member.User.MustChangePassword,
+                member.User.LockoutEnd == null ? null : member.User.LockoutEnd.Value.ToString("u"),
+                null,
+                member.Profile == null ? null : member.Profile.DisplayName,
+                member.Country == null ? null : member.Country.CountryName_EN,
+                member.Profile == null ? null : member.Profile.CreatedAt,
+                member.Currency == null ? null : member.Currency.Code,
+                member.Currency == null ? null : member.Currency.Name_EN,
+                member.Profile == null ? null : member.Profile.Language))
             .ToListAsync(cancellationToken);
-
-        return [.. users.Select(user => new PublicMemberListDto(
-            user.Id,
-            user.UserName,
-            user.Email,
-            user.FirstName,
-            user.LastName,
-            user.EmailConfirmed,
-            user.MustChangePassword,
-            user.LockoutEnd?.ToString("u"),
-            null))];
     }
 
     public async Task<IdentityResult> UpdateAsync(PublicMemberUpdateDto dto, CancellationToken cancellationToken = default)

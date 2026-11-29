@@ -40,6 +40,7 @@ builder.Services.AddScoped<MemberRecordService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<DashboardQueryService>();
 builder.Services.AddScoped<IMinerProfileService, MinerProfileService>();
+builder.Services.AddScoped<ICurrentMemberSubscriptionHistoryService, CurrentMemberSubscriptionHistoryService>();
 builder.Services.AddScoped<IOnboardingService, OnboardingService>();
 builder.Services.AddScoped<PublicMemberMigrationService>();
 builder.Services.AddScoped<ISubscriptionDbContextFactory, PublicSubscriptionDbContextFactory>();

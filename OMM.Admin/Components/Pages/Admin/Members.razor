@@ -1,11 +1,17 @@
 @page "/admin/members"
 @rendermode InteractiveServer
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Authorization
 @using OMM.Admin.Services.Admin
 @using Microsoft.JSInterop
+@using OMM.Shared.Subscription
 @attribute [Authorize(Policy = "RequireAdminRole")]
 
 @inject IPublicMemberManagementService MemberManagementService
+@inject ISubscriptionAdminService SubscriptionAdminService
+@inject AuthenticationStateProvider AuthStateProvider
 @inject IJSRuntime JS
 
 <PageTitle>Public Members - OMM Admin</PageTitle>
@@ -27,6 +33,10 @@
             <i class="ti ti-alert-circle fs-5"></i>
             <div>@_errorMessage</div>
         </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="alert alert-success rounded-3 mb-4" role="status">@_statusMessage</div>
     }
 
     <AdminDataGrid TItem="PublicMemberListDto"
@@ -87,6 +97,12 @@
         </Columns>
         <ActionColumn Context="member">
             <div class="btn-group btn-group-sm">
+                <button class="btn btn-outline-success" title="Record cash payment and grant Pro" aria-label="Record cash payment and grant Pro to @member.Email" @onclick="@(() => OpenCashGrantModal(member))">
+                    <i class="ti ti-cash"></i>
+                </button>
+                <button class="btn btn-outline-danger" title="Terminate current Pro subscription" aria-label="Terminate current Pro subscription for @member.Email" @onclick="@(() => OpenProTerminationModal(member))">
+                    <i class="ti ti-ban"></i>
+                </button>
                 <button class="btn btn-outline-primary" title="Edit member" @onclick="@(() => OpenEditModal(member))">
                     <i class="ti ti-edit"></i>
                 </button>
@@ -111,15 +127,125 @@
                        OnSave="HandleSaveMemberAsync"
                        OnClose="CloseEditModal" />
 
+@if (_isCashGrantModalOpen && _selectedGrantMember is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="cash-pro-grant-title">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="cash-pro-grant-title" class="modal-title fs-5">Record cash payment and grant Pro</h2>
+                        <p class="small text-secondary mb-0">@_selectedGrantMember.UserName · @_selectedGrantMember.Email</p>
+                    </div>
+                    <button type="button" class="btn-close" @onclick="CloseCashGrantModal" disabled="@_isGrantingPro" aria-label="Close"></button>
+                </div>
+                <EditForm Model="@_cashGrantModel" OnValidSubmit="GrantProForCashPaymentAsync">
+                    <DataAnnotationsValidator />
+                    <div class="modal-body">
+                        @if (!string.IsNullOrWhiteSpace(_grantErrorMessage))
+                        {
+                            <div class="alert alert-danger" role="alert">@_grantErrorMessage</div>
+                        }
+                        <p class="text-secondary">If the member is on Standard, it will be replaced. If they already have active Pro, this term will be scheduled after it ends. Existing scheduled or suspended subscriptions must be resolved first.</p>
+                        <div class="mb-3">
+                            <label for="cash-pro-duration" class="form-label">Pro term (months)</label>
+                            <InputNumber id="cash-pro-duration" class="form-control" @bind-Value="_cashGrantModel.DurationMonths" />
+                            <ValidationMessage For="@(() => _cashGrantModel.DurationMonths)" />
+                        </div>
+                        <div class="mb-3">
+                            <label for="cash-pro-reference" class="form-label">Cash payment details</label>
+                            <InputText id="cash-pro-reference" class="form-control" @bind-Value="_cashGrantModel.PaymentReference" maxlength="200" placeholder="Amount and receipt/reference" />
+                            <div class="form-text">Record the cash amount and receipt number, or when and from whom cash was received.</div>
+                            <ValidationMessage For="@(() => _cashGrantModel.PaymentReference)" />
+                        </div>
+                        <div>
+                            <label for="cash-pro-notes" class="form-label">Admin notes (optional)</label>
+                            <InputTextArea id="cash-pro-notes" class="form-control" @bind-Value="_cashGrantModel.Notes" rows="3" maxlength="1000" />
+                            <ValidationMessage For="@(() => _cashGrantModel.Notes)" />
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CloseCashGrantModal" disabled="@_isGrantingPro">Cancel</button>
+                        <button type="submit" class="btn btn-success" disabled="@_isGrantingPro">
+                            @(_isGrantingPro ? "Recording payment..." : "Record payment and activate Pro")
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop fade show"></div>
+}
+
+@if (_isProTerminationModalOpen && _selectedTerminationMember is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="terminate-pro-title">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="terminate-pro-title" class="modal-title fs-5">Terminate Pro subscription?</h2>
+                        <p class="small text-secondary mb-0">@_selectedTerminationMember.UserName · @_selectedTerminationMember.Email</p>
+                    </div>
+                    <button type="button" class="btn-close" @onclick="CloseProTerminationModal" disabled="@_isTerminatingPro" aria-label="Close"></button>
+                </div>
+                <EditForm Model="@_terminationModel" OnValidSubmit="TerminateProAsync">
+                    <DataAnnotationsValidator />
+                    <div class="modal-body">
+                        @if (!string.IsNullOrWhiteSpace(_terminationErrorMessage))
+                        {
+                            <div class="alert alert-danger" role="alert">@_terminationErrorMessage</div>
+                        }
+                        <div class="alert alert-warning" role="alert">
+                            This ends the member’s current Pro access immediately, cancels any scheduled renewal, and restores Standard access. No refund is issued automatically; handle any refund separately.
+                        </div>
+                        <div class="mb-3">
+                            <label for="terminate-pro-reason" class="form-label">Reason</label>
+                            <InputText id="terminate-pro-reason" class="form-control" @bind-Value="_terminationModel.Reason" maxlength="200" />
+                            <ValidationMessage For="@(() => _terminationModel.Reason)" />
+                        </div>
+                        <div>
+                            <label for="terminate-pro-notes" class="form-label">Admin notes (optional)</label>
+                            <InputTextArea id="terminate-pro-notes" class="form-control" @bind-Value="_terminationModel.Notes" rows="3" maxlength="1000" />
+                            <ValidationMessage For="@(() => _terminationModel.Notes)" />
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CloseProTerminationModal" disabled="@_isTerminatingPro">Cancel</button>
+                        <button type="submit" class="btn btn-danger" disabled="@_isTerminatingPro">
+                            @(_isTerminatingPro ? "Terminating..." : "Terminate Pro and revert to Standard")
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop fade show"></div>
+}
+
 @code {
     private List<PublicMemberListDto> _members = [];
     private bool _isLoading;
     private string? _errorMessage;
+    private string? _statusMessage;
+    private string? _grantErrorMessage;
+    private string? _terminationErrorMessage;
     private bool _isEditModalOpen;
+    private bool _isCashGrantModalOpen;
+    private bool _isGrantingPro;
+    private bool _isProTerminationModalOpen;
+    private bool _isTerminatingPro;
     private PublicMemberListDto? _selectedMember;
+    private PublicMemberListDto? _selectedGrantMember;
+    private PublicMemberListDto? _selectedTerminationMember;
+    private string _currentAdminUserId = string.Empty;
+    private CashGrantModel _cashGrantModel = new();
+    private ProTerminationModel _terminationModel = new();
 
     protected override async Task OnInitializedAsync()
     {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        _currentAdminUserId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
         await LoadMembersAsync();
     }
 
@@ -127,6 +253,7 @@
     {
         _isLoading = true;
         _errorMessage = null;
+        _statusMessage = null;
 
         try
         {
@@ -152,6 +279,125 @@
     {
         _isEditModalOpen = false;
         _selectedMember = null;
+    }
+
+    private void OpenCashGrantModal(PublicMemberListDto member)
+    {
+        _selectedGrantMember = member;
+        _cashGrantModel = new CashGrantModel();
+        _grantErrorMessage = null;
+        _isCashGrantModalOpen = true;
+    }
+
+    private void CloseCashGrantModal()
+    {
+        if (_isGrantingPro)
+        {
+            return;
+        }
+
+        _isCashGrantModalOpen = false;
+        _selectedGrantMember = null;
+        _grantErrorMessage = null;
+    }
+
+    private async Task GrantProForCashPaymentAsync()
+    {
+        if (_selectedGrantMember is null || _isGrantingPro)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_currentAdminUserId))
+        {
+            _grantErrorMessage = "The signed-in admin account could not be verified. Refresh the page and try again.";
+            return;
+        }
+
+        _isGrantingPro = true;
+        _grantErrorMessage = null;
+        try
+        {
+            var subscription = await SubscriptionAdminService.GrantManualProPaymentAsync(
+                _selectedGrantMember.Id,
+                _cashGrantModel.DurationMonths,
+                _currentAdminUserId,
+                _cashGrantModel.PaymentReference.Trim(),
+                _cashGrantModel.Notes?.Trim());
+
+            _statusMessage = subscription.Status == SubscriptionConstants.Statuses.Scheduled
+                ? $"Cash payment recorded. Pro renewal for {_selectedGrantMember.Email} is scheduled to start {subscription.StartedAt.ToLocalTime():dd MMM yyyy}."
+                : $"Cash payment recorded and Pro activated for {_selectedGrantMember.Email} until {subscription.SubscriptionExpiryDate?.ToLocalTime():dd MMM yyyy}.";
+
+            _isCashGrantModalOpen = false;
+            _selectedGrantMember = null;
+        }
+        catch (Exception exception)
+        {
+            _grantErrorMessage = $"Could not grant Pro: {exception.Message}";
+        }
+        finally
+        {
+            _isGrantingPro = false;
+        }
+    }
+
+    private void OpenProTerminationModal(PublicMemberListDto member)
+    {
+        _selectedTerminationMember = member;
+        _terminationModel = new ProTerminationModel();
+        _terminationErrorMessage = null;
+        _isProTerminationModalOpen = true;
+    }
+
+    private void CloseProTerminationModal()
+    {
+        if (_isTerminatingPro)
+        {
+            return;
+        }
+
+        _isProTerminationModalOpen = false;
+        _selectedTerminationMember = null;
+        _terminationErrorMessage = null;
+    }
+
+    private async Task TerminateProAsync()
+    {
+        if (_selectedTerminationMember is null || _isTerminatingPro)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_currentAdminUserId))
+        {
+            _terminationErrorMessage = "The signed-in admin account could not be verified. Refresh the page and try again.";
+            return;
+        }
+
+        _isTerminatingPro = true;
+        _terminationErrorMessage = null;
+        try
+        {
+            await SubscriptionAdminService.TerminateSubscriptionEarlyAsync(
+                _selectedTerminationMember.Id,
+                _currentAdminUserId,
+                "Admin",
+                _terminationModel.Reason.Trim(),
+                _terminationModel.Notes?.Trim());
+
+            _statusMessage = $"Pro access ended for {_selectedTerminationMember.Email}. The member now has Standard access; no refund was issued automatically.";
+            _isProTerminationModalOpen = false;
+            _selectedTerminationMember = null;
+        }
+        catch (Exception exception)
+        {
+            _terminationErrorMessage = $"Could not terminate Pro: {exception.Message}";
+        }
+        finally
+        {
+            _isTerminatingPro = false;
+        }
     }
 
     private async Task HandleSaveMemberAsync(PublicMemberUpdateDto dto)
@@ -195,5 +441,28 @@
         {
             await LoadMembersAsync();
         }
+    }
+
+    private sealed class CashGrantModel
+    {
+        [Range(1, 120)]
+        public int DurationMonths { get; set; } = 12;
+
+        [Required(ErrorMessage = "Enter the cash amount and a receipt or payment record.")]
+        [StringLength(200)]
+        public string PaymentReference { get; set; } = string.Empty;
+
+        [StringLength(1000)]
+        public string? Notes { get; set; }
+    }
+
+    private sealed class ProTerminationModel
+    {
+        [Required(ErrorMessage = "Enter a reason for terminating Pro access.")]
+        [StringLength(200)]
+        public string Reason { get; set; } = "Admin-requested Pro termination";
+
+        [StringLength(1000)]
+        public string? Notes { get; set; }
     }
 }

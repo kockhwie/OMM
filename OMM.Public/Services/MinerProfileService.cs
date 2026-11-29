@@ -24,9 +24,10 @@ public sealed class MinerProfileService(
             .AsNoTracking()
             .Include(item => item.Country)
             .Include(item => item.Currency)
+            .Include(item => item.User)
             .SingleOrDefaultAsync(item => item.UserId == userId, cancellationToken);
 
-        return profile is null ? null : Map(profile);
+        return profile is null ? null : Map(profile, profile.User);
     }
 
     public async Task<MinerProfileView> CreateIfMissingAsync(CancellationToken cancellationToken = default)
@@ -72,12 +73,14 @@ public sealed class MinerProfileService(
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var profile = await db.MinerProfiles
+            .Include(item => item.User)
             .SingleOrDefaultAsync(item => item.UserId == userId, cancellationToken);
+        ApplicationUser? profileUser = profile?.User;
 
         if (profile is null)
         {
-            var user = await db.Users.SingleAsync(item => item.Id == userId, cancellationToken);
-            await CreateForUserAsync(db, user, cancellationToken, saveChanges: false);
+            profileUser = await db.Users.SingleAsync(item => item.Id == userId, cancellationToken);
+            await CreateForUserAsync(db, profileUser, cancellationToken, saveChanges: false);
             profile = await db.MinerProfiles.SingleAsync(item => item.UserId == userId, cancellationToken);
         }
 
@@ -95,7 +98,7 @@ public sealed class MinerProfileService(
 
         await db.Entry(profile).Reference(item => item.Country).LoadAsync(cancellationToken);
         await db.Entry(profile).Reference(item => item.Currency).LoadAsync(cancellationToken);
-        return Map(profile);
+        return Map(profile, profileUser);
     }
 
     public async Task<IReadOnlyList<ProfileCurrencyOption>> GetCurrencyOptionsAsync(
@@ -170,7 +173,7 @@ public sealed class MinerProfileService(
         }
 
         logger.LogInformation("Miner profile ensured for Public user {UserId}.", user.Id);
-        return Map(profile);
+        return Map(profile, user);
     }
 
     private static async Task<int?> ValidateCurrencyAsync(
@@ -218,7 +221,7 @@ public sealed class MinerProfileService(
             : null;
     }
 
-    private static MinerProfileView Map(MinerProfileEntity profile) => new(
+    private static MinerProfileView Map(MinerProfileEntity profile, ApplicationUser? user = null) => new(
         profile.UserId,
         profile.Email,
         profile.DisplayName,
@@ -235,5 +238,7 @@ public sealed class MinerProfileService(
         profile.NotifyFdMaturity,
         profile.NotifyGoalMilestones,
         profile.NotifyDataFreshness,
-        profile.NotifyDecisionReview);
+        profile.NotifyDecisionReview,
+        FirstName: user?.FirstName ?? profile.User?.FirstName,
+        LastName: user?.LastName ?? profile.User?.LastName);
 }

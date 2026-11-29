@@ -48,7 +48,9 @@ public sealed record MinerProfileView(
     bool NotifyFdMaturity = true,
     bool NotifyGoalMilestones = true,
     bool NotifyDataFreshness = true,
-    bool NotifyDecisionReview = true);
+    bool NotifyDecisionReview = true,
+    string? FirstName = null,
+    string? LastName = null);
 
 public sealed record ProfileCurrencyOption(int Id, string Code, string Name);
 

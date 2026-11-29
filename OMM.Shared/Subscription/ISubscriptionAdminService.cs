@@ -5,17 +5,32 @@ using OMM.Shared.Models.Phase5;
 
 namespace OMM.Shared.Subscription;
 
+public sealed record MemberSubscriptionHistoryItem(
+    long SubscriptionId,
+    string PlanCode,
+    string PlanName,
+    string Status,
+    string? EntitlementSlot,
+    bool IsPaid,
+    bool ManuallyGranted,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? SubscriptionExpiryDate,
+    DateTimeOffset? TerminatedAt,
+    string? PaymentReference);
+
 public interface ISubscriptionAdminService
 {
     Task<MemberSubscription> ApproveUpgradeRequestAsync(long upgradeRequestId, string adminUserId, string? reviewNotes = null, CancellationToken cancellationToken = default);
     Task<SubscriptionUpgradeRequest> RejectUpgradeRequestAsync(long upgradeRequestId, string adminUserId, string reason, CancellationToken cancellationToken = default);
-    Task<MemberSubscription> GrantSubscriptionAsync(string userId, int planId, int durationMonths, string adminUserId, string reason, string? notes = null, CancellationToken cancellationToken = default);
+    Task<MemberSubscription> GrantManualProPaymentAsync(string userId, int durationMonths, string adminUserId, string paymentReference, string? notes = null, CancellationToken cancellationToken = default);
+    Task<MemberSubscription> GrantSubscriptionAsync(string userId, int planId, int durationMonths, string adminUserId, string reason, string? notes = null, bool isPaid = false, string? paymentReference = null, CancellationToken cancellationToken = default);
     Task<MemberSubscription> CancelScheduledRenewalAsync(long scheduledSubscriptionId, string actorUserId, string actorType, string reason, string? notes = null, CancellationToken cancellationToken = default);
     Task<MemberSubscription> TerminateSubscriptionEarlyAsync(string userId, string actorUserId, string actorType, string reason, string? notes = null, CancellationToken cancellationToken = default);
     Task SuspendSubscriptionsAsync(string userId, string adminUserId, string reason, string? notes = null, CancellationToken cancellationToken = default);
     Task ResumeSubscriptionsAsync(string userId, string adminUserId, string reason, string? notes = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SubscriptionUpgradeRequest>> GetPendingUpgradeRequestsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<MemberSubscription>> GetSubscriptionHistoryAsync(string userId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<MemberSubscriptionHistoryItem>> GetMemberSubscriptionHistoryAsync(string userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SubscriptionChangeEvent>> GetSubscriptionAuditTrailAsync(string? userId = null, long? subscriptionId = null, CancellationToken cancellationToken = default);
 }
 
@@ -37,12 +52,8 @@ public sealed class SubscriptionAdminService(
         var now = timeProvider.GetUtcNow();
 
         var request = await db.SubscriptionUpgradeRequests
-            .FirstOrDefaultAsync(r => r.Id == upgradeRequestId, cancellationToken);
-
-        if (request is null)
-        {
-            throw new InvalidOperationException($"Upgrade request {upgradeRequestId} was not found.");
-        }
+            .FirstOrDefaultAsync(r => r.Id == upgradeRequestId, cancellationToken)
+            ?? throw new InvalidOperationException($"Upgrade request {upgradeRequestId} was not found.");
 
         // Idempotency: if already approved, return the existing resulting subscription
         if (request.Status == "Approved")
@@ -53,8 +64,11 @@ public sealed class SubscriptionAdminService(
                     .FirstOrDefaultAsync(s => s.Id == request.ResultingSubscriptionId.Value, cancellationToken);
                 if (existingSub is not null)
                 {
-                    logger.LogInformation("Upgrade request {RequestId} was already approved. Returning existing subscription {SubscriptionId}.",
-                        request.Id, existingSub.Id);
+                    if (logger.IsEnabled(LogLevel.Information))
+                    {
+                        logger.LogInformation("Upgrade request {RequestId} was already approved. Returning existing subscription {SubscriptionId}.",
+                            request.Id, existingSub.Id);
+                    }
                     return existingSub;
                 }
             }
@@ -72,12 +86,8 @@ public sealed class SubscriptionAdminService(
         }
 
         var plan = await db.SubscriptionPlans
-            .FirstOrDefaultAsync(p => p.Id == request.SubscriptionPlanId, cancellationToken);
-
-        if (plan is null)
-        {
-            throw new InvalidOperationException($"Plan {request.SubscriptionPlanId} was not found.");
-        }
+            .FirstOrDefaultAsync(p => p.Id == request.SubscriptionPlanId, cancellationToken)
+            ?? throw new InvalidOperationException($"Plan {request.SubscriptionPlanId} was not found.");
 
         var isRelational = db.Database.IsRelational();
         await using var transaction = isRelational ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
@@ -220,8 +230,11 @@ public sealed class SubscriptionAdminService(
             }
 
             entitlementService.InvalidateEntitlementCache(request.UserId);
-            logger.LogInformation("Admin {AdminId} approved upgrade request {RequestId} -> Subscription {SubscriptionId} (Slot: {Slot}).",
-                adminUserId, request.Id, newSub.Id, newSub.EntitlementSlot);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Admin {AdminId} approved upgrade request {RequestId} -> Subscription {SubscriptionId} (Slot: {Slot}).",
+                    adminUserId, request.Id, newSub.Id, newSub.EntitlementSlot);
+            }
 
             return newSub;
         }
@@ -248,12 +261,8 @@ public sealed class SubscriptionAdminService(
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         var request = await db.SubscriptionUpgradeRequests
-            .FirstOrDefaultAsync(r => r.Id == upgradeRequestId, cancellationToken);
-
-        if (request is null)
-        {
-            throw new InvalidOperationException($"Upgrade request {upgradeRequestId} was not found.");
-        }
+            .FirstOrDefaultAsync(r => r.Id == upgradeRequestId, cancellationToken)
+            ?? throw new InvalidOperationException($"Upgrade request {upgradeRequestId} was not found.");
 
         if (request.Status != "PaymentSubmitted" && request.Status != "AwaitingPayment")
         {
@@ -268,8 +277,11 @@ public sealed class SubscriptionAdminService(
 
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Admin {AdminId} rejected upgrade request {RequestId}. Reason: {Reason}.",
-            adminUserId, request.Id, request.ReviewNotes);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Admin {AdminId} rejected upgrade request {RequestId}. Reason: {Reason}.",
+                adminUserId, request.Id, request.ReviewNotes);
+        }
 
         return request;
     }
@@ -281,11 +293,22 @@ public sealed class SubscriptionAdminService(
         string adminUserId,
         string reason,
         string? notes = null,
+        bool isPaid = false,
+        string? paymentReference = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         ArgumentException.ThrowIfNullOrWhiteSpace(adminUserId);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        if (paymentReference is { Length: > 200 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(paymentReference), "Payment reference cannot exceed 200 characters.");
+        }
+        if (isPaid && string.IsNullOrWhiteSpace(paymentReference))
+        {
+            throw new ArgumentException("A payment reference is required for a paid manual grant.", nameof(paymentReference));
+        }
 
         if (durationMonths <= 0)
         {
@@ -293,11 +316,19 @@ public sealed class SubscriptionAdminService(
         }
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var plan = await db.SubscriptionPlans.FirstOrDefaultAsync(p => p.Id == planId, cancellationToken);
+        var plan = await db.SubscriptionPlans.FirstOrDefaultAsync(p => p.Id == planId, cancellationToken)
+            ?? throw new InvalidOperationException($"Plan {planId} was not found.");
 
-        if (plan is null)
+        if (plan.Code != SubscriptionConstants.PlanCodes.Pro || !plan.IsActive)
         {
-            throw new InvalidOperationException($"Plan {planId} was not found.");
+            throw new InvalidOperationException("Manual subscription grants require an active Pro plan.");
+        }
+
+        var proModeIsAdvisory = await db.AiPromptModes
+            .AnyAsync(mode => mode.Code == plan.PromptModeCode && mode.IsAdvisory, cancellationToken);
+        if (!proModeIsAdvisory)
+        {
+            throw new InvalidOperationException("The active Pro plan must use an advisory-enabled prompt mode.");
         }
 
         var now = timeProvider.GetUtcNow();
@@ -309,8 +340,14 @@ public sealed class SubscriptionAdminService(
             var userSubscriptions = await db.MemberSubscriptions
                 .Where(s => s.UserId == userId &&
                            (s.Status == SubscriptionConstants.Statuses.Active ||
-                            s.Status == SubscriptionConstants.Statuses.Scheduled))
+                             s.Status == SubscriptionConstants.Statuses.Scheduled ||
+                             s.Status == SubscriptionConstants.Statuses.Suspended))
                 .ToListAsync(cancellationToken);
+
+            if (userSubscriptions.Any(s => s.Status == SubscriptionConstants.Statuses.Suspended))
+            {
+                throw new InvalidOperationException("Member has a suspended subscription. Resolve it before granting a new Pro term.");
+            }
 
             var currentActive = userSubscriptions.FirstOrDefault(s => s.EntitlementSlot == SubscriptionConstants.Slots.Current && s.Status == SubscriptionConstants.Statuses.Active);
             var scheduled = userSubscriptions.FirstOrDefault(s => s.EntitlementSlot == SubscriptionConstants.Slots.Scheduled && s.Status == SubscriptionConstants.Statuses.Scheduled);
@@ -332,7 +369,7 @@ public sealed class SubscriptionAdminService(
                 {
                     UserId = userId,
                     SubscriptionPlanId = plan.Id,
-                    IsPaid = false,
+                    IsPaid = isPaid,
                     ManuallyGranted = true,
                     Status = SubscriptionConstants.Statuses.Scheduled,
                     EntitlementSlot = SubscriptionConstants.Slots.Scheduled,
@@ -342,7 +379,8 @@ public sealed class SubscriptionAdminService(
                     CreatedAt = now,
                     CreatedByUserId = adminUserId,
                     UpdatedAt = now,
-                    UpdatedByUserId = adminUserId
+                    UpdatedByUserId = adminUserId,
+                    PaymentReference = paymentReference
                 };
 
                 db.MemberSubscriptions.Add(newSub);
@@ -352,17 +390,22 @@ public sealed class SubscriptionAdminService(
                 {
                     UserId = userId,
                     SubscriptionId = newSub.Id,
-                    Action = "ManualGrantRenewal",
+                    Action = isPaid ? "ManualPaymentRenewal" : "ManualGrantRenewal",
                     ActorType = "Admin",
                     ActorId = adminUserId,
                     OccurredAt = now,
                     Reason = reason,
                     Notes = notes,
-                    NewStateJson = JsonSerializer.Serialize(new { newSub.Id, newSub.Status, newSub.EntitlementSlot, newSub.ManuallyGranted, newSub.StartedAt, newSub.SubscriptionExpiryDate })
+                    NewStateJson = JsonSerializer.Serialize(new { newSub.Id, newSub.Status, newSub.EntitlementSlot, newSub.IsPaid, newSub.ManuallyGranted, newSub.PaymentReference, newSub.StartedAt, newSub.SubscriptionExpiryDate })
                 });
             }
             else
             {
+                if (scheduled is not null)
+                {
+                    throw new InvalidOperationException("Member already has a scheduled subscription. Resolve it before granting a new Pro term.");
+                }
+
                 // Terminate previous active subscription (e.g. Standard)
                 if (currentActive is not null)
                 {
@@ -381,8 +424,10 @@ public sealed class SubscriptionAdminService(
                         ActorType = "Admin",
                         ActorId = adminUserId,
                         OccurredAt = now,
-                        Reason = "Manual grant upgrade",
-                        Notes = "Terminated previous subscription upon manual grant activation.",
+                        Reason = reason,
+                        Notes = isPaid
+                            ? "Terminated previous subscription when activating a manually recorded cash payment."
+                            : "Terminated previous subscription upon manual Pro activation.",
                         PreviousStateJson = prevJson,
                         NewStateJson = JsonSerializer.Serialize(new { currentActive.Id, currentActive.Status, currentActive.EntitlementSlot, currentActive.TerminatedAt })
                     });
@@ -393,7 +438,7 @@ public sealed class SubscriptionAdminService(
                 {
                     UserId = userId,
                     SubscriptionPlanId = plan.Id,
-                    IsPaid = false,
+                    IsPaid = isPaid,
                     ManuallyGranted = true,
                     Status = SubscriptionConstants.Statuses.Active,
                     EntitlementSlot = SubscriptionConstants.Slots.Current,
@@ -403,7 +448,8 @@ public sealed class SubscriptionAdminService(
                     CreatedAt = now,
                     CreatedByUserId = adminUserId,
                     UpdatedAt = now,
-                    UpdatedByUserId = adminUserId
+                    UpdatedByUserId = adminUserId,
+                    PaymentReference = paymentReference
                 };
 
                 db.MemberSubscriptions.Add(newSub);
@@ -413,13 +459,13 @@ public sealed class SubscriptionAdminService(
                 {
                     UserId = userId,
                     SubscriptionId = newSub.Id,
-                    Action = "ManualGrant",
+                    Action = isPaid ? "ManualPaymentGrant" : "ManualGrant",
                     ActorType = "Admin",
                     ActorId = adminUserId,
                     OccurredAt = now,
                     Reason = reason,
                     Notes = notes,
-                    NewStateJson = JsonSerializer.Serialize(new { newSub.Id, newSub.Status, newSub.EntitlementSlot, newSub.ManuallyGranted, newSub.StartedAt, newSub.SubscriptionExpiryDate })
+                    NewStateJson = JsonSerializer.Serialize(new { newSub.Id, newSub.Status, newSub.EntitlementSlot, newSub.IsPaid, newSub.ManuallyGranted, newSub.PaymentReference, newSub.StartedAt, newSub.SubscriptionExpiryDate })
                 });
             }
 
@@ -431,8 +477,11 @@ public sealed class SubscriptionAdminService(
             }
 
             entitlementService.InvalidateEntitlementCache(userId);
-            logger.LogInformation("Admin {AdminId} issued manual grant {SubscriptionId} for user {UserId} ({Duration} months).",
-                adminUserId, newSub.Id, userId, durationMonths);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Admin {AdminId} issued manual Pro subscription {SubscriptionId} for user {UserId} ({Duration} months; paid {IsPaid}).",
+                    adminUserId, newSub.Id, userId, durationMonths, isPaid);
+            }
 
             return newSub;
         }
@@ -445,6 +494,34 @@ public sealed class SubscriptionAdminService(
             logger.LogError(ex, "Failed to issue manual grant for user {UserId}.", userId);
             throw;
         }
+    }
+
+    public async Task<MemberSubscription> GrantManualProPaymentAsync(
+        string userId,
+        int durationMonths,
+        string adminUserId,
+        string paymentReference,
+        string? notes = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(paymentReference);
+
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var proPlan = await db.SubscriptionPlans
+            .AsNoTracking()
+            .FirstOrDefaultAsync(plan => plan.Code == SubscriptionConstants.PlanCodes.Pro && plan.IsActive, cancellationToken)
+            ?? throw new InvalidOperationException("An active Pro subscription plan is not configured.");
+
+        return await GrantSubscriptionAsync(
+            userId,
+            proPlan.Id,
+            durationMonths,
+            adminUserId,
+            "Cash payment received",
+            notes,
+            isPaid: true,
+            paymentReference: paymentReference,
+            cancellationToken: cancellationToken);
     }
 
     public async Task<MemberSubscription> CancelScheduledRenewalAsync(
@@ -462,12 +539,8 @@ public sealed class SubscriptionAdminService(
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         var sub = await db.MemberSubscriptions
-            .FirstOrDefaultAsync(s => s.Id == scheduledSubscriptionId, cancellationToken);
-
-        if (sub is null)
-        {
-            throw new InvalidOperationException($"Subscription {scheduledSubscriptionId} was not found.");
-        }
+            .FirstOrDefaultAsync(s => s.Id == scheduledSubscriptionId, cancellationToken)
+            ?? throw new InvalidOperationException($"Subscription {scheduledSubscriptionId} was not found.");
 
         if (sub.Status != SubscriptionConstants.Statuses.Scheduled)
         {
@@ -504,7 +577,10 @@ public sealed class SubscriptionAdminService(
             entitlementService.InvalidateEntitlementCache(sub.UserId);
         }
 
-        logger.LogInformation("{ActorType} {ActorId} cancelled scheduled renewal {SubscriptionId}.", actorType, actorUserId, sub.Id);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("{ActorType} {ActorId} cancelled scheduled renewal {SubscriptionId}.", actorType, actorUserId, sub.Id);
+        }
         return sub;
     }
 
@@ -532,27 +608,37 @@ public sealed class SubscriptionAdminService(
             var userSubscriptions = await db.MemberSubscriptions
                 .Where(s => s.UserId == userId &&
                            (s.Status == SubscriptionConstants.Statuses.Active ||
-                            s.Status == SubscriptionConstants.Statuses.Scheduled))
+                             s.Status == SubscriptionConstants.Statuses.Scheduled ||
+                             s.Status == SubscriptionConstants.Statuses.Suspended))
                 .ToListAsync(cancellationToken);
 
-            var activePro = userSubscriptions.FirstOrDefault(s => s.EntitlementSlot == SubscriptionConstants.Slots.Current && s.Status == SubscriptionConstants.Statuses.Active);
-            if (activePro is null)
+            var currentPro = userSubscriptions.FirstOrDefault(s =>
+                s.EntitlementSlot == SubscriptionConstants.Slots.Current &&
+                s.Status is SubscriptionConstants.Statuses.Active or SubscriptionConstants.Statuses.Suspended);
+            var proSubscription = currentPro
+                ?? throw new InvalidOperationException($"User {userId} has no current Pro subscription to terminate.");
+
+            var currentPlanCode = await db.SubscriptionPlans
+                .Where(plan => plan.Id == proSubscription.SubscriptionPlanId)
+                .Select(plan => plan.Code)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (currentPlanCode != SubscriptionConstants.PlanCodes.Pro)
             {
-                throw new InvalidOperationException($"User {userId} has no active subscription to terminate early.");
+                throw new InvalidOperationException("The member's current subscription is not Pro and cannot be terminated as Pro.");
             }
 
-            // 1. Terminate current active Pro (preserve original scheduled expiry)
-            var prevJson = JsonSerializer.Serialize(new { activePro.Id, activePro.Status, activePro.EntitlementSlot });
-            activePro.Status = SubscriptionConstants.Statuses.Terminated;
-            activePro.EntitlementSlot = null;
-            activePro.TerminatedAt = now;
-            activePro.UpdatedAt = now;
-            activePro.UpdatedByUserId = actorUserId;
+            // 1. Terminate current Pro and preserve the original expiry in the audit history.
+            var prevJson = JsonSerializer.Serialize(new { proSubscription.Id, proSubscription.Status, proSubscription.EntitlementSlot });
+            proSubscription.Status = SubscriptionConstants.Statuses.Terminated;
+            proSubscription.EntitlementSlot = null;
+            proSubscription.TerminatedAt = now;
+            proSubscription.UpdatedAt = now;
+            proSubscription.UpdatedByUserId = actorUserId;
 
             db.SubscriptionChangeEvents.Add(new SubscriptionChangeEvent
             {
                 UserId = userId,
-                SubscriptionId = activePro.Id,
+                SubscriptionId = proSubscription.Id,
                 Action = "Terminated",
                 ActorType = actorType,
                 ActorId = actorUserId,
@@ -560,7 +646,7 @@ public sealed class SubscriptionAdminService(
                 Reason = reason,
                 Notes = notes,
                 PreviousStateJson = prevJson,
-                NewStateJson = JsonSerializer.Serialize(new { activePro.Id, activePro.Status, activePro.EntitlementSlot, activePro.TerminatedAt })
+                NewStateJson = JsonSerializer.Serialize(new { proSubscription.Id, proSubscription.Status, proSubscription.EntitlementSlot, proSubscription.TerminatedAt })
             });
 
             // 2. Cancel any scheduled renewal
@@ -591,12 +677,8 @@ public sealed class SubscriptionAdminService(
 
             // 3. Create Standard lifetime subscription
             var standardPlan = await db.SubscriptionPlans
-                .FirstOrDefaultAsync(p => p.Code == SubscriptionConstants.PlanCodes.Standard, cancellationToken);
-
-            if (standardPlan is null)
-            {
-                throw new InvalidOperationException("Standard plan not found to restore lifetime entitlement.");
-            }
+                .FirstOrDefaultAsync(p => p.Code == SubscriptionConstants.PlanCodes.Standard, cancellationToken)
+                ?? throw new InvalidOperationException("Standard plan not found to restore lifetime entitlement.");
 
             var standardSub = new MemberSubscription
             {
@@ -639,8 +721,11 @@ public sealed class SubscriptionAdminService(
             }
 
             entitlementService.InvalidateEntitlementCache(userId);
-            logger.LogInformation("{ActorType} {ActorId} terminated subscription {SubscriptionId} early for user {UserId}. Restored to Standard lifetime.",
-                actorType, actorUserId, activePro.Id, userId);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("{ActorType} {ActorId} terminated Pro subscription {SubscriptionId} for user {UserId}. Restored to Standard lifetime.",
+                    actorType, actorUserId, proSubscription.Id, userId);
+            }
 
             return standardSub;
         }
@@ -705,7 +790,10 @@ public sealed class SubscriptionAdminService(
 
         await db.SaveChangesAsync(cancellationToken);
         entitlementService.InvalidateEntitlementCache(userId);
-        logger.LogInformation("Admin {AdminId} suspended {Count} subscriptions for user {UserId}.", adminUserId, subscriptions.Count, userId);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Admin {AdminId} suspended {Count} subscriptions for user {UserId}.", adminUserId, subscriptions.Count, userId);
+        }
     }
 
     public async Task ResumeSubscriptionsAsync(
@@ -815,7 +903,10 @@ public sealed class SubscriptionAdminService(
 
         await db.SaveChangesAsync(cancellationToken);
         entitlementService.InvalidateEntitlementCache(userId);
-        logger.LogInformation("Admin {AdminId} resumed subscriptions for user {UserId}.", adminUserId, userId);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Admin {AdminId} resumed subscriptions for user {UserId}.", adminUserId, userId);
+        }
     }
 
     public async Task<IReadOnlyList<SubscriptionUpgradeRequest>> GetPendingUpgradeRequestsAsync(
@@ -835,7 +926,7 @@ public sealed class SubscriptionAdminService(
     {
         if (string.IsNullOrWhiteSpace(userId))
         {
-            return Array.Empty<MemberSubscription>();
+            return [];
         }
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -843,6 +934,35 @@ public sealed class SubscriptionAdminService(
         return await db.MemberSubscriptions
             .Where(s => s.UserId == userId)
             .OrderByDescending(s => s.StartedAt)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MemberSubscriptionHistoryItem>> GetMemberSubscriptionHistoryAsync(
+        string userId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await (
+            from subscription in db.MemberSubscriptions.AsNoTracking()
+            join plan in db.SubscriptionPlans.AsNoTracking()
+                on subscription.SubscriptionPlanId equals plan.Id
+            where subscription.UserId == userId
+            orderby subscription.StartedAt descending
+            select new MemberSubscriptionHistoryItem(
+                subscription.Id,
+                plan.Code,
+                plan.DisplayName,
+                subscription.Status,
+                subscription.EntitlementSlot,
+                subscription.IsPaid,
+                subscription.ManuallyGranted,
+                subscription.StartedAt,
+                subscription.SubscriptionExpiryDate,
+                subscription.TerminatedAt,
+                subscription.PaymentReference))
             .ToListAsync(cancellationToken);
     }
 

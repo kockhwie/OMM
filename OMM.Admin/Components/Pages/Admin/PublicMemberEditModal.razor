@@ -1,5 +1,7 @@
 @using System.ComponentModel.DataAnnotations
 @using OMM.Admin.Services.Admin
+@using OMM.Shared.Subscription
+@inject ISubscriptionAdminService SubscriptionAdminService
 
 @if (IsOpen && Member != null)
 {
@@ -12,8 +14,8 @@
                             <i class="ti ti-user-edit fs-5"></i>
                         </div>
                         <div>
-                            <h5 class="modal-title fw-bold font-display mb-0">Edit Member: @Member.UserName</h5>
-                            <span class="text-muted small">Update public member details</span>
+                            <h5 class="modal-title fw-bold font-display mb-0">Member details: @Member.UserName</h5>
+                            <span class="text-muted small">Profile and subscription history</span>
                         </div>
                     </div>
                     <button type="button" class="btn-close btn-close-white" @onclick="HandleClose" disabled="@_isSaving" aria-label="Close"></button>
@@ -24,8 +26,145 @@
                         <div class="alert alert-danger">@_errorMessage</div>
                     }
                     <div class="card border-0 bg-white shadow-sm rounded-3 p-3 mb-3">
-                        <div><span class="text-muted small">Email</span><div>@Member.Email</div></div>
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6">
+                                <span class="text-muted small">Email</span>
+                                <div class="text-break">@Member.Email</div>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <span class="text-muted small">Display name</span>
+                                <div>@GetDisplayValue(Member.DisplayName)</div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <span class="text-muted small">First name</span>
+                                <div>@GetDisplayValue(Member.FirstName)</div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <span class="text-muted small">Last name</span>
+                                <div>@GetDisplayValue(Member.LastName)</div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <span class="text-muted small">Country</span>
+                                <div>@GetDisplayValue(Member.CountryName)</div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <span class="text-muted small">Member since</span>
+                                <div>@(Member.MemberSince?.ToLocalTime().ToString("dd MMM yyyy") ?? "Not recorded")</div>
+                            </div>
+                            <div class="col-6 col-md-6">
+                                <span class="text-muted small">Primary base currency</span>
+                                <div>@FormatCurrency(Member.BaseCurrencyCode, Member.BaseCurrencyName)</div>
+                            </div>
+                            <div class="col-6 col-md-6">
+                                <span class="text-muted small">Language</span>
+                                <div>@GetDisplayValue(Member.Language)</div>
+                            </div>
+                        </div>
                     </div>
+                    <section class="mb-4" aria-label="Subscription status and history">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <h6 class="fw-semibold mb-1">Subscription status</h6>
+                                <p class="small text-secondary mb-0">Current access and recorded subscription terms.</p>
+                            </div>
+                            @if (!_isLoadingSubscriptionHistory)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ReloadSubscriptionHistoryAsync" aria-label="Refresh subscription history">
+                                    <i class="ti ti-refresh me-1"></i>Refresh
+                                </button>
+                            }
+                        </div>
+                        @if (_isLoadingSubscriptionHistory)
+                        {
+                            <div class="text-secondary py-3" role="status">
+                                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading subscription history...
+                            </div>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(_subscriptionHistoryError))
+                        {
+                            <div class="alert alert-danger py-2" role="alert">@_subscriptionHistoryError</div>
+                        }
+                        else
+                        {
+                            var currentSubscription = _subscriptionHistory.FirstOrDefault(subscription => subscription.EntitlementSlot == SubscriptionConstants.Slots.Current);
+                            <div class="border rounded-3 bg-white p-3 mb-3">
+                                <div class="small text-secondary mb-1">Current subscription</div>
+                                @if (currentSubscription is null)
+                                {
+                                    <span class="text-secondary">No current subscription record.</span>
+                                }
+                                else
+                                {
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <strong>@currentSubscription.PlanName</strong>
+                                        <span class="badge @GetStatusBadgeClass(currentSubscription.Status)">@currentSubscription.Status</span>
+                                    </div>
+                                    <div class="small text-secondary mt-1">
+                                        Started @currentSubscription.StartedAt.ToLocalTime().ToString("dd MMM yyyy")
+                                        @if (currentSubscription.SubscriptionExpiryDate is { } currentExpiry)
+                                        {
+                                            <span> · Expires @currentExpiry.ToLocalTime().ToString("dd MMM yyyy")</span>
+                                        }
+                                        else
+                                        {
+                                            <span> · No expiry date</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            <h6 class="small fw-semibold text-secondary mb-2">Subscription history</h6>
+                            @if (_subscriptionHistory.Count == 0)
+                            {
+                                <p class="small text-secondary mb-0">No subscription history is recorded for this member.</p>
+                            }
+                            else
+                            {
+                                <div class="d-grid gap-2">
+                                    @foreach (var subscription in _subscriptionHistory)
+                                    {
+                                        <article class="border rounded-3 bg-white p-3">
+                                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                                                <div>
+                                                    <div class="fw-semibold">@subscription.PlanName</div>
+                                                    <div class="small text-secondary">Started @subscription.StartedAt.ToLocalTime().ToString("dd MMM yyyy")</div>
+                                                </div>
+                                                <div class="d-flex flex-wrap gap-2">
+                                                    <span class="badge @GetStatusBadgeClass(subscription.Status)">@subscription.Status</span>
+                                                    @if (subscription.EntitlementSlot is not null)
+                                                    {
+                                                        <span class="badge bg-light text-dark border">@subscription.EntitlementSlot</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                            <div class="small text-secondary mt-2">
+                                                @if (subscription.SubscriptionExpiryDate is { } expiry)
+                                                {
+                                                    <span>Expires @expiry.ToLocalTime().ToString("dd MMM yyyy")</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>No expiry date</span>
+                                                }
+                                                @if (subscription.TerminatedAt is { } terminatedAt)
+                                                {
+                                                    <span> · Ended @terminatedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
+                                                }
+                                                <span> · @(subscription.IsPaid ? "Paid" : "Not marked paid")</span>
+                                                @if (subscription.ManuallyGranted)
+                                                {
+                                                    <span> · Manually granted</span>
+                                                }
+                                            </div>
+                                            @if (!string.IsNullOrWhiteSpace(subscription.PaymentReference))
+                                            {
+                                                <div class="small mt-1"><span class="text-secondary">Payment reference:</span> @subscription.PaymentReference</div>
+                                            }
+                                        </article>
+                                    }
+                                </div>
+                            }
+                        }
+                    </section>
                     <EditForm Model="@Model" OnValidSubmit="HandleValidSubmit">
                         <DataAnnotationsValidator />
                         <div class="row g-3">
@@ -59,18 +198,70 @@
 
     private MemberEditModel Model { get; set; } = new();
     private string? _errorMessage;
+    private string? _subscriptionHistoryError;
     private bool _isSaving;
+    private bool _isLoadingSubscriptionHistory;
     private string? _loadedMemberId;
+    private IReadOnlyList<MemberSubscriptionHistoryItem> _subscriptionHistory = [];
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
-        if (Member != null && Member.Id != _loadedMemberId)
+        if (!IsOpen || Member is null)
         {
-            _loadedMemberId = Member.Id;
-            Model = new MemberEditModel { FirstName = Member.FirstName, LastName = Member.LastName };
-            _errorMessage = null;
+            _loadedMemberId = null;
+            _subscriptionHistory = [];
+            _subscriptionHistoryError = null;
+            return;
+        }
+
+        if (Member.Id == _loadedMemberId)
+        {
+            return;
+        }
+
+        _loadedMemberId = Member.Id;
+        Model = new MemberEditModel { FirstName = Member.FirstName, LastName = Member.LastName };
+        _errorMessage = null;
+        await LoadSubscriptionHistoryAsync(Member.Id);
+    }
+
+    private Task ReloadSubscriptionHistoryAsync() => Member is null
+        ? Task.CompletedTask
+        : LoadSubscriptionHistoryAsync(Member.Id);
+
+    private async Task LoadSubscriptionHistoryAsync(string memberId)
+    {
+        _isLoadingSubscriptionHistory = true;
+        _subscriptionHistoryError = null;
+        try
+        {
+            _subscriptionHistory = await SubscriptionAdminService.GetMemberSubscriptionHistoryAsync(memberId);
+        }
+        catch (Exception exception)
+        {
+            _subscriptionHistory = [];
+            _subscriptionHistoryError = $"Unable to load subscription history: {exception.Message}";
+        }
+        finally
+        {
+            _isLoadingSubscriptionHistory = false;
         }
     }
+
+    private static string GetStatusBadgeClass(string status) => status switch
+    {
+        SubscriptionConstants.Statuses.Active => "bg-success-subtle text-success",
+        SubscriptionConstants.Statuses.Scheduled => "bg-info-subtle text-info",
+        SubscriptionConstants.Statuses.Suspended => "bg-warning-subtle text-warning",
+        SubscriptionConstants.Statuses.Expired or SubscriptionConstants.Statuses.Cancelled or SubscriptionConstants.Statuses.Terminated => "bg-secondary-subtle text-secondary",
+        _ => "bg-light text-dark border"
+    };
+
+    private static string GetDisplayValue(string? value) => string.IsNullOrWhiteSpace(value) ? "Not set" : value;
+
+    private static string FormatCurrency(string? code, string? name) => string.IsNullOrWhiteSpace(code)
+        ? "Not set"
+        : string.IsNullOrWhiteSpace(name) ? code : $"{code} — {name}";
 
     private async Task HandleValidSubmit()
     {

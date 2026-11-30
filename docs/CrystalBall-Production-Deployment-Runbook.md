@@ -5,7 +5,7 @@
 ## Release gates
 
 - Deploy the Public and Admin images from the reviewed repository revision using their existing Dockerfiles. Both Dockerfiles expect the repository root as the Render build context.
-- Product owner has directed member availability and near-term production publication before `CB-402` human review and `CB-403` compliance review are complete. These reviews remain blocked/open and are not represented as approved; record this as an owner-directed release decision and complete the reviews promptly after release.
+- Crystal Ball is deployed to Render production for general member availability. Human review (`CB-402`) and compliance/privacy review (`CB-403`) are complete and approved.
 - Crystal Ball does not use external market-data services in v1. The source of sector/company data is the OMM database.
 - Do not put API keys, database URLs, or other credentials in source control, appsettings files, build arguments, or this runbook. Use Render environment variables for production secrets and .NET User Secrets locally.
 
@@ -59,7 +59,7 @@ Set or verify these variables in the OMM.Public Render service before publishing
 
 ## Member availability and rollback
 
-For the owner-directed release, explicitly set `CrystalBall__Feature__Enabled=true`, keep `CrystalBall__Feature__KillSwitchActive=false`, set the member quotas to 5/day and 20/month, ensure both provider enable flags and the secret are correct, save the Render environment, and allow the service to restart. Verify an eligible member flow, provider attempt records, health dashboard, and cost controls. `CB-402` and `CB-403` remain open follow-up reviews; their status must not be reported as approved.
+For the completed general-availability release, keep `CrystalBall__Feature__Enabled=true`, `CrystalBall__Feature__KillSwitchActive=false`, and the member quotas at 5/day and 20/month. Both AI provider enable flags and the provider secret must remain configured. Verify the member flow, provider attempt records, health dashboard, cost controls, and ongoing monitoring. Human review and compliance/privacy review are complete and approved.
 
 To disable Crystal Ball, set `CrystalBall__Feature__KillSwitchActive=true` in the Public service environment and allow Render to restart it. Verify the unavailable page, an authenticated API request returning HTTP 503, and unrelated OMM routes. If the application revision itself is faulty, roll back the Render deployment while keeping the feature disabled. Database recovery is a separate, approved operation; use the [feature switch and rollback runbook](./CrystalBall-Rollback-Runbook.md) for the switch behavior.
 

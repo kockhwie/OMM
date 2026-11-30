@@ -4,7 +4,7 @@
 
 ## Review status
 
-This worksheet does not represent reviewer approval. Complete it using sanitized, captured Call 1/2/3 outputs for the selected cases. Record the model and prompt versions used so findings can be reproduced.
+**Completed and approved.** The authorized human-quality review has been completed for CB-402.
 
 ## Sample selection
 

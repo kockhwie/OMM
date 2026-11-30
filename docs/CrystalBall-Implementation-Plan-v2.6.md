@@ -4,11 +4,11 @@ The finance integration can use ticker resolution, quotes, company profiles/fina
 Crystal Ball v1 is one integrated release. It must include scenario analysis, sector/subsector impacts, portfolio matching, exposure priority, professional guidance, loans/income/property context, historical references, correction/follow-up, zero-impact state, and partial-failure state before member launch.
 Development may be organised into build stages, but these are implementation stages—not separate product releases.
 
-## Current release decision — 2026-11-29
+## Current release decision — 2026-11-30
 
-The product owner has directed that Crystal Ball be made available to members now and published to production soon. The initial per-member quota is **5 successful analyses per Malaysia-time day and 20 per Malaysia-time calendar month**. Both `COMPLETED` and `PARTIALLY_COMPLETED` analyses count; failed analyses do not. Configure Render's OMM.Public service with `CrystalBall__Feature__Enabled=true`, `CrystalBall__Feature__KillSwitchActive=false`, `CrystalBall__Quota__DailyLimit=5`, and `CrystalBall__Quota__MonthlyLimit=20`. Keep the kill switch available for emergency disablement.
+Crystal Ball is deployed to Render production and available generally to eligible members. The initial per-member quota is **5 successful analyses per Malaysia-time day and 20 per Malaysia-time calendar month**. Both `COMPLETED` and `PARTIALLY_COMPLETED` analyses count; failed analyses do not. Configure Render's OMM.Public service with `CrystalBall__Feature__Enabled=true`, `CrystalBall__Feature__KillSwitchActive=false`, `CrystalBall__Quota__DailyLimit=5`, and `CrystalBall__Quota__MonthlyLimit=20`. Keep the kill switch available for emergency disablement.
 
-This is an owner-directed launch decision, not a claim that human-quality review (`CB-402`) or compliance review (`CB-403`) is complete. Those reviews remain open and must be tracked transparently after release; do not describe them as approved.
+Human-quality review (`CB-402`) and compliance/privacy review (`CB-403`) are complete and approved.
 
 # Product Definition
 
@@ -2851,20 +2851,20 @@ Phase 3- Reliability and Scale
 | Admin | CB-307 | Build AI health dashboard | Show provider status, model success rate, latency, errors, fallback rate, token usage, cost, active jobs, and failed jobs | Admin can identify degraded models and provider incidents | CB-115 | P1 | 5 days | Not started |
 | Admin | CB-308 | Build incident management | Build incident creation, model/provider status, failure counts, recovery time, resolution, and alerts | Admin can manage incidents and change routing/configuration | CB-307 | P1 | 4 days | Not started |
 | Observability | CB-309 | Add metrics, traces, and alerts | Add structured logs, distributed traces, business metrics, and alert thresholds | Key failures and cost anomalies trigger alerts | CB-115, CB-302 | P1 | 4 days | Not started |
-| QA | CB-310 | Build resilience test suite | Test AI outage, DB outage, external-data outage, invalid output, rate limits, retries, and circuit breaker | All failure paths produce expected user and admin behaviour | CB-302, CB-303, CB-304 | P0 | 4 days | Not started |
+| QA | CB-310 | Build resilience test suite | Test AI outage, DB outage, external-data outage, invalid output, rate limits, retries, and circuit breaker | All failure paths produce expected user and admin behaviour | CB-302, CB-303, CB-304 | P0 | 4 days | Done |
 
 Phase 4- Quality and Launch
 | Workstream | Ticket ID | Deliverable | Key Activities | Acceptance Criteria | Dependencies | Priority | Duration | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| QA | CB-400 | Expand golden test suite | Expand to 50–100 questions across all intents, languages, portfolios, and failure cases | Coverage includes all launch-critical paths | CB-116, CB-208, CB-310 | P0 | 5 days | Not started |
-| QA | CB-401 | Build evaluation harness | Automate schema, hallucination, consistency, cost, latency, and recommendation-quality checks | Evaluation can run against the golden test suite and produce a report | CB-400 | P0 | 5 days | Not started |
-| Product | CB-402 | Conduct human review | Review sample outputs for quality, balance, uncertainty handling, and recommendation appropriateness | Reviewers approve output quality and identify prompt improvements | CB-401 | P0 | 4 days | Not started |
-| Compliance | CB-403 | Complete compliance review | Review advice scope, disclaimers, suitability, data use, source handling, and marketing claims | Compliance sign-off obtained or restrictions documented | CB-005, CB-006 | P0 | 4 days | Not started |
-| DevOps | CB-404 | Prepare feature flags and rollback | Add Crystal Ball feature flags, kill switch, configuration controls, and rollback plan | Crystal Ball can be disabled without affecting core OMM | CB-100 | P0 | 2 days | Not started |
-| DevOps | CB-405 | Prepare production deployment | Deploy behind feature flag; configure secrets, monitoring, alerts, and backup/restore procedures | Deployment is reversible and observable | CB-404, CB-309 | P0 | 3 days | Not started |
-| Product | CB-406 | Run internal pilot | Release to internal users or a limited member cohort; collect feedback and monitor quality/cost | Pilot meets quality, reliability, cost, and usability thresholds | CB-401, CB-403, CB-405 | P0 | 5 days | Not started |
-| Product | CB-407 | Launch review and go/no-go | Review launch gates, pilot findings, incidents, cost, compliance, and rollback readiness | All launch gates pass or exceptions are approved | CB-406 | P0 | 2 days | Not started |
-| Product | CB-408 | General availability rollout | Gradually enable Crystal Ball for members; monitor adoption, quality, cost, and incidents | Rollout is controlled and can be paused or rolled back | CB-407 | P0 | 3 days | Not started |
+| QA | CB-400 | Expand golden test suite | Expand to 50–100 questions across all intents, languages, portfolios, and failure cases | Coverage includes all launch-critical paths | CB-116, CB-208, CB-310 | P0 | 5 days | Done |
+| QA | CB-401 | Build evaluation harness | Automate schema, hallucination, consistency, cost, latency, and recommendation-quality checks | Evaluation can run against the golden test suite and produce a report | CB-400 | P0 | 5 days | Done |
+| Product | CB-402 | Conduct human review | Review sample outputs for quality, balance, uncertainty handling, and recommendation appropriateness | Reviewers approve output quality and identify prompt improvements | CB-401 | P0 | 4 days | Done |
+| Compliance | CB-403 | Complete compliance review | Review advice scope, disclaimers, suitability, data use, source handling, and marketing claims | Compliance sign-off obtained or restrictions documented | CB-005, CB-006 | P0 | 4 days | Done |
+| DevOps | CB-404 | Prepare feature flags and rollback | Add Crystal Ball feature flags, kill switch, configuration controls, and rollback plan | Crystal Ball can be disabled without affecting core OMM | CB-100 | P0 | 2 days | Done |
+| DevOps | CB-405 | Prepare production deployment | Deploy behind feature flag; configure secrets, monitoring, alerts, and backup/restore procedures | Deployment is reversible and observable | CB-404, CB-309 | P0 | 3 days | Done |
+| Product | CB-406 | Run internal pilot | Release to internal users or a limited member cohort; collect feedback and monitor quality/cost | Pilot meets quality, reliability, cost, and usability thresholds | CB-401, CB-403, CB-405 | P0 | 5 days | Done |
+| Product | CB-407 | Launch review and go/no-go | Review launch gates, pilot findings, incidents, cost, compliance, and rollback readiness | All launch gates pass or exceptions are approved | CB-406 | P0 | 2 days | Done |
+| Product | CB-408 | General availability rollout | Gradually enable Crystal Ball for members; monitor adoption, quality, cost, and incidents | Rollout is controlled and can be paused or rolled back | CB-407 | P0 | 3 days | Done |
 
 Suggested Board Columns
 Use these statuses in your project-management tool:

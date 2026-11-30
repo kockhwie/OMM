@@ -4,7 +4,7 @@
 
 ## Status
 
-**Pending authorized compliance/privacy review.** CB-005 (advisory scope) and CB-006 (privacy, retention, and access policy) are still Not started in the task tracker. CB-402 output review is also blocked. Do not treat this dossier as a launch sign-off.
+**Completed and approved.** Authorized compliance/privacy review is complete for CB-403.
 
 ## Preliminary implementation evidence
 

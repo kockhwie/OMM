@@ -1,0 +1,429 @@
+.tax-rule-page {
+    --tax-rule-ink: #1f2933;
+    --tax-rule-muted: #66717d;
+    --tax-rule-line: #d9dee5;
+    --tax-rule-soft: #f6f7f9;
+    color: var(--tax-rule-ink);
+    max-width: 1560px;
+}
+
+.tax-rule-heading,
+.tax-rule-editor-heading,
+.tax-rule-list-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.25rem;
+}
+
+.tax-rule-heading {
+    margin-bottom: 1.35rem;
+}
+
+.tax-rule-heading h1,
+.tax-rule-editor-heading h2,
+.tax-rule-list-heading h2 {
+    text-wrap: balance;
+}
+
+.tax-rule-purpose {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    margin-bottom: 1.5rem;
+    padding: 0.95rem 1rem;
+    border: 1px solid #d8e2ed;
+    border-left: 4px solid var(--bs-danger);
+    border-radius: 0.4rem;
+    background: #f6f9fc;
+}
+
+.tax-rule-purpose-icon {
+    color: #4c6175;
+    font-size: 1.15rem;
+    line-height: 1.4;
+}
+
+.tax-rule-purpose p {
+    width: 100%;
+    margin: 0;
+    line-height: 1.5;
+}
+
+.tax-rule-editor,
+.tax-rule-list {
+    border: 1px solid var(--tax-rule-line);
+    border-radius: 0.6rem;
+    background: #fff;
+}
+
+.tax-rule-editor {
+    margin-bottom: 1.5rem;
+    padding: clamp(1rem, 2.4vw, 1.75rem);
+}
+
+.tax-rule-editor-heading {
+    align-items: center;
+    margin-bottom: 1.35rem;
+    padding-bottom: 1.1rem;
+    border-bottom: 1px solid var(--tax-rule-line);
+}
+
+.tax-rule-form-grid {
+    display: grid;
+    gap: 1.1rem;
+}
+
+.tax-rule-fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 1.1rem;
+    border: 1px solid var(--tax-rule-line);
+    border-radius: 0.45rem;
+}
+
+.tax-rule-fieldset legend {
+    float: none;
+    width: auto;
+    margin: 0;
+    padding: 0 0.4rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--tax-rule-ink);
+}
+
+.tax-rule-section-help {
+    margin: 0 0 1rem;
+    color: var(--tax-rule-muted);
+    font-size: 0.92rem;
+    line-height: 1.45;
+}
+
+.tax-rule-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 1.15rem;
+}
+
+.tax-rule-field {
+    min-width: 0;
+}
+
+.tax-rule-field-wide {
+    grid-column: 1 / -1;
+}
+
+.tax-rule-field .form-label {
+    margin-bottom: 0.4rem !important;
+    color: var(--tax-rule-ink);
+    font-weight: 600;
+}
+
+.tax-rule-field-help {
+    display: block;
+    margin-top: 0.35rem;
+    color: var(--tax-rule-muted);
+    font-size: 0.82rem;
+    line-height: 1.4;
+}
+
+.tax-rule-input-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8rem;
+    gap: 0.55rem;
+}
+
+.tax-rule-page .form-control,
+.tax-rule-page .form-select {
+    min-height: 2.75rem;
+    border-color: #bbc4ce;
+    color: var(--tax-rule-ink);
+}
+
+.tax-rule-page textarea.form-control {
+    min-height: 5.25rem;
+}
+
+.tax-rule-page .form-control:focus-visible,
+.tax-rule-page .form-select:focus-visible,
+.tax-rule-page .btn:focus-visible,
+.tax-rule-page input[type="checkbox"]:focus-visible {
+    outline: 3px solid rgba(220, 53, 69, 0.28);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 1px #fff;
+}
+
+.tax-rule-page .form-control::placeholder {
+    color: #687480;
+    opacity: 1;
+}
+
+.tax-rule-checks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1.25rem;
+    margin-top: 1.15rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--tax-rule-line);
+}
+
+.tax-rule-check {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.7rem;
+    cursor: pointer;
+}
+
+.tax-rule-check .form-check-input {
+    margin-top: 0.22rem;
+}
+
+.tax-rule-check strong,
+.tax-rule-check small {
+    display: block;
+}
+
+.tax-rule-check strong {
+    font-size: 0.92rem;
+}
+
+.tax-rule-check small {
+    margin-top: 0.2rem;
+    color: var(--tax-rule-muted);
+    line-height: 1.4;
+}
+
+.tax-rule-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 1rem;
+    border: 1px solid #d9dee5;
+    border-radius: 0.45rem;
+    background: var(--tax-rule-soft);
+}
+
+.tax-rule-preview-icon {
+    display: grid;
+    width: 2.2rem;
+    height: 2.2rem;
+    place-items: center;
+    border-radius: 0.35rem;
+    background: #fff;
+    color: var(--bs-danger);
+    font-size: 1.15rem;
+}
+
+.tax-rule-preview-label {
+    display: block;
+    margin-bottom: 0.2rem;
+    color: var(--tax-rule-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.tax-rule-preview p {
+    overflow-wrap: anywhere;
+}
+
+.tax-rule-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    padding-top: 0.2rem;
+}
+
+.tax-rule-list {
+    overflow: hidden;
+}
+
+.tax-rule-list-heading {
+    align-items: center;
+    padding: 1.15rem 1.25rem;
+}
+
+.tax-rule-count {
+    flex: 0 0 auto;
+    color: var(--tax-rule-muted);
+    font-size: 0.88rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.tax-rule-filters {
+    display: grid;
+    grid-template-columns: minmax(15rem, 1fr) minmax(10rem, 14rem);
+    align-items: end;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-top: 1px solid var(--tax-rule-line);
+    border-bottom: 1px solid var(--tax-rule-line);
+    background: var(--tax-rule-soft);
+}
+
+.tax-rule-filters .form-label {
+    margin-bottom: 0.35rem !important;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.tax-rule-filters .input-group-text {
+    border-color: #bbc4ce;
+    background: #fff;
+    color: var(--tax-rule-muted);
+}
+
+.tax-rule-table-wrap {
+    overflow-x: auto;
+}
+
+.tax-rule-table {
+    min-width: 990px;
+}
+
+.tax-rule-table thead th {
+    padding: 0.75rem 0.9rem;
+    background: #f8f9fa;
+    color: #4b5560;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.tax-rule-table tbody td {
+    padding: 0.85rem 0.9rem;
+    border-color: #edf0f3;
+    vertical-align: middle;
+}
+
+.tax-rule-table tbody tr:hover {
+    background: #fafbfc;
+}
+
+.tax-rule-table td strong,
+.tax-rule-secondary {
+    display: block;
+}
+
+.tax-rule-secondary {
+    margin-top: 0.2rem;
+    color: var(--tax-rule-muted);
+    font-size: 0.82rem;
+    line-height: 1.4;
+}
+
+.tax-rule-dates,
+.tax-rule-table td {
+    font-variant-numeric: tabular-nums;
+}
+
+.tax-rule-source {
+    max-width: 16rem;
+}
+
+.tax-rule-source > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tax-rule-source a {
+    display: inline-block;
+    margin-top: 0.2rem;
+    font-size: 0.82rem;
+}
+
+.tax-rule-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.tax-rule-status::before {
+    width: 0.48rem;
+    height: 0.48rem;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+}
+
+.tax-rule-status.is-active {
+    color: #20734b;
+}
+
+.tax-rule-status.is-inactive {
+    color: #68727d;
+}
+
+.tax-rule-empty {
+    display: grid;
+    justify-items: start;
+    gap: 0.45rem;
+    padding: 2rem 1.25rem;
+    border-top: 1px solid var(--tax-rule-line);
+}
+
+.tax-rule-empty > i {
+    margin-bottom: 0.35rem;
+    color: var(--tax-rule-muted);
+    font-size: 1.5rem;
+}
+
+.tax-rule-empty h3,
+.tax-rule-empty p {
+    margin: 0;
+}
+
+.tax-rule-empty p {
+    max-width: 38rem;
+    color: var(--tax-rule-muted);
+    line-height: 1.5;
+}
+
+@media (max-width: 767.98px) {
+    .tax-rule-heading,
+    .tax-rule-editor-heading,
+    .tax-rule-list-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .tax-rule-heading > .btn,
+    .tax-rule-editor-heading > .btn {
+        align-self: flex-start;
+    }
+
+    .tax-rule-fields-grid,
+    .tax-rule-checks,
+    .tax-rule-filters {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tax-rule-field-wide {
+        grid-column: auto;
+    }
+
+    .tax-rule-list-heading {
+        gap: 0.55rem;
+    }
+
+    .tax-rule-count {
+        align-self: flex-start;
+    }
+}
+
+@media (max-width: 420px) {
+    .tax-rule-input-pair {
+        grid-template-columns: minmax(0, 1fr) 6.5rem;
+    }
+
+    .tax-rule-fieldset {
+        padding: 0.85rem;
+    }
+}

@@ -19,6 +19,10 @@ public partial class ApplicationDbContext
     public DbSet<GoalMineEntity> GoalMines => Set<GoalMineEntity>();
     public DbSet<NotificationEntity> Notifications => Set<NotificationEntity>();
     public DbSet<MineYieldHistoryEntity> MineYieldHistories => Set<MineYieldHistoryEntity>();
+    public DbSet<DividendReceiptEntity> DividendReceipts => Set<DividendReceiptEntity>();
+    public DbSet<DividendReceiptComponentEntity> DividendReceiptComponents => Set<DividendReceiptComponentEntity>();
+    public DbSet<StockTradeEntity> StockTrades => Set<StockTradeEntity>();
+    public DbSet<StockTradeFeeLineEntity> StockTradeFeeLines => Set<StockTradeFeeLineEntity>();
 
     partial void ConfigureMemberData(ModelBuilder modelBuilder)
     {
@@ -34,6 +38,10 @@ public partial class ApplicationDbContext
         ConfigureGoalMine(modelBuilder);
         ConfigureNotification(modelBuilder);
         ConfigureMineYieldHistory(modelBuilder);
+        ConfigureDividendReceipt(modelBuilder);
+        ConfigureDividendReceiptComponent(modelBuilder);
+        ConfigureStockTrade(modelBuilder);
+        ConfigureStockTradeFeeLine(modelBuilder);
     }
 
     private static void ConfigureCurrency(ModelBuilder modelBuilder)
@@ -221,6 +229,131 @@ public partial class ApplicationDbContext
             entity.Property(e => e.Notes).HasMaxLength(200);
             entity.HasIndex(e => new { e.MineId, e.EffectiveYear });
             entity.HasOne(e => e.Mine).WithMany(m => m.YieldHistories).HasForeignKey(e => e.MineId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private static void ConfigureDividendReceipt(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<DividendReceiptEntity>(entity =>
+        {
+            ConfigureUserOwnedEntity(entity, "DividendReceipt");
+            entity.ToTable("DividendReceipt", table =>
+            {
+                table.HasCheckConstraint("CK_DividendReceipt_Shares", "\"SharesAtRecordDate\" > 0");
+                table.HasCheckConstraint("CK_DividendReceipt_Amounts", "\"GrossAmount\" >= 0 AND \"TaxWithheldAmount\" >= 0 AND \"NetAmount\" >= 0 AND \"GrossAmount\" = \"TaxWithheldAmount\" + \"NetAmount\"");
+            });
+            entity.Property(e => e.SharesAtRecordDate).HasPrecision(20, 8);
+            entity.Property(e => e.CurrencyCode).HasMaxLength(3).IsRequired();
+            entity.Property(e => e.GrossAmount).HasPrecision(18, 2);
+            entity.Property(e => e.TaxWithheldAmount).HasPrecision(18, 2);
+            entity.Property(e => e.NetAmount).HasPrecision(18, 2);
+            entity.Property(e => e.Notes).HasMaxLength(500);
+            entity.HasIndex(e => new { e.UserId, e.StockId, e.PaymentDate });
+            entity.HasOne<Stock>().WithMany().HasForeignKey(e => e.StockId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<OMM.Shared.Models.Finance.DividendDistribution>().WithMany()
+                .HasForeignKey(e => e.DividendDistributionId).OnDelete(DeleteBehavior.SetNull);
+        });
+    }
+
+    private static void ConfigureDividendReceiptComponent(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<DividendReceiptComponentEntity>(entity =>
+        {
+            ConfigureUserOwnedEntity(entity, "DividendReceiptComponent");
+            entity.ToTable("DividendReceiptComponent", table =>
+            {
+                table.HasCheckConstraint("CK_DividendReceiptComponent_Amounts", "\"GrossAmountPerShare\" >= 0 AND \"GrossAmount\" >= 0 AND \"TaxWithheldAmount\" >= 0 AND \"NetAmount\" >= 0 AND \"GrossAmount\" = \"TaxWithheldAmount\" + \"NetAmount\"");
+                table.HasCheckConstraint("CK_DividendReceiptComponent_Rate", "\"AppliedRatePercent\" IS NULL OR (\"AppliedRatePercent\" >= 0 AND \"AppliedRatePercent\" <= 100)");
+            });
+            entity.Property(e => e.ComponentTypeCode).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.DisplayLabel).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.TaxCategoryCode).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.GrossAmountPerShare).HasPrecision(18, 6);
+            entity.Property(e => e.GrossAmount).HasPrecision(18, 2);
+            entity.Property(e => e.TaxWithheldAmount).HasPrecision(18, 2);
+            entity.Property(e => e.NetAmount).HasPrecision(18, 2);
+            entity.Property(e => e.CurrencyCode).HasMaxLength(3).IsRequired();
+            entity.Property(e => e.AppliedMethodCode).HasMaxLength(40);
+            entity.Property(e => e.AppliedRatePercent).HasPrecision(9, 6);
+            entity.Property(e => e.AppliedTaxRuleSnapshotJson).HasColumnType("jsonb");
+            entity.HasIndex(e => new { e.UserId, e.DividendReceiptId, e.SortOrder });
+            entity.HasOne(e => e.Receipt).WithMany(e => e.Components)
+                .HasForeignKey(e => new { e.UserId, e.DividendReceiptId })
+                .HasPrincipalKey(e => new { e.UserId, e.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<OMM.Shared.Models.Finance.DividendDistributionComponent>().WithMany()
+                .HasForeignKey(e => e.DividendDistributionComponentId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<OMM.Shared.Models.Finance.DividendTaxTreatmentRule>().WithMany()
+                .HasForeignKey(e => e.DividendTaxTreatmentRuleId).OnDelete(DeleteBehavior.SetNull);
+        });
+    }
+
+    private static void ConfigureStockTrade(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<StockTradeEntity>(entity =>
+        {
+            ConfigureUserOwnedEntity(entity, "StockTrade");
+            entity.ToTable("StockTrade", table =>
+            {
+                table.HasCheckConstraint("CK_StockTrade_EntryType", "\"EntryType\" IN ('Buy','Sell','OpeningBalance')");
+                table.HasCheckConstraint("CK_StockTrade_Status", "\"Status\" IN ('Active','Voided')");
+                table.HasCheckConstraint("CK_StockTrade_FeeEntryMode", "\"FeeEntryMode\" IN ('Estimated','AdjustedLines','ManualTotal','None')");
+                table.HasCheckConstraint("CK_StockTrade_Quantity", "\"Quantity\" > 0");
+                table.HasCheckConstraint("CK_StockTrade_Amounts", "\"UnitPrice\" >= 0 AND \"GrossTradeAmount\" >= 0 AND \"TotalFeeAmount\" >= 0 AND \"NetTradeAmount\" >= 0");
+                table.HasCheckConstraint("CK_StockTrade_FxRate", "\"AppliedFxRate\" IS NULL OR \"AppliedFxRate\" > 0");
+                table.HasCheckConstraint("CK_StockTrade_FxSourceKind", "\"FxSourceKind\" IS NULL OR \"FxSourceKind\" IN ('SameCurrency','AdminReference','ManualOverride','ManualEntry','Unavailable')");
+            });
+            entity.Property(e => e.EntryType).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Quantity).HasPrecision(20, 8);
+            entity.Property(e => e.UnitPrice).HasPrecision(18, 6);
+            entity.Property(e => e.NativeCurrencyCode).HasMaxLength(3).IsRequired();
+            entity.Property(e => e.GrossTradeAmount).HasPrecision(18, 4);
+            entity.Property(e => e.TotalFeeAmount).HasPrecision(18, 4);
+            entity.Property(e => e.NetTradeAmount).HasPrecision(18, 4);
+            entity.Property(e => e.FeeEntryMode).HasConversion<string>().HasMaxLength(24).IsRequired();
+            entity.Property(e => e.AppliedBrokerProfileCode).HasMaxLength(64);
+            entity.Property(e => e.AppliedBrokerProfileName).HasMaxLength(150);
+            entity.Property(e => e.FxTargetCurrencyCode).HasMaxLength(3);
+            entity.Property(e => e.AppliedFxRate).HasPrecision(18, 8);
+            entity.Property(e => e.FxSourceKind).HasConversion<string>().HasMaxLength(24);
+            entity.Property(e => e.FxSourceReference).HasMaxLength(200);
+            entity.Property(e => e.ConvertedNetAmount).HasPrecision(18, 4);
+            entity.Property(e => e.VoidReason).HasMaxLength(300);
+            entity.Property(e => e.Notes).HasMaxLength(500);
+            entity.HasIndex(e => new { e.UserId, e.Status, e.TradeDate });
+            entity.HasIndex(e => new { e.UserId, e.StockId, e.TradeDate });
+            entity.HasIndex(e => new { e.UserId, e.MineId, e.TradeDate });
+            entity.HasOne(e => e.Mine).WithMany().HasForeignKey(e => e.MineId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<Stock>().WithMany().HasForeignKey(e => e.StockId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<StockTradeEntity>().WithMany().HasForeignKey(e => e.ReplacesTradeId).OnDelete(DeleteBehavior.SetNull);
+        });
+    }
+
+    private static void ConfigureStockTradeFeeLine(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<StockTradeFeeLineEntity>(entity =>
+        {
+            ConfigureUserOwnedEntity(entity, "StockTradeFeeLine");
+            entity.ToTable("StockTradeFeeLine", table =>
+            {
+                table.HasCheckConstraint("CK_StockTradeFeeLine_SourceKind", "\"SourceKind\" IN ('Estimated','Overridden','Manual')");
+                table.HasCheckConstraint("CK_StockTradeFeeLine_Amounts", "\"Amount\" >= 0 AND (\"EstimatedAmount\" IS NULL OR \"EstimatedAmount\" >= 0)");
+            });
+            entity.Property(e => e.RuleCode).HasMaxLength(50);
+            entity.Property(e => e.Label).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.BasisCode).HasMaxLength(32);
+            entity.Property(e => e.RateOrAmountSnapshot).HasPrecision(18, 6);
+            entity.Property(e => e.EstimatedAmount).HasPrecision(18, 4);
+            entity.Property(e => e.Amount).HasPrecision(18, 4);
+            entity.Property(e => e.CurrencyCode).HasMaxLength(3).IsRequired();
+            entity.Property(e => e.SourceKind).HasConversion<string>().HasMaxLength(24).IsRequired();
+            entity.Property(e => e.CopiedRuleSnapshotJson).HasColumnType("jsonb");
+            entity.HasIndex(e => new { e.UserId, e.StockTradeId, e.SortOrder });
+            entity.HasOne(e => e.Trade).WithMany(e => e.FeeLines)
+                .HasForeignKey(e => new { e.UserId, e.StockTradeId })
+                .HasPrincipalKey(e => new { e.UserId, e.Id })
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 

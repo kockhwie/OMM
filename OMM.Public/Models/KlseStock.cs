@@ -41,6 +41,7 @@ public class KlseStock
     public string? YahooSymbol { get; set; }                    // e.g. "1155.KL"
     public string? IsinCode { get; set; }                       // e.g. "MYL1155OO000"
     public string CompanyName { get; set; } = string.Empty;
+    public string SearchAliases { get; set; } = string.Empty;
 
     // Backward-compatibility properties for existing components (StockAutosuggest, etc.)
     public string Code
@@ -61,6 +62,8 @@ public class KlseStock
 
     // Market & Sector Classification
     public string? Market { get; set; }                         // "Main Market", "ACE Market", "LEAP Market"
+    public string? ExchangeCode { get; set; }                   // "BURSA", "NASDAQ", "NYSE", etc.
+    public string? CountryCode { get; set; }                    // "MY", "US", etc.
     public string? Sector { get; set; }                         // "Financial Services"
     public string? SubSector { get; set; }                      // "Banking"
     public bool ShariahCompliant { get; set; } = false;

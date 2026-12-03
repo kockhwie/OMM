@@ -133,7 +133,8 @@
 
         filtered = allStocks
             .Where(s => s.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
-                     || s.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                     || s.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                     || s.SearchAliases.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Take(8)
             .ToList();
 

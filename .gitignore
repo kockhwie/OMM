@@ -71,6 +71,9 @@ TestResults/
 .ncrunch*
 _NCrunch_*
 
+#OMM
+.dotnet-cli-home/
+
 # VS Code workspace files (personal)
 *.code-workspace
 

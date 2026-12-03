@@ -1,4 +1,6 @@
 @inject DatabaseMineService MineService
+@inject DividendReceiptService DividendReceiptService
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationStateProvider
 @inject IJSRuntime JS
 @using OMM.Public.Services
 @using OMM.Public.Models
@@ -74,6 +76,8 @@
                                            @bind="qcShares" @bind:event="oninput" />
                                 </div>
 
+                                @if (!qcComponentMode)
+                                {
                                 <div class="omm-form-field">
                                     <label class="omm-form-label" for="qc-payout-type">
                                         Payout Type <span class="text-danger">*</span>
@@ -88,6 +92,7 @@
                                                 @onclick='() => ChangePayoutType("variable")'>Variable Terms</button>
                                     </div>
                                 </div>
+                                }
 
                                 <div class="omm-form-field">
                                     <label class="omm-form-label" for="qc-freq">Dividend Frequency <span class="text-danger">*</span></label>
@@ -99,14 +104,14 @@
                                     </select>
                                 </div>
 
-                                @if (qcPayoutType == "uniform")
+                                @if (!qcComponentMode && qcPayoutType == "uniform")
                                 {
                                     <div class="omm-form-field">
                                         <label class="omm-form-label" for="qc-dps">
                                             Dividend Per Share (@DividendEngine.FrequencyLabel(qcFrequency)) <span class="text-danger">*</span>
                                         </label>
                                         <div class="dc-currency-group">
-                                            <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                            <span class="dc-currency-addon">@qcCurrencySymbol</span>
                                             <input id="qc-dps" type="number" class="form-control" min="0" step="0.01"
                                                    placeholder="0.30"
                                                    @bind="qcDividendPerShare" @bind:event="oninput" />
@@ -114,7 +119,7 @@
                                         <div class="omm-form-help">Amount paid per share for each @DividendEngine.FrequencyLabel(qcFrequency) distribution</div>
                                     </div>
                                 }
-                                else
+                                else if (!qcComponentMode)
                                 {
                                     <div class="omm-form-field">
                                         <label class="omm-form-label">
@@ -129,7 +134,7 @@
                                                     <div class="dc-term-box">
                                                         <div class="dc-term-label">@termLabel</div>
                                                         <div class="dc-currency-group">
-                                                            <span class="dc-currency-addon dc-currency-addon-sm">@dcCurrencySymbol</span>
+                                                            <span class="dc-currency-addon dc-currency-addon-sm">@qcCurrencySymbol</span>
                                                             <input id="qc-var-term-@idx" type="number" class="form-control" min="0.00" step="0.01"
                                                                    placeholder="0.00"
                                                                    aria-label="@termLabel Dividend Rate"
@@ -143,18 +148,21 @@
                                     </div>
                                 }
 
+                                @if (!qcComponentMode)
+                                {
                                 <div class="omm-form-field">
                                     <label class="omm-form-label" for="qc-special-dps">
                                         Special / Bonus Dividend Per Share
                                     </label>
                                     <div class="dc-currency-group">
-                                        <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                        <span class="dc-currency-addon">@qcCurrencySymbol</span>
                                         <input id="qc-special-dps" type="number" class="form-control" min="0.00" step="0.01"
                                                placeholder="0.00"
                                                @bind="qcSpecialDividendPerShare" @bind:event="oninput" />
                                     </div>
                                     <div class="omm-form-help">One-time extra or special dividend distribution</div>
                                 </div>
+                                }
                             </div>
                         </div>
                     </div>
@@ -177,6 +185,74 @@
                                     </div>
                                 }
 
+                                @if (qcSelectedStock is not null)
+                                {
+                                    <div class="omm-form-field mt-3">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" id="qc-component-mode" type="checkbox" @bind="qcComponentMode" @bind:after="OnComponentModeChanged" />
+                                            <label class="form-check-label fw-semibold" for="qc-component-mode">Break dividend into components</label>
+                                        </div>
+                                        <div class="omm-form-help">Useful for stapled securities or distributions with separately reported components.</div>
+                                    </div>
+                                    @if (qcComponentMode)
+                                    {
+                                        @foreach (var (component, componentIndex) in qcDividendComponents.Select((value, index) => (value, index)))
+                                        {
+                                            <div class="omm-form-grid border rounded-3 p-3 mt-2">
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label">Component name</label>
+                                                    <input class="form-control" maxlength="200" @bind="component.Label" />
+                                                </div>
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label">Gross per share / payment (@qcCurrencySymbol)</label>
+                                                    <input class="form-control" type="number" min="0" step="0.0001" @bind="component.GrossPerShare" @bind:event="oninput" />
+                                                </div>
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label" for="qc-tax-category-@componentIndex">Tax category</label>
+                                                    <select id="qc-tax-category-@componentIndex" class="form-select" @bind="component.TaxCategoryCode">
+                                                        @foreach (var option in OMM.Shared.Models.Finance.DividendTaxTreatmentCatalog.TaxCategories)
+                                                        {
+                                                            <option value="@option.Code">@option.Label</option>
+                                                        }
+                                                        @if (!OMM.Shared.Models.Finance.DividendTaxTreatmentCatalog.TaxCategories.Any(option => option.Code.Equals(component.TaxCategoryCode, StringComparison.OrdinalIgnoreCase)))
+                                                        {
+                                                            <option value="@component.TaxCategoryCode">Saved type (@component.TaxCategoryCode)</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label">Actual tax withheld for recorded payment (@qcCurrencySymbol)</label>
+                                                    <input class="form-control" type="number" min="0" step="0.01" @bind="component.WithheldAmount" @bind:event="oninput" />
+                                                </div>
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label" for="qc-tax-method-@componentIndex">Tax treatment used (optional)</label>
+                                                    <select id="qc-tax-method-@componentIndex" class="form-select" @bind="component.AppliedMethodCode">
+                                                        <option value="">Choose if known</option>
+                                                        @foreach (var option in OMM.Shared.Models.Finance.DividendTaxTreatmentCatalog.TreatmentMethods)
+                                                        {
+                                                            <option value="@option.Code">@option.Label</option>
+                                                        }
+                                                        @if (!string.IsNullOrWhiteSpace(component.AppliedMethodCode) && !OMM.Shared.Models.Finance.DividendTaxTreatmentCatalog.TreatmentMethods.Any(option => option.Code.Equals(component.AppliedMethodCode, StringComparison.OrdinalIgnoreCase)))
+                                                        {
+                                                            <option value="@component.AppliedMethodCode">Saved treatment (@component.AppliedMethodCode)</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label">Rate used (%) (optional)</label>
+                                                    <input class="form-control" type="number" min="0" max="100" step="0.0001" @bind="component.AppliedRatePercent" @bind:event="oninput" />
+                                                </div>
+                                                <div class="d-flex align-items-end">
+                                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => RemoveDividendComponent(component)">Remove</button>
+                                                </div>
+                                            </div>
+                                        }
+                                        <button type="button" class="btn-omm-secondary btn-omm-sm mt-2" @onclick="AddDividendComponent">
+                                            <i class="ti ti-plus me-1"></i> Add component
+                                        </button>
+                                    }
+                                }
+
                                 <button type="button" class="btn-omm-secondary btn-omm-sm" @onclick="() => qcShowOptional = !qcShowOptional">
                                     <i class="ti @(qcShowOptional ? "ti-chevron-up" : "ti-chevron-down")"></i>
                                     Add prices to calculate yield
@@ -187,7 +263,7 @@
                                         <div class="omm-form-field">
                                             <label class="omm-form-label" for="qc-price">Current Share Price</label>
                                             <div class="dc-currency-group">
-                                                <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                                <span class="dc-currency-addon">@qcCurrencySymbol</span>
                                                 <input id="qc-price" type="number" class="form-control" min="0" step="0.01"
                                                         placeholder="10.50"
                                                         @bind="qcSharePrice" @bind:event="oninput" />
@@ -196,7 +272,7 @@
                                         <div class="omm-form-field">
                                             <label class="omm-form-label" for="qc-purchase">Purchase Price Per Share</label>
                                             <div class="dc-currency-group">
-                                                <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                                <span class="dc-currency-addon">@qcCurrencySymbol</span>
                                                 <input id="qc-purchase" type="number" class="form-control" min="0" step="0.01"
                                                         placeholder="8.00"
                                                         @bind="qcPurchasePrice" @bind:event="oninput" />
@@ -240,17 +316,17 @@
                                 <div class="dc-hero-label">
                                     @(!string.IsNullOrWhiteSpace(qcStockName) ? $"{qcStockName} ({qcStockSymbol}) - " : "")Annual Dividend
                                 </div>
-                                <div class="dc-hero-value">@dcCurrencySymbol @CurrentQuickCalc.AnnualDividend.ToString("N2")</div>
+                                <div class="dc-hero-value">@qcCurrencySymbol @CurrentQuickCalc.AnnualDividend.ToString("N2")</div>
                                 <div class="dc-hero-sub">
                                     @if (qcSpecialDividendPerShare > 0)
                                     {
-                                        <span>Regular: @dcCurrencySymbol @CurrentQuickCalc.RegularAnnualDividend.ToString("N2")</span>
-                                        <span>&nbsp;+ Special: @dcCurrencySymbol @CurrentQuickCalc.SpecialDividendTotal.ToString("N2")</span>
+                                        <span>Regular: @qcCurrencySymbol @CurrentQuickCalc.RegularAnnualDividend.ToString("N2")</span>
+                                        <span>&nbsp;+ Special: @qcCurrencySymbol @CurrentQuickCalc.SpecialDividendTotal.ToString("N2")</span>
                                         <span>&nbsp;·&nbsp;</span>
                                     }
-                                    <span>@dcCurrencySymbol @CurrentQuickCalc.PerPaymentDividend.ToString("N2")</span> avg/@DividendEngine.FrequencyLabel(qcFrequency)
+                                    <span>@qcCurrencySymbol @CurrentQuickCalc.PerPaymentDividend.ToString("N2")</span> avg/@DividendEngine.FrequencyLabel(qcFrequency)
                                     &nbsp;·&nbsp;
-                                    ≈ <span>@dcCurrencySymbol @CurrentQuickCalc.MonthlyEquivalent.ToString("N2")</span> /mo
+                                    ≈ <span>@qcCurrencySymbol @CurrentQuickCalc.MonthlyEquivalent.ToString("N2")</span> /mo
                                 </div>
                             </div>
 
@@ -275,9 +351,9 @@
                                                         @DividendEngine.GetPeriodLabel(qcFrequency, i)
                                                     </div>
                                                     <div class="fw-bold text-dark font-display" style="font-size: 0.9rem;">
-                                                        @dcCurrencySymbol @termPayout.ToString("N0")
+                                                        @qcCurrencySymbol @termPayout.ToString("N0")
                                                     </div>
-                                                    <small class="text-muted" style="font-size: 0.68rem;">@dcCurrencySymbol @termDps.ToString("N3")/sh</small>
+                                                    <small class="text-muted" style="font-size: 0.68rem;">@qcCurrencySymbol @termDps.ToString("N3")/sh</small>
                                                 </div>
                                             </div>
                                         }
@@ -289,9 +365,9 @@
                                                         Special Div
                                                     </div>
                                                     <div class="fw-bold text-warning-emphasis font-display" style="font-size: 0.9rem;">
-                                                        @dcCurrencySymbol @CurrentQuickCalc.SpecialDividendTotal.ToString("N0")
+                                                        @qcCurrencySymbol @CurrentQuickCalc.SpecialDividendTotal.ToString("N0")
                                                     </div>
-                                                    <small class="text-muted" style="font-size: 0.68rem;">@dcCurrencySymbol @qcSpecialDividendPerShare.ToString("N3")/sh</small>
+                                                    <small class="text-muted" style="font-size: 0.68rem;">@qcCurrencySymbol @qcSpecialDividendPerShare.ToString("N3")/sh</small>
                                                 </div>
                                             </div>
                                         }
@@ -308,7 +384,7 @@
                                 <div class="dc-metric-row">
                                     <span class="dc-metric-label">Annualized Dividend / Share</span>
                                     <span class="dc-metric-value">
-                                        @dcCurrencySymbol @((CurrentQuickCalc.AnnualDividend / (qcShares > 0 ? qcShares : 1)).ToString("N4"))
+                                        @qcCurrencySymbol @((CurrentQuickCalc.AnnualDividend / (qcShares > 0 ? qcShares : 1)).ToString("N4"))
                                     </span>
                                 </div>
                                 <div class="dc-metric-row">
@@ -318,21 +394,21 @@
                                 @if (qcSharePrice > 0 && CurrentQuickCalc.DividendYield.HasValue)
                                 {
                                     <div class="dc-metric-row">
-                                        <span class="dc-metric-label">Estimated Dividend Yield (at @dcCurrencySymbol @qcSharePrice.ToString("N2"))</span>
+                                        <span class="dc-metric-label">Estimated Dividend Yield (at @qcCurrencySymbol @qcSharePrice.ToString("N2"))</span>
                                         <span class="dc-metric-value text-success fw-bold">@CurrentQuickCalc.DividendYield.Value.ToString("F2")%</span>
                                     </div>
                                 }
                                 @if (qcPurchasePrice > 0 && CurrentQuickCalc.YieldOnCost.HasValue)
                                 {
                                     <div class="dc-metric-row">
-                                        <span class="dc-metric-label">Yield on Cost (at cost basis @dcCurrencySymbol @qcPurchasePrice.ToString("N2"))</span>
+                                        <span class="dc-metric-label">Yield on Cost (at cost basis @qcCurrencySymbol @qcPurchasePrice.ToString("N2"))</span>
                                         <span class="dc-metric-value text-success fw-bold">@CurrentQuickCalc.YieldOnCost.Value.ToString("F2")%</span>
                                     </div>
                                 }
                             </div>
 
                             <!-- Quick Calc: Bursa Transaction Cost Preview -->
-                            @if (GetQuickCalcTransactionCosts() is { } qcBuyCost)
+                            @if (qcSelectedStock?.Currency == "MYR" && GetQuickCalcTransactionCosts() is { } qcBuyCost)
                             {
                                 <div class="card border-0 shadow-sm rounded-4 p-4 bg-white dc-animate">
                                     <div class="d-flex align-items-center gap-2 mb-2">
@@ -342,25 +418,107 @@
                                     </div>
                                     <div class="dc-metric-row">
                                         <span class="dc-metric-label">Brokerage (~0.1%, min RM8)</span>
-                                        <span class="dc-metric-value">@dcCurrencySymbol @qcBuyCost.BrokerageFee.ToString("N2")</span>
+                                        <span class="dc-metric-value">@qcCurrencySymbol @qcBuyCost.BrokerageFee.ToString("N2")</span>
                                     </div>
                                     <div class="dc-metric-row">
                                         <span class="dc-metric-label">Stamp Duty (0.1%, cap RM200)</span>
-                                        <span class="dc-metric-value">@dcCurrencySymbol @qcBuyCost.StampDuty.ToString("N2")</span>
+                                        <span class="dc-metric-value">@qcCurrencySymbol @qcBuyCost.StampDuty.ToString("N2")</span>
                                     </div>
                                     <div class="dc-metric-row">
                                         <span class="dc-metric-label">Clearing Fee (0.03%, cap RM1,000)</span>
-                                        <span class="dc-metric-value">@dcCurrencySymbol @qcBuyCost.ClearingFee.ToString("N2")</span>
+                                        <span class="dc-metric-value">@qcCurrencySymbol @qcBuyCost.ClearingFee.ToString("N2")</span>
                                     </div>
                                     <div class="dc-metric-row border-top mt-1 pt-1">
                                         <span class="dc-metric-label fw-bold">Total Buy Charges</span>
-                                        <span class="dc-metric-value fw-bold text-danger">@dcCurrencySymbol @qcBuyCost.TotalCost.ToString("N2")</span>
+                                        <span class="dc-metric-value fw-bold text-danger">@qcCurrencySymbol @qcBuyCost.TotalCost.ToString("N2")</span>
                                     </div>
                                     <div class="dc-metric-row">
                                         <span class="dc-metric-label">True Cost of Shares (incl. charges)</span>
-                                        <span class="dc-metric-value fw-semibold">@dcCurrencySymbol @((qcShares * qcPurchasePrice + qcBuyCost.TotalCost).ToString("N2"))</span>
+                                        <span class="dc-metric-value fw-semibold">@qcCurrencySymbol @((qcShares * qcPurchasePrice + qcBuyCost.TotalCost).ToString("N2"))</span>
                                     </div>
                                     <div class="omm-form-help mt-1">Effective rate: @qcBuyCost.EffectiveRatePct.ToString("F3")%. Use <strong>Advanced Mode</strong> to include charges in yield-on-cost projection.</div>
+                                </div>
+                            }
+
+                            @if (qcSelectedStock is not null && qcMemberSignedIn && qcShares > 0)
+                            {
+                                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white dc-animate mt-3">
+                                    <h3 class="h6 fw-bold">Record a dividend received</h3>
+                                    <p class="small text-muted">Save the actual payment, including any withholding. These values are kept as your receipt history.</p>
+                                    <div class="omm-form-grid">
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-receipt-date">Payment date</label>
+                                            <input id="qc-receipt-date" class="form-control" type="date" @bind="qcReceiptPaymentDate" />
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-receipt-exdate">Ex-date (optional)</label>
+                                            <input id="qc-receipt-exdate" class="form-control" type="date" @bind="qcReceiptExDate" />
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-receipt-recorddate">Record date (optional)</label>
+                                            <input id="qc-receipt-recorddate" class="form-control" type="date" @bind="qcReceiptRecordDate" />
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-receipt-notes">Notes (optional)</label>
+                                            <input id="qc-receipt-notes" class="form-control" maxlength="500" @bind="qcReceiptNotes" />
+                                        </div>
+                                    </div>
+                                    @if (!qcComponentMode)
+                                    {
+                                        <div class="omm-form-grid mt-2">
+                                            <div class="omm-form-field">
+                                                <label class="omm-form-label" for="qc-receipt-gross">Gross per share for this payment (@qcCurrencySymbol)</label>
+                                                <input id="qc-receipt-gross" class="form-control" type="number" min="0" step="0.0001" @bind="qcReceiptGrossPerShare" @bind:event="oninput" />
+                                            </div>
+                                            <div class="omm-form-field">
+                                                <label class="omm-form-label" for="qc-receipt-withheld">Actual tax withheld (@qcCurrencySymbol)</label>
+                                                <input id="qc-receipt-withheld" class="form-control" type="number" min="0" step="0.01" @bind="qcReceiptWithheld" @bind:event="oninput" />
+                                            </div>
+                                            <div class="omm-form-field">
+                                                <label class="omm-form-label" for="qc-receipt-method">Tax treatment used (optional)</label>
+                                                <input id="qc-receipt-method" class="form-control" maxlength="40" placeholder="e.g. WITHHOLDING" @bind="qcReceiptMethodCode" />
+                                            </div>
+                                            <div class="omm-form-field">
+                                                <label class="omm-form-label" for="qc-receipt-rate">Rate used (%) (optional)</label>
+                                                <input id="qc-receipt-rate" class="form-control" type="number" min="0" max="100" step="0.0001" @bind="qcReceiptRatePercent" @bind:event="oninput" />
+                                            </div>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="omm-form-help mt-2">Enter each component’s gross per-share payment and actual withholding above. The recorded share count uses Shares Owned.</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(qcReceiptMessage))
+                                    {
+                                        <div class="alert @(qcReceiptSaved ? "alert-success" : "alert-danger") mt-2 mb-0">@qcReceiptMessage</div>
+                                    }
+                                    <button type="button" class="btn-omm-primary btn-omm-sm mt-3 align-self-start" disabled="@qcReceiptSaving" @onclick="SaveDividendReceiptAsync">
+                                        @(qcReceiptSaving ? "Saving…" : "Save dividend receipt")
+                                    </button>
+                                </div>
+                            }
+
+                            @if (qcMemberSignedIn && qcReceiptHistory.Count > 0)
+                            {
+                                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white dc-animate mt-3">
+                                    <h3 class="h6 fw-bold">Your recent dividend receipts</h3>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm align-middle mb-0">
+                                            <thead><tr><th>Payment</th><th>Stock</th><th class="text-end">Gross</th><th class="text-end">Withheld</th><th class="text-end">Net</th></tr></thead>
+                                            <tbody>
+                                                @foreach (var receipt in qcReceiptHistory)
+                                                {
+                                                    <tr>
+                                                        <td>@receipt.PaymentDate.ToString("yyyy-MM-dd")</td>
+                                                        <td><strong>@receipt.StockCode</strong><br /><small class="text-muted">@receipt.StockName</small></td>
+                                                        <td class="text-end">@FormatReceiptAmount(receipt.GrossAmount, receipt.CurrencyCode)</td>
+                                                        <td class="text-end">@FormatReceiptAmount(receipt.TaxWithheldAmount, receipt.CurrencyCode)</td>
+                                                        <td class="text-end fw-semibold">@FormatReceiptAmount(receipt.NetAmount, receipt.CurrencyCode)</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
                             }
 
@@ -918,12 +1076,72 @@
     // ── Quick Calculate inputs ───────────────────────────────────────────────
     private string qcStockSymbol = "";
     private string qcStockName = "";
+    private KlseStock? qcSelectedStock;
+    private bool qcMemberSignedIn;
+    private bool qcComponentMode;
+    private bool qcReceiptSaving;
+    private bool qcReceiptSaved;
+    private string? qcReceiptMessage;
+    private string? qcReceiptNotes;
+    private decimal qcReceiptGrossPerShare;
+    private decimal qcReceiptWithheld;
+    private string? qcReceiptMethodCode;
+    private decimal? qcReceiptRatePercent;
+    private DateOnly? qcReceiptExDate;
+    private DateOnly? qcReceiptRecordDate;
+    private DateOnly qcReceiptPaymentDate = DateOnly.FromDateTime(DateTime.Today);
+    private List<DividendComponentDraft> qcDividendComponents = [];
+    private List<DividendReceiptSummary> qcReceiptHistory = [];
     private decimal qcShares = 0m;
     private decimal qcDividendPerShare = 0m;
     private decimal qcSpecialDividendPerShare = 0m;
     private DividendFrequency qcFrequency = DividendFrequency.Quarterly;
     private string qcPayoutType = "uniform"; // "uniform" or "variable"
     private List<decimal> qcVariableTerms = [];
+    private string qcCurrencySymbol => qcSelectedStock?.Currency?.ToUpperInvariant() switch
+    {
+        "USD" => "$",
+        "MYR" => "RM",
+        var code when !string.IsNullOrWhiteSpace(code) => code,
+        _ => dcCurrencySymbol
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        qcMemberSignedIn = principal.Identity?.IsAuthenticated == true;
+        if (qcMemberSignedIn)
+        {
+            var userId = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? principal.FindFirst("sub")?.Value;
+            if (!string.IsNullOrWhiteSpace(userId))
+                qcReceiptHistory = (await DividendReceiptService.GetRecentAsync(userId)).ToList();
+        }
+    }
+
+    private static string FormatReceiptAmount(decimal amount, string currencyCode) =>
+        $"{(currencyCode == "MYR" ? "RM" : currencyCode == "USD" ? "$" : currencyCode)} {amount:N2}";
+
+    private sealed class DividendComponentDraft
+    {
+        public string Label { get; set; } = "Distribution component";
+        public string ComponentTypeCode { get; set; } = "OTHER";
+        public string TaxCategoryCode { get; set; } = "OTHER";
+        public decimal GrossPerShare { get; set; }
+        public decimal WithheldAmount { get; set; }
+        public string? AppliedMethodCode { get; set; }
+        public decimal? AppliedRatePercent { get; set; }
+    }
+
+    private void OnComponentModeChanged()
+    {
+        if (qcComponentMode && qcDividendComponents.Count == 0)
+            AddDividendComponent();
+        qcReceiptMessage = null;
+    }
+
+    private void AddDividendComponent() => qcDividendComponents.Add(new DividendComponentDraft());
+    private void RemoveDividendComponent(DividendComponentDraft component) => qcDividendComponents.Remove(component);
 
     // Optional Pricing fields
     private decimal qcSharePrice = 0m;
@@ -963,12 +1181,12 @@
 
     private QuickCalcResult CurrentQuickCalc => DividendEngine.QuickCalculate(
         qcShares,
-        qcDividendPerShare,
+        qcComponentMode ? qcDividendComponents.Sum(component => component.GrossPerShare) : qcDividendPerShare,
         qcFrequency,
         qcSharePrice > 0 ? qcSharePrice : null,
         qcPurchasePrice > 0 ? qcPurchasePrice : null,
-        qcSpecialDividendPerShare,
-        qcPayoutType == "variable" ? qcVariableTerms : null
+        qcComponentMode ? 0m : qcSpecialDividendPerShare,
+        !qcComponentMode && qcPayoutType == "variable" ? qcVariableTerms : null
     );
 
     private bool QcHasResult
@@ -976,6 +1194,7 @@
         get
         {
             if (qcShares <= 0) return false;
+            if (qcComponentMode) return qcDividendComponents.Any(component => component.GrossPerShare > 0) || qcSpecialDividendPerShare > 0;
             if (qcPayoutType == "uniform") return qcDividendPerShare > 0 || qcSpecialDividendPerShare > 0;
             return (qcVariableTerms != null && qcVariableTerms.Any(v => v > 0)) || qcSpecialDividendPerShare > 0;
         }
@@ -1235,9 +1454,91 @@
 
     private void OnStockPicked(KlseStock stock)
     {
-        // Placeholder for later: e.g. qcSharePrice = await PriceLookup.GetLatestAsync(stock.Code);
-        // Left as a manual, always-editable field for now per your note — this hook is just
-        // here so wiring in a live price feed later doesn't require touching the markup again.
+        qcSelectedStock = stock;
+        qcReceiptMessage = null;
+        qcReceiptSaved = false;
+    }
+
+    private async Task SaveDividendReceiptAsync()
+    {
+        if (qcSelectedStock is null || qcShares <= 0 || qcReceiptSaving)
+            return;
+
+        qcReceiptSaving = true;
+        qcReceiptMessage = null;
+        qcReceiptSaved = false;
+        try
+        {
+            var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+            var userId = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? principal.FindFirst("sub")?.Value;
+            if (string.IsNullOrWhiteSpace(userId))
+                throw new InvalidOperationException("Sign in to save a dividend receipt.");
+
+            var components = new List<DividendReceiptComponentInput>();
+            if (qcComponentMode)
+            {
+                components.AddRange(qcDividendComponents.Select(component => new DividendReceiptComponentInput(
+                    component.ComponentTypeCode,
+                    component.Label,
+                    component.TaxCategoryCode,
+                    component.GrossPerShare,
+                    component.WithheldAmount,
+                    component.AppliedMethodCode,
+                    component.AppliedRatePercent)));
+            }
+            else
+            {
+                components.Add(new DividendReceiptComponentInput(
+                    "TOTAL",
+                    "Dividend payment",
+                    "OTHER",
+                    qcReceiptGrossPerShare,
+                    qcReceiptWithheld,
+                    qcReceiptMethodCode,
+                    qcReceiptRatePercent));
+            }
+
+            await DividendReceiptService.RecordAsync(userId, new RecordDividendReceiptInput(
+                qcSelectedStock.Id,
+                null,
+                qcReceiptExDate,
+                qcReceiptRecordDate,
+                qcReceiptPaymentDate,
+                qcShares,
+                qcSelectedStock.Currency,
+                qcReceiptNotes,
+                components));
+            qcReceiptHistory = (await DividendReceiptService.GetRecentAsync(userId)).ToList();
+
+            qcReceiptSaved = true;
+            qcReceiptMessage = "Dividend receipt saved to your history.";
+            qcReceiptWithheld = 0m;
+            qcReceiptGrossPerShare = 0m;
+            qcReceiptMethodCode = null;
+            qcReceiptRatePercent = null;
+            qcReceiptExDate = null;
+            qcReceiptRecordDate = null;
+            foreach (var component in qcDividendComponents)
+            {
+                component.WithheldAmount = 0m;
+                component.AppliedMethodCode = null;
+                component.AppliedRatePercent = null;
+            }
+            qcReceiptNotes = null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            qcReceiptMessage = ex.Message;
+        }
+        catch (Exception)
+        {
+            qcReceiptMessage = "The receipt could not be saved. Please try again.";
+        }
+        finally
+        {
+            qcReceiptSaving = false;
+        }
     }
 
     private void OnSimStockPicked(KlseStock stock)

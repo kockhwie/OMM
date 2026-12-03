@@ -1,0 +1,636 @@
+@page "/admin/dividend-tax-rules"
+@rendermode InteractiveServer
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using OMM.Admin.Data
+@using OMM.Shared.Models.Finance
+@using OMM.Shared.Models.MasterData
+@using OMM.Shared.Validation
+@inject IDbContextFactory<MasterDataDbContext> DbContextFactory
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Dividend Tax Rules - OMM Admin</PageTitle>
+
+<main class="container-fluid p-0 tax-rule-page">
+    <header class="tax-rule-heading">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1 font-display">Dividend tax rules</h1>
+            <p class="text-muted mb-0">Keep sourced, date-based references for dividend tax treatment.</p>
+        </div>
+        @if (!_isEditing)
+        {
+            <button type="button" class="btn btn-danger fw-semibold" @onclick="StartNewRule" disabled="@_isSaving">
+                <i class="ti ti-plus me-1" aria-hidden="true"></i>Add rule
+            </button>
+        }
+    </header>
+
+    <div class="tax-rule-purpose" role="note">
+        <span class="tax-rule-purpose-icon"><i class="ti ti-info-circle" aria-hidden="true"></i></span>
+        <p><strong>Reference data only.</strong> Rules record a sourced treatment for a dividend type and payment date. They do not calculate a member’s annual personal tax liability.</p>
+    </div>
+
+    @if (_statusMessage is not null)
+    {
+        <div class="alert alert-@_statusClass" role="status" aria-live="polite">@_statusMessage</div>
+    }
+
+    @if (_loadError is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_loadError</div>
+    }
+    else
+    {
+        @if (_isEditing)
+        {
+            <section class="tax-rule-editor" id="rule-editor" aria-labelledby="rule-editor-title">
+                <div class="tax-rule-editor-heading">
+                    <div>
+                        <h2 id="rule-editor-title" class="h4 fw-bold mb-1">@(_form.Id == 0 ? "Add a dividend tax rule" : "Edit dividend tax rule")</h2>
+                        <p class="text-muted mb-0">Choose the situations this reference covers, then add its effective dates and source.</p>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelEdit" disabled="@_isSaving">Cancel</button>
+                </div>
+
+                @if (_validationErrors.Count > 0)
+                {
+                    <div class="alert alert-danger" role="alert" tabindex="-1">
+                        <strong>Review these fields before saving:</strong>
+                        <ul class="mb-0 mt-2">@foreach (var error in _validationErrors) { <li>@error</li> }</ul>
+                    </div>
+                }
+
+                <EditForm Model="_form" OnValidSubmit="SaveRuleAsync">
+                    <div class="tax-rule-form-grid">
+                        <fieldset class="tax-rule-fieldset">
+                            <legend>Who and what this covers</legend>
+                            <p class="tax-rule-section-help">Use the member-facing categories. The stored codes are selected for you.</p>
+
+                            <div class="tax-rule-fields-grid">
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="jurisdiction">Country or tax jurisdiction <span class="text-danger">*</span></label>
+                                    <select id="jurisdiction" name="jurisdiction" class="form-select" @bind="_form.JurisdictionCode" autocomplete="off" required>
+                                        <option value="">Choose a country</option>
+                                        @foreach (var country in _countries)
+                                        {
+                                            <option value="@country.CountryCode">@country.CountryName_EN (@country.CountryCode)</option>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(_form.JurisdictionCode) && !_countries.Any(country => country.CountryCode.Equals(_form.JurisdictionCode, StringComparison.OrdinalIgnoreCase)))
+                                        {
+                                            <option value="@_form.JurisdictionCode">Saved jurisdiction (@_form.JurisdictionCode)</option>
+                                        }
+                                    </select>
+                                    <span class="tax-rule-field-help">Select the country whose tax treatment the source describes.</span>
+                                </div>
+
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="tax-category">Dividend type <span class="text-danger">*</span></label>
+                                    <select id="tax-category" name="taxCategory" class="form-select" @bind="_form.TaxCategoryCode" autocomplete="off" required>
+                                        <option value="">Choose a dividend type</option>
+                                        @foreach (var option in DividendTaxTreatmentCatalog.TaxCategories)
+                                        {
+                                            <option value="@option.Code">@option.Label</option>
+                                        }
+                                        @if (HasUnlistedChoice(DividendTaxTreatmentCatalog.TaxCategories, _form.TaxCategoryCode))
+                                        {
+                                            <option value="@_form.TaxCategoryCode">Saved type (@_form.TaxCategoryCode)</option>
+                                        }
+                                    </select>
+                                    <span class="tax-rule-field-help">This must match the type recorded on the dividend component.</span>
+                                </div>
+
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="holder-category">Applies to <span class="text-danger">*</span></label>
+                                    <select id="holder-category" name="holderCategory" class="form-select" @bind="_form.HolderCategoryCode" autocomplete="off" required>
+                                        <option value="">Choose a holder type</option>
+                                        @foreach (var option in DividendTaxTreatmentCatalog.HolderCategories)
+                                        {
+                                            <option value="@option.Code">@option.Label</option>
+                                        }
+                                        @if (HasUnlistedChoice(DividendTaxTreatmentCatalog.HolderCategories, _form.HolderCategoryCode))
+                                        {
+                                            <option value="@_form.HolderCategoryCode">Saved holder type (@_form.HolderCategoryCode)</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="residency">Tax residency <span class="text-danger">*</span></label>
+                                    <select id="residency" name="residency" class="form-select" @bind="_form.ResidencyCode" autocomplete="off" required>
+                                        <option value="">Choose residency</option>
+                                        @foreach (var option in DividendTaxTreatmentCatalog.ResidencyOptions)
+                                        {
+                                            <option value="@option.Code">@option.Label</option>
+                                        }
+                                        @if (HasUnlistedChoice(DividendTaxTreatmentCatalog.ResidencyOptions, _form.ResidencyCode))
+                                        {
+                                            <option value="@_form.ResidencyCode">Saved residency (@_form.ResidencyCode)</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="tax-rule-fieldset">
+                            <legend>Treatment and dates</legend>
+                            <p class="tax-rule-section-help">Describe the treatment in the source. This reference is saved with the dividend record when selected.</p>
+
+                            <div class="tax-rule-fields-grid">
+                                <div class="tax-rule-field tax-rule-field-wide">
+                                    <label class="form-label" for="calculation-method">Treatment type <span class="text-danger">*</span></label>
+                                    <select id="calculation-method" name="calculationMethod" class="form-select" @bind="_form.CalculationMethodCode" @bind:after="OnTreatmentMethodChanged" autocomplete="off" required>
+                                        <option value="">Choose a treatment type</option>
+                                        @foreach (var option in DividendTaxTreatmentCatalog.TreatmentMethods)
+                                        {
+                                            <option value="@option.Code">@option.Label</option>
+                                        }
+                                        @if (HasUnlistedChoice(DividendTaxTreatmentCatalog.TreatmentMethods, _form.CalculationMethodCode))
+                                        {
+                                            <option value="@_form.CalculationMethodCode">Saved treatment (@_form.CalculationMethodCode)</option>
+                                        }
+                                    </select>
+                                    <span class="tax-rule-field-help">@GetTreatmentHelp(_form.CalculationMethodCode)</span>
+                                </div>
+
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="rate">Rate (%)</label>
+                                    <input id="rate" name="rate" type="number" inputmode="decimal" min="0" max="100" step="0.000001" class="form-control" @bind="_form.RatePercent" autocomplete="off" disabled="@(_form.CalculationMethodCode is "EXEMPT" or "REFERENCE_ONLY" or "")" />
+                                    <span class="tax-rule-field-help">Leave blank when the source gives no percentage.</span>
+                                </div>
+
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="threshold">Threshold amount</label>
+                                    <div class="tax-rule-input-pair">
+                                        <input id="threshold" name="threshold" type="number" inputmode="decimal" min="0" step="0.0001" class="form-control" @bind="_form.ThresholdAmount" autocomplete="off" disabled="@(!IsThresholdTreatment)" />
+                                        <select id="threshold-currency" name="thresholdCurrency" class="form-select" @bind="_form.ThresholdCurrencyCode" aria-label="Threshold currency" autocomplete="off" disabled="@(!IsThresholdTreatment)">
+                                            <option value="">Currency</option>
+                                            @foreach (var currency in _currencyCodes) { <option value="@currency">@currency</option> }
+                                            @if (!string.IsNullOrWhiteSpace(_form.ThresholdCurrencyCode) && !_currencyCodes.Contains(_form.ThresholdCurrencyCode, StringComparer.OrdinalIgnoreCase))
+                                            {
+                                                <option value="@_form.ThresholdCurrencyCode">Saved currency (@_form.ThresholdCurrencyCode)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <span class="tax-rule-field-help">Only enter this when the source sets a monetary threshold.</span>
+                                </div>
+
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="effective-from">Effective from <span class="text-danger">*</span></label>
+                                    <input id="effective-from" name="effectiveFrom" type="date" class="form-control" @bind="_form.EffectiveFrom" autocomplete="off" required />
+                                </div>
+
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="effective-to">Effective until</label>
+                                    <input id="effective-to" name="effectiveTo" type="date" class="form-control" @bind="_form.EffectiveTo" autocomplete="off" />
+                                    <span class="tax-rule-field-help">Leave blank while the rule has no known end date.</span>
+                                </div>
+                            </div>
+
+                            <div class="tax-rule-checks">
+                                <label class="tax-rule-check">
+                                    <input type="checkbox" class="form-check-input" @bind="_form.IsFinalTax" />
+                                    <span><strong>Final tax treatment</strong><small>The source says this tax settles the liability for this income.</small></span>
+                                </label>
+                                <label class="tax-rule-check">
+                                    <input type="checkbox" class="form-check-input" @bind="_form.IsActive" />
+                                    <span><strong>Available for use</strong><small>Inactive rules remain in history and cannot be selected for new records.</small></span>
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="tax-rule-fieldset">
+                            <legend>Source and notes</legend>
+                            <p class="tax-rule-section-help">Record where this treatment came from so it can be checked later.</p>
+                            <div class="tax-rule-fields-grid">
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="source-reference">Source name or reference <span class="text-danger">*</span></label>
+                                    <input id="source-reference" name="sourceReference" class="form-control" maxlength="300" @bind="_form.SourceReference" autocomplete="off" placeholder="e.g. Tax authority guidance, section or notice…" required />
+                                </div>
+                                <div class="tax-rule-field">
+                                    <label class="form-label" for="source-url">Source link</label>
+                                    <input id="source-url" name="sourceUrl" type="url" class="form-control" maxlength="1000" @bind="_form.SourceUrl" autocomplete="url" placeholder="https://…" />
+                                </div>
+                                <div class="tax-rule-field tax-rule-field-wide">
+                                    <label class="form-label" for="rule-notes">Admin notes <span class="text-muted fw-normal">Optional</span></label>
+                                    <textarea id="rule-notes" name="notes" class="form-control" rows="2" maxlength="2000" @bind="_form.Notes" autocomplete="off" placeholder="Add context that helps another Admin review this rule…"></textarea>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <aside class="tax-rule-preview" aria-live="polite">
+                            <div class="tax-rule-preview-icon"><i class="ti ti-file-description" aria-hidden="true"></i></div>
+                            <div>
+                                <span class="tax-rule-preview-label">Rule summary</span>
+                                <p class="mb-1 fw-semibold">@BuildRuleSummary()</p>
+                                <span class="small text-muted">Saved as a dated reference; it does not calculate tax due.</span>
+                            </div>
+                        </aside>
+
+                        <div class="tax-rule-form-actions">
+                            <button type="submit" class="btn btn-danger fw-semibold" disabled="@_isSaving">
+                                @if (_isSaving) { <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span><span>Saving…</span> }
+                                else { <span>Save rule</span> }
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CancelEdit" disabled="@_isSaving">Cancel</button>
+                        </div>
+                    </div>
+                </EditForm>
+            </section>
+        }
+
+        <section class="tax-rule-list" aria-labelledby="rules-list-title">
+            <div class="tax-rule-list-heading">
+                <div>
+                    <h2 id="rules-list-title" class="h5 fw-bold mb-1">Saved rules</h2>
+                    <p class="text-muted mb-0">Review scope, treatment, effective dates and source.</p>
+                </div>
+                <span class="tax-rule-count">@FilteredRules.Count shown <span aria-hidden="true">/</span> @_rules.Count total</span>
+            </div>
+
+            <div class="tax-rule-filters">
+                <div class="tax-rule-search">
+                    <label class="form-label" for="rule-search">Search saved rules</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
+                        <input id="rule-search" name="search" class="form-control" @bind="_searchTerm" @bind:event="oninput" placeholder="Country, dividend type, holder or source…" autocomplete="off" />
+                    </div>
+                </div>
+                <div class="tax-rule-status-filter">
+                    <label class="form-label" for="rule-status">Show</label>
+                    <select id="rule-status" name="statusFilter" class="form-select" @bind="_statusFilter" autocomplete="off">
+                        <option value="active">Available</option>
+                        <option value="inactive">Inactive</option>
+                        <option value="all">All rules</option>
+                    </select>
+                </div>
+            </div>
+
+            @if (FilteredRules.Count == 0)
+            {
+                <div class="tax-rule-empty">
+                    <i class="ti ti-file-search" aria-hidden="true"></i>
+                    <h3 class="h6 fw-bold">@(string.IsNullOrWhiteSpace(_searchTerm) ? "No rules yet" : "No matching rules")</h3>
+                    <p>@(string.IsNullOrWhiteSpace(_searchTerm) ? "Add a sourced rule to make dividend treatment references available." : "Try a different search or change the status filter.")</p>
+                    @if (!_isEditing && string.IsNullOrWhiteSpace(_searchTerm))
+                    {
+                        <button type="button" class="btn btn-outline-danger" @onclick="StartNewRule">Add the first rule</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive tax-rule-table-wrap">
+                    <table class="table align-middle mb-0 tax-rule-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Country and dividend type</th>
+                                <th scope="col">Applies to</th>
+                                <th scope="col">Treatment</th>
+                                <th scope="col">Effective dates</th>
+                                <th scope="col">Source</th>
+                                <th scope="col">Status</th>
+                                <th scope="col"><span class="visually-hidden">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var rule in FilteredRules)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@CountryLabel(rule.JurisdictionCode)</strong>
+                                        <span class="tax-rule-secondary">@ChoiceLabel(DividendTaxTreatmentCatalog.TaxCategories, rule.TaxCategoryCode)</span>
+                                    </td>
+                                    <td>
+                                        <span>@ChoiceLabel(DividendTaxTreatmentCatalog.HolderCategories, rule.HolderCategoryCode)</span>
+                                        <span class="tax-rule-secondary">@ChoiceLabel(DividendTaxTreatmentCatalog.ResidencyOptions, rule.ResidencyCode)</span>
+                                    </td>
+                                    <td>
+                                        <strong>@ChoiceLabel(DividendTaxTreatmentCatalog.TreatmentMethods, rule.CalculationMethodCode)</strong>
+                                        <span class="tax-rule-secondary">@TreatmentValue(rule)</span>
+                                    </td>
+                                    <td class="tax-rule-dates">
+                                        <strong>From @rule.EffectiveFrom.ToString("dd MMM yyyy")</strong>
+                                        <span class="tax-rule-secondary">@(rule.EffectiveTo.HasValue ? $"Until {rule.EffectiveTo.Value:dd MMM yyyy}" : "No end date")</span>
+                                    </td>
+                                    <td class="tax-rule-source">
+                                        <span title="@rule.SourceReference">@rule.SourceReference</span>
+                                        @if (!string.IsNullOrWhiteSpace(rule.SourceUrl))
+                                        {
+                                            <a href="@rule.SourceUrl" target="_blank" rel="noopener noreferrer">Open source<span class="visually-hidden"> for @rule.SourceReference</span></a>
+                                        }
+                                    </td>
+                                    <td><span class="tax-rule-status @(rule.IsActive ? "is-active" : "is-inactive")">@(rule.IsActive ? "Available" : "Inactive")</span></td>
+                                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => EditRule(rule)" aria-label="Edit rule for @CountryLabel(rule.JurisdictionCode), @ChoiceLabel(DividendTaxTreatmentCatalog.TaxCategories, rule.TaxCategoryCode)">Edit</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+</main>
+
+@code {
+    private readonly List<DividendTaxTreatmentRule> _rules = [];
+    private readonly List<Country> _countries = [];
+    private readonly List<string> _currencyCodes = [];
+    private readonly List<string> _validationErrors = [];
+    private RuleForm _form = new();
+    private string _searchTerm = string.Empty;
+    private string _statusFilter = "active";
+    private string? _statusMessage;
+    private string _statusClass = "success";
+    private string? _loadError;
+    private bool _isEditing;
+    private bool _isSaving;
+
+    private List<DividendTaxTreatmentRule> FilteredRules => _rules
+        .Where(rule => _statusFilter == "all" || (_statusFilter == "active" ? rule.IsActive : !rule.IsActive))
+        .Where(rule => string.IsNullOrWhiteSpace(_searchTerm)
+            || string.Join(' ', CountryLabel(rule.JurisdictionCode), ChoiceLabel(DividendTaxTreatmentCatalog.TaxCategories, rule.TaxCategoryCode),
+                    ChoiceLabel(DividendTaxTreatmentCatalog.HolderCategories, rule.HolderCategoryCode), ChoiceLabel(DividendTaxTreatmentCatalog.ResidencyOptions, rule.ResidencyCode),
+                    ChoiceLabel(DividendTaxTreatmentCatalog.TreatmentMethods, rule.CalculationMethodCode), rule.SourceReference)
+                .Contains(_searchTerm.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadDataAsync();
+
+    private async Task LoadDataAsync()
+    {
+        _loadError = null;
+        try
+        {
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+            _rules.Clear();
+            _rules.AddRange(await db.DividendTaxTreatmentRules.AsNoTracking()
+                .OrderBy(rule => rule.JurisdictionCode)
+                .ThenBy(rule => rule.TaxCategoryCode)
+                .ThenByDescending(rule => rule.EffectiveFrom)
+                .ToListAsync());
+
+            _countries.Clear();
+            _countries.AddRange(await db.Countries.AsNoTracking()
+                .Where(country => country.IsActive)
+                .OrderBy(country => country.CountryName_EN)
+                .ToListAsync());
+
+            _currencyCodes.Clear();
+            _currencyCodes.AddRange(await db.Currencies.AsNoTracking()
+                .Where(currency => currency.IsActive)
+                .OrderBy(currency => currency.Code)
+                .Select(currency => currency.Code)
+                .ToListAsync());
+        }
+        catch (Exception)
+        {
+            _loadError = "Dividend tax rules could not be loaded. Check the database connection and schema migration status.";
+        }
+    }
+
+    private void StartNewRule()
+    {
+        _form = new RuleForm { EffectiveFrom = DateOnly.FromDateTime(DateTime.Today) };
+        _validationErrors.Clear();
+        _statusMessage = null;
+        _isEditing = true;
+    }
+
+    private void EditRule(DividendTaxTreatmentRule rule)
+    {
+        _form = RuleForm.From(rule);
+        _validationErrors.Clear();
+        _statusMessage = null;
+        _isEditing = true;
+    }
+
+    private void CancelEdit()
+    {
+        _isEditing = false;
+        _validationErrors.Clear();
+    }
+
+    private async Task SaveRuleAsync()
+    {
+        if (_isSaving)
+            return;
+
+        _isSaving = true;
+        _statusMessage = null;
+        _validationErrors.Clear();
+        try
+        {
+            var rule = _form.ToEntity();
+            var validationErrors = DividendTaxTreatmentRuleValidator.Validate(rule);
+            _validationErrors.AddRange(validationErrors);
+            if (_form.ThresholdAmount.HasValue && !string.IsNullOrWhiteSpace(_form.ThresholdCurrencyCode)
+                && !_currencyCodes.Contains(_form.ThresholdCurrencyCode, StringComparer.OrdinalIgnoreCase))
+                _validationErrors.Add("Threshold currency must be selected from the active currency list.");
+            if (_validationErrors.Count > 0)
+                return;
+
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var adminUserId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+
+            var overlap = rule.IsActive && await db.DividendTaxTreatmentRules.AnyAsync(existing => existing.Id != rule.Id
+                && existing.IsActive
+                && existing.JurisdictionCode == rule.JurisdictionCode
+                && existing.TaxCategoryCode == rule.TaxCategoryCode
+                && existing.HolderCategoryCode == rule.HolderCategoryCode
+                && existing.ResidencyCode == rule.ResidencyCode
+                && (existing.EffectiveTo == null || existing.EffectiveTo >= rule.EffectiveFrom)
+                && (rule.EffectiveTo == null || existing.EffectiveFrom <= rule.EffectiveTo));
+            if (overlap)
+            {
+                _validationErrors.Add("An available rule with this country, dividend type, holder and residency overlaps these dates. End or deactivate the existing rule first.");
+                return;
+            }
+
+            if (rule.Id == 0)
+            {
+                rule.CreatedAt = DateTimeOffset.UtcNow;
+                rule.CreatedByUserId = adminUserId;
+                db.DividendTaxTreatmentRules.Add(rule);
+            }
+            else
+            {
+                var existing = await db.DividendTaxTreatmentRules.SingleOrDefaultAsync(candidate => candidate.Id == rule.Id);
+                if (existing is null)
+                    throw new InvalidOperationException("This rule is no longer available. Reload the page and try again.");
+
+                existing.JurisdictionCode = rule.JurisdictionCode;
+                existing.TaxCategoryCode = rule.TaxCategoryCode;
+                existing.HolderCategoryCode = rule.HolderCategoryCode;
+                existing.ResidencyCode = rule.ResidencyCode;
+                existing.CalculationMethodCode = rule.CalculationMethodCode;
+                existing.EffectiveFrom = rule.EffectiveFrom;
+                existing.EffectiveTo = rule.EffectiveTo;
+                existing.RatePercent = rule.RatePercent;
+                existing.ThresholdAmount = rule.ThresholdAmount;
+                existing.ThresholdCurrencyCode = rule.ThresholdCurrencyCode;
+                existing.RuleParametersJson = rule.RuleParametersJson;
+                existing.IsFinalTax = rule.IsFinalTax;
+                existing.SourceReference = rule.SourceReference;
+                existing.SourceUrl = rule.SourceUrl;
+                existing.Notes = rule.Notes;
+                existing.IsActive = rule.IsActive;
+                existing.ModifiedAt = DateTimeOffset.UtcNow;
+                existing.ModifiedByUserId = adminUserId;
+            }
+
+            await db.SaveChangesAsync();
+            _statusClass = "success";
+            _statusMessage = "Dividend tax rule saved.";
+            _isEditing = false;
+            await LoadDataAsync();
+        }
+        catch (DbUpdateException)
+        {
+            _statusClass = "danger";
+            _statusMessage = "The rule could not be saved. Check for a duplicate rule start date and try again.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            _validationErrors.Add(ex.Message);
+        }
+        catch (Exception)
+        {
+            _statusClass = "danger";
+            _statusMessage = "The rule could not be saved. Check the database connection and try again.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private string CountryLabel(string? code)
+    {
+        var country = _countries.FirstOrDefault(candidate => candidate.CountryCode.Equals(code, StringComparison.OrdinalIgnoreCase));
+        return country is null ? $"Saved jurisdiction ({code})" : country.CountryName_EN;
+    }
+
+    private bool IsThresholdTreatment => _form.CalculationMethodCode == "THRESHOLD" || _form.ThresholdAmount.HasValue;
+
+    private void OnTreatmentMethodChanged()
+    {
+        switch (_form.CalculationMethodCode)
+        {
+            case "EXEMPT":
+                _form.RatePercent = 0m;
+                _form.ThresholdAmount = null;
+                _form.ThresholdCurrencyCode = null;
+                break;
+            case "REFERENCE_ONLY":
+                _form.RatePercent = null;
+                _form.ThresholdAmount = null;
+                _form.ThresholdCurrencyCode = null;
+                break;
+            case "PERCENTAGE_RATE":
+                _form.ThresholdAmount = null;
+                _form.ThresholdCurrencyCode = null;
+                break;
+        }
+    }
+
+    private static bool HasUnlistedChoice(IEnumerable<DividendTaxTreatmentOption> options, string? code)
+        => !string.IsNullOrWhiteSpace(code) && !options.Any(option => option.Code.Equals(code, StringComparison.OrdinalIgnoreCase));
+
+    private static string ChoiceLabel(IEnumerable<DividendTaxTreatmentOption> options, string? code)
+        => options.FirstOrDefault(option => option.Code.Equals(code, StringComparison.OrdinalIgnoreCase))?.Label
+            ?? (string.IsNullOrWhiteSpace(code) ? "Not selected" : $"Saved value ({code})");
+
+    private static string GetTreatmentHelp(string? code) => code switch
+    {
+        "PERCENTAGE_RATE" => "Record the percentage stated by the source. No tax amount is calculated here.",
+        "EXEMPT" => "Use when the cited source states this dividend type is exempt from this treatment.",
+        "THRESHOLD" => "Record a sourced rate and monetary threshold when both apply.",
+        "REFERENCE_ONLY" => "Use when the source describes treatment but does not provide a rate for this reference.",
+        _ => "Choose the treatment described by the source."
+    };
+
+    private static string TreatmentValue(DividendTaxTreatmentRule rule)
+    {
+        var values = new List<string>();
+        if (rule.RatePercent.HasValue) values.Add($"{rule.RatePercent.Value:0.####}%");
+        if (rule.ThresholdAmount.HasValue) values.Add($"Threshold {rule.ThresholdCurrencyCode} {rule.ThresholdAmount.Value:N2}");
+        if (rule.IsFinalTax) values.Add("Final treatment");
+        return values.Count == 0 ? "No rate recorded" : string.Join(" · ", values);
+    }
+
+    private string BuildRuleSummary()
+    {
+        var country = _form.JurisdictionCode.Length == 0 ? "Choose a country" : CountryLabel(_form.JurisdictionCode);
+        var category = ChoiceLabel(DividendTaxTreatmentCatalog.TaxCategories, _form.TaxCategoryCode);
+        var holder = ChoiceLabel(DividendTaxTreatmentCatalog.HolderCategories, _form.HolderCategoryCode);
+        var residency = ChoiceLabel(DividendTaxTreatmentCatalog.ResidencyOptions, _form.ResidencyCode);
+        var treatment = ChoiceLabel(DividendTaxTreatmentCatalog.TreatmentMethods, _form.CalculationMethodCode);
+        var rate = _form.RatePercent.HasValue ? $" at {_form.RatePercent.Value:0.####}%" : string.Empty;
+        return $"{country} · {category} · {holder}, {residency} · {treatment}{rate}";
+    }
+
+    private sealed class RuleForm
+    {
+        public int Id { get; set; }
+        public string JurisdictionCode { get; set; } = "";
+        public string TaxCategoryCode { get; set; } = "";
+        public string HolderCategoryCode { get; set; } = "";
+        public string ResidencyCode { get; set; } = "";
+        public string CalculationMethodCode { get; set; } = "";
+        public DateOnly EffectiveFrom { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+        public DateOnly? EffectiveTo { get; set; }
+        public decimal? RatePercent { get; set; }
+        public decimal? ThresholdAmount { get; set; }
+        public string? ThresholdCurrencyCode { get; set; }
+        public string? RuleParametersJson { get; set; }
+        public bool IsFinalTax { get; set; }
+        public string SourceReference { get; set; } = "";
+        public string? SourceUrl { get; set; }
+        public string? Notes { get; set; }
+        public bool IsActive { get; set; } = true;
+
+        public DividendTaxTreatmentRule ToEntity() => new()
+        {
+            Id = Id,
+            JurisdictionCode = (JurisdictionCode ?? "").Trim().ToUpperInvariant(),
+            TaxCategoryCode = (TaxCategoryCode ?? "").Trim().ToUpperInvariant(),
+            HolderCategoryCode = (HolderCategoryCode ?? "").Trim().ToUpperInvariant(),
+            ResidencyCode = (ResidencyCode ?? "").Trim().ToUpperInvariant(),
+            CalculationMethodCode = (CalculationMethodCode ?? "").Trim().ToUpperInvariant(),
+            EffectiveFrom = EffectiveFrom,
+            EffectiveTo = EffectiveTo,
+            RatePercent = RatePercent,
+            ThresholdAmount = ThresholdAmount,
+            ThresholdCurrencyCode = string.IsNullOrWhiteSpace(ThresholdCurrencyCode) ? null : ThresholdCurrencyCode.Trim().ToUpperInvariant(),
+            RuleParametersJson = string.IsNullOrWhiteSpace(RuleParametersJson) ? null : RuleParametersJson.Trim(),
+            IsFinalTax = IsFinalTax,
+            SourceReference = (SourceReference ?? "").Trim(),
+            SourceUrl = string.IsNullOrWhiteSpace(SourceUrl) ? null : SourceUrl.Trim(),
+            Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
+            IsActive = IsActive
+        };
+
+        public static RuleForm From(DividendTaxTreatmentRule rule) => new()
+        {
+            Id = rule.Id,
+            JurisdictionCode = rule.JurisdictionCode,
+            TaxCategoryCode = rule.TaxCategoryCode,
+            HolderCategoryCode = rule.HolderCategoryCode,
+            ResidencyCode = rule.ResidencyCode,
+            CalculationMethodCode = rule.CalculationMethodCode,
+            EffectiveFrom = rule.EffectiveFrom,
+            EffectiveTo = rule.EffectiveTo,
+            RatePercent = rule.RatePercent,
+            ThresholdAmount = rule.ThresholdAmount,
+            ThresholdCurrencyCode = rule.ThresholdCurrencyCode,
+            RuleParametersJson = rule.RuleParametersJson,
+            IsFinalTax = rule.IsFinalTax,
+            SourceReference = rule.SourceReference,
+            SourceUrl = rule.SourceUrl,
+            Notes = rule.Notes,
+            IsActive = rule.IsActive
+        };
+    }
+}

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -14,6 +14,7 @@ using OMM.Shared.Infrastructure;
 using OMM.Shared.Infrastructure.Email;
 using OMM.Shared.Infrastructure.Settings;
 using OMM.Shared.DecisionSupport;
+using OMM.Shared.Finance;
 using OMM.Shared.Inquiry;
 using OMM.Shared.Prompts;
 using OMM.Shared.Subscription;
@@ -114,6 +115,8 @@ builder.Services.AddSharedInquiryServices(
 builder.Services.AddScoped<ISubscriptionDbContextFactory, AdminSubscriptionDbContextFactory>();
 builder.Services.AddSharedSubscriptionServices();
 builder.Services.AddSharedPromptServices();
+builder.Services.AddDbTradeCostScheduleSource<MasterDataDbContext>();
+builder.Services.AddSharedTradeCostServices();
 builder.Services.AddHostedService<SubscriptionLifecycleBackgroundService>();
 builder.Services.AddHostedService<InquiryRetentionBackgroundService>();
 

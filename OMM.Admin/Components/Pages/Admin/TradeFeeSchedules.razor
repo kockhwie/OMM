@@ -1,0 +1,930 @@
+@page "/admin/trade-fee-schedules"
+@rendermode InteractiveServer
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using OMM.Admin.Data
+@using OMM.Shared.Models.Finance
+@using OMM.Shared.Models.MasterData
+@inject IDbContextFactory<MasterDataDbContext> DbContextFactory
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Trade Fee Schedules - OMM Admin</PageTitle>
+
+<main class="container-fluid p-0">
+    <header class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-3">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1 font-display">Trade fee schedules</h1>
+            <p class="text-muted mb-0">Maintain effective-dated market regulatory templates and optional broker fee plans.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary btn-sm fw-semibold" @onclick="StartNewMarketRule" disabled="@_isSaving">
+                <i class="ti ti-plus me-1" aria-hidden="true"></i>Add market rule
+            </button>
+            <button type="button" class="btn btn-outline-dark btn-sm fw-semibold" @onclick="StartNewBrokerPlan" disabled="@_isSaving">
+                <i class="ti ti-building-bank me-1" aria-hidden="true"></i>Add broker plan
+            </button>
+        </div>
+    </header>
+
+    @* Vertically stacked reference banner *@
+    <div class="alert alert-light border rounded-3 mb-4" role="note">
+        <div class="mb-1">
+            <span class="badge bg-secondary-subtle text-secondary-emphasis">Reference Estimates Only</span>
+        </div>
+        <div class="small text-muted">
+            Schedules prefill member trade forms as estimates. Saved member trades store immutable fee snapshots, so updating or deactivating a rule never alters historical trades. Member-private trade records are never shown here.
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="alert alert-@_statusClass py-2 small" role="status">@_statusMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_loadError))
+    {
+        <div class="alert alert-danger py-2 small" role="alert">@_loadError</div>
+    }
+    else
+    {
+        @* 1. Schedule Coverage Summary (Aggregate only) *@
+        <section class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4" aria-labelledby="coverage-heading">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div>
+                    <h2 id="coverage-heading" class="h6 fw-bold text-dark mb-0">Schedule coverage by market (as of @DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd"))</h2>
+                    <p class="text-muted small mb-0">Aggregate reference-data readiness. Markets without active rules still support manual member fee entry.</p>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Country</th>
+                            <th>Exchange</th>
+                            <th>Market</th>
+                            <th>Default Currency</th>
+                            <th class="text-center">Active Market Rules</th>
+                            <th class="text-center">Active Broker Plans</th>
+                            <th>Coverage Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in _coverageRows)
+                        {
+                            <tr>
+                                <td>@row.CountryName</td>
+                                <td>@row.ExchangeName</td>
+                                <td>@row.MarketName</td>
+                                <td><span class="badge bg-light text-dark border">@row.CurrencyCode</span></td>
+                                <td class="text-center fw-semibold">@row.ActiveMarketRuleCount</td>
+                                <td class="text-center fw-semibold">@row.ActiveBrokerPlanCount</td>
+                                <td>
+                                    @if (row.ActiveMarketRuleCount > 0 && row.ActiveBrokerPlanCount > 0)
+                                    {
+                                        <span class="badge bg-success-subtle text-success-emphasis">Market + Broker covered</span>
+                                    }
+                                    else if (row.ActiveMarketRuleCount > 0)
+                                    {
+                                        <span class="badge bg-info-subtle text-info-emphasis">Market rules only</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning-subtle text-warning-emphasis">Missing schedule (manual entry)</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        @* 2. Market / Regulatory Rule Editor *@
+        @if (_editingMarketRule is not null)
+        {
+            <section class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4" aria-labelledby="market-rule-editor-title">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h2 id="market-rule-editor-title" class="h5 fw-bold mb-0">
+                        @(_editingMarketRule.Id == 0 ? "Add market / regulatory rule" : "Edit market / regulatory rule")
+                    </h2>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelMarketRuleEdit">Cancel</button>
+                </div>
+
+                @if (_validationErrors.Count > 0)
+                {
+                    <div class="alert alert-danger py-2 small">
+                        <ul class="mb-0">@foreach (var err in _validationErrors) { <li>@err</li> }</ul>
+                    </div>
+                }
+
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="mr-country">Country</label>
+                        <select id="mr-country" class="form-select" @bind="_editingMarketRule.CountryId" @bind:after="OnMarketRuleCountryChanged">
+                            <option value="">All countries</option>
+                            @foreach (var c in _countries)
+                            {
+                                <option value="@c.Id">@c.CountryName_EN</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="mr-exchange">Exchange</label>
+                        <select id="mr-exchange" class="form-select" @bind="_editingMarketRule.ExchangeId" @bind:after="OnMarketRuleExchangeChanged">
+                            <option value="">All exchanges</option>
+                            @foreach (var e in FilteredExchanges(_editingMarketRule.CountryId))
+                            {
+                                <option value="@e.Id">@e.ExchangeName_EN</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="mr-market">Market / Board</label>
+                        <select id="mr-market" class="form-select" @bind="_editingMarketRule.MarketId">
+                            <option value="">All markets on exchange</option>
+                            @foreach (var m in FilteredMarkets(_editingMarketRule.ExchangeId))
+                            {
+                                <option value="@m.Id">@m.MarketName_EN</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="mr-label">Charge Label <span class="text-danger">*</span></label>
+                        <input id="mr-label" type="text" class="form-control" maxlength="200" placeholder="e.g. Clearing fee, Stamp duty, SEC Section 31" @bind="_editingMarketRule.Label" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="mr-code">Rule Identifier <span class="text-danger">*</span></label>
+                        <input id="mr-code" type="text" class="form-control text-uppercase" maxlength="50" placeholder="e.g. CLEARING, STAMP, SEC, TAF" @bind="_editingMarketRule.RuleCode" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="mr-currency">Currency <span class="text-danger">*</span></label>
+                        <select id="mr-currency" class="form-select" @bind="_editingMarketRule.CurrencyCode">
+                            @foreach (var curr in _currencies)
+                            {
+                                <option value="@curr.Code">@curr.Code — @curr.Name_EN</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="mr-basis">Calculation Method <span class="text-danger">*</span></label>
+                        <select id="mr-basis" class="form-select" @bind="_editingMarketRule.Basis">
+                            <option value="@TradeCostBasis.TradeValuePercent">Percentage of trade value (%)</option>
+                            <option value="@TradeCostBasis.PerUnit">Per share / unit</option>
+                            <option value="@TradeCostBasis.FixedAmount">Fixed amount</option>
+                            <option value="@TradeCostBasis.PerTradeValueBlock">Per trade-value block (rounded up)</option>
+                            <option value="@TradeCostBasis.DependentLinePercent">Percentage of another fee line (%)</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="mr-rate">Rate or Amount <span class="text-danger">*</span></label>
+                        <input id="mr-rate" type="number" class="form-control" min="0" step="0.000001" @bind="_editingMarketRule.RateOrAmount" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold">Applies To Side <span class="text-danger">*</span></label>
+                        <div class="d-flex gap-3 pt-1">
+                            @foreach (var sideOption in Enum.GetValues<TradeRuleSide>())
+                            {
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="mr-side" id="mr-side-@sideOption"
+                                           checked="@(_editingMarketRule.AppliesTo == sideOption)"
+                                           @onchange="() => _editingMarketRule.AppliesTo = sideOption" />
+                                    <label class="form-check-label small" for="mr-side-@sideOption">@SideLabel(sideOption)</label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold" for="mr-min">Minimum (optional)</label>
+                        <input id="mr-min" type="number" class="form-control" min="0" step="0.01" @bind="_editingMarketRule.Minimum" />
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold" for="mr-max">Maximum / Cap (optional)</label>
+                        <input id="mr-max" type="number" class="form-control" min="0" step="0.01" @bind="_editingMarketRule.Maximum" />
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold" for="mr-rounding">Rounding</label>
+                        <select id="mr-rounding" class="form-select" @bind="_editingMarketRule.Rounding">
+                            <option value="@TradeCostRounding.NearestCent">Nearest cent</option>
+                            <option value="@TradeCostRounding.UpToCent">Round up to cent</option>
+                            <option value="@TradeCostRounding.UpToWholeCurrencyUnit">Round up to whole unit</option>
+                            <option value="@TradeCostRounding.NearestWholeCurrencyUnit">Nearest whole unit</option>
+                            <option value="@TradeCostRounding.None">No rounding</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold" for="mr-sort">Display Order</label>
+                        <input id="mr-sort" type="number" class="form-control" @bind="_editingMarketRule.SortOrder" />
+                    </div>
+
+                    @if (_editingMarketRule.Basis == TradeCostBasis.DependentLinePercent)
+                    {
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-semibold" for="mr-dep">Base Fee Identifier <span class="text-danger">*</span></label>
+                            <input id="mr-dep" type="text" class="form-control text-uppercase" maxlength="50" placeholder="e.g. BROKERAGE" @bind="_editingMarketRule.DependsOnRuleCode" />
+                        </div>
+                    }
+                    @if (_editingMarketRule.Basis == TradeCostBasis.PerTradeValueBlock)
+                    {
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-semibold" for="mr-block">Block Size <span class="text-danger">*</span></label>
+                            <input id="mr-block" type="number" class="form-control" min="1" step="1" placeholder="e.g. 1000" @bind="_editingMarketRule.BlockSize" />
+                        </div>
+                    }
+
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold" for="mr-from">Effective From <span class="text-danger">*</span></label>
+                        <input id="mr-from" type="date" class="form-control" value="@_editingMarketRule.EffectiveFrom.ToString("yyyy-MM-dd")"
+                               @onchange="e => { if (DateOnly.TryParse(e.Value?.ToString(), out var d)) _editingMarketRule.EffectiveFrom = d; }" />
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold" for="mr-to">Effective To (optional)</label>
+                        <input id="mr-to" type="date" class="form-control" value="@(_editingMarketRule.EffectiveTo?.ToString("yyyy-MM-dd") ?? "")"
+                               @onchange="e => _editingMarketRule.EffectiveTo = DateOnly.TryParse(e.Value?.ToString(), out var d) ? d : null" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-semibold" for="mr-source">Source Reference <span class="text-danger">*</span></label>
+                        <input id="mr-source" type="text" class="form-control" maxlength="300" placeholder="e.g. Bursa Malaysia Fee Schedule / SEC Fee Advisory" @bind="_editingMarketRule.SourceReference" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-semibold" for="mr-url">Source URL (recommended)</label>
+                        <input id="mr-url" type="url" class="form-control" maxlength="1000" placeholder="https://..." @bind="_editingMarketRule.SourceUrl" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-semibold" for="mr-notes">Notes (optional)</label>
+                        <input id="mr-notes" type="text" class="form-control" @bind="_editingMarketRule.Notes" />
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input id="mr-active" class="form-check-input" type="checkbox" @bind="_editingMarketRule.IsActive" />
+                            <label class="form-check-label small" for="mr-active">Active</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-3">
+                    <button type="button" class="btn btn-light border btn-sm" @onclick="CancelMarketRuleEdit">Cancel</button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="SaveMarketRuleAsync" disabled="@_isSaving">Save Market Rule</button>
+                </div>
+            </section>
+        }
+
+        @* 3. Broker Plan Editor *@
+        @if (_editingBrokerPlan is not null)
+        {
+            <section class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4" aria-labelledby="broker-plan-editor-title">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h2 id="broker-plan-editor-title" class="h5 fw-bold mb-0">
+                        @(_editingBrokerPlan.Id == 0 ? "Add broker / platform fee plan" : "Edit broker / platform fee plan")
+                    </h2>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelBrokerPlanEdit">Cancel</button>
+                </div>
+
+                @if (_validationErrors.Count > 0)
+                {
+                    <div class="alert alert-danger py-2 small">
+                        <ul class="mb-0">@foreach (var err in _validationErrors) { <li>@err</li> }</ul>
+                    </div>
+                }
+
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="bp-name">Plan Name <span class="text-danger">*</span></label>
+                        <input id="bp-name" type="text" class="form-control" maxlength="150" placeholder="e.g. HLeBroking Value Trade" @bind="_editingBrokerPlan.DisplayName" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="bp-code">Plan Code <span class="text-danger">*</span></label>
+                        <input id="bp-code" type="text" class="form-control text-uppercase" maxlength="64" placeholder="e.g. HLE_VALUE" @bind="_editingBrokerPlan.ProfileCode" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="bp-currency">Currency <span class="text-danger">*</span></label>
+                        <select id="bp-currency" class="form-select" @bind="_editingBrokerPlan.CurrencyCode">
+                            @foreach (var curr in _currencies)
+                            {
+                                <option value="@curr.Code">@curr.Code — @curr.Name_EN</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="bp-country">Country (optional)</label>
+                        <select id="bp-country" class="form-select" @bind="_editingBrokerPlan.CountryId">
+                            <option value="">Any country</option>
+                            @foreach (var c in _countries)
+                            {
+                                <option value="@c.Id">@c.CountryName_EN</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="bp-from">Effective From <span class="text-danger">*</span></label>
+                        <input id="bp-from" type="date" class="form-control" value="@_editingBrokerPlan.EffectiveFrom.ToString("yyyy-MM-dd")"
+                               @onchange="e => { if (DateOnly.TryParse(e.Value?.ToString(), out var d)) _editingBrokerPlan.EffectiveFrom = d; }" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold" for="bp-to">Effective To (optional)</label>
+                        <input id="bp-to" type="date" class="form-control" value="@(_editingBrokerPlan.EffectiveTo?.ToString("yyyy-MM-dd") ?? "")"
+                               @onchange="e => _editingBrokerPlan.EffectiveTo = DateOnly.TryParse(e.Value?.ToString(), out var d) ? d : null" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-semibold" for="bp-source">Source Reference (recommended)</label>
+                        <input id="bp-source" type="text" class="form-control" maxlength="300" placeholder="e.g. Broker published fee schedule" @bind="_editingBrokerPlan.SourceReference" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-semibold" for="bp-url">Source URL (recommended)</label>
+                        <input id="bp-url" type="url" class="form-control" maxlength="1000" placeholder="https://..." @bind="_editingBrokerPlan.SourceUrl" />
+                    </div>
+                </div>
+
+                @* Market Charge Treatments *@
+                <div class="border rounded-3 p-3 mb-3 bg-light">
+                    <h3 class="h6 fw-bold mb-1">Market Charge Treatments</h3>
+                    <p class="small text-muted mb-2">
+                        <strong>Pass through:</strong> Member pays the market rule as configured.
+                        <strong>Absorbed:</strong> Broker absorbs the charge (omitted from estimate).
+                        <strong>Custom:</strong> Broker applies a custom rate/amount instead.
+                    </p>
+                    @for (var i = 0; i < _editingPlanOverrides.Count; i++)
+                    {
+                        var ov = _editingPlanOverrides[i];
+                        <div class="row g-2 align-items-end mb-2">
+                            <div class="col-12 col-md-3">
+                                <label class="form-label small">Market Rule Code</label>
+                                <input type="text" class="form-control form-control-sm text-uppercase" @bind="ov.MarketRuleCode" />
+                            </div>
+                            <div class="col-12 col-md-3">
+                                <label class="form-label small">Treatment</label>
+                                <select class="form-select form-select-sm" @bind="ov.Treatment">
+                                    <option value="@MarketChargeTreatment.PassThrough">Pass through</option>
+                                    <option value="@MarketChargeTreatment.Absorbed">Absorbed</option>
+                                    <option value="@MarketChargeTreatment.Custom">Custom</option>
+                                </select>
+                            </div>
+                            @if (ov.Treatment == MarketChargeTreatment.Custom)
+                            {
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label small">Custom Amount/Rate</label>
+                                    <input type="number" class="form-control form-control-sm" min="0" step="0.0001" @bind="ov.CustomRateOrAmount" />
+                                </div>
+                            }
+                            <div class="col-12 col-md-3">
+                                <input type="text" class="form-control form-control-sm" placeholder="Explanation (optional)" @bind="ov.Explanation" />
+                            </div>
+                        </div>
+                    }
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="AddPlanOverride">
+                        <i class="ti ti-plus me-1"></i>Add market charge treatment
+                    </button>
+                </div>
+
+                @* Broker Plan Rules (Routes & Tiers) *@
+                <div class="border rounded-3 p-3 mb-3 bg-light">
+                    <h3 class="h6 fw-bold mb-1">Broker Commission Rules (Routes &amp; Value Tiers)</h3>
+                    @for (var i = 0; i < _editingPlanRules.Count; i++)
+                    {
+                        var pr = _editingPlanRules[i];
+                        <div class="row g-2 align-items-end mb-2 pb-2 border-bottom">
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small">Route Code</label>
+                                <input type="text" class="form-control form-control-sm text-uppercase" placeholder="Optional" @bind="pr.RouteCode" />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small">Route Label</label>
+                                <input type="text" class="form-control form-control-sm" placeholder="e.g. Cash-upfront" @bind="pr.RouteLabel" />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small">Label</label>
+                                <input type="text" class="form-control form-control-sm" @bind="pr.Label" />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small">Rate / Amount</label>
+                                <input type="number" class="form-control form-control-sm" min="0" step="0.0001" @bind="pr.RateOrAmount" />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small">Min Fee</label>
+                                <input type="number" class="form-control form-control-sm" min="0" step="0.01" @bind="pr.Minimum" />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small">Max Trade Value</label>
+                                <input type="number" class="form-control form-control-sm" min="0" step="0.01" @bind="pr.MaxTradeValue" />
+                            </div>
+                        </div>
+                    }
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="AddPlanRule">
+                        <i class="ti ti-plus me-1"></i>Add commission rule / tier
+                    </button>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-light border btn-sm" @onclick="CancelBrokerPlanEdit">Cancel</button>
+                    <button type="button" class="btn btn-primary btn-sm" @onclick="SaveBrokerPlanAsync" disabled="@_isSaving">Save Broker Plan</button>
+                </div>
+            </section>
+        }
+
+        @* 4. Existing Market Rules Table *@
+        <section class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4">
+            <h2 class="h6 fw-bold text-dark mb-3">Market &amp; regulatory fee rules (@_marketRules.Count)</h2>
+            @if (_marketRules.Count == 0)
+            {
+                <p class="text-muted small mb-0">No market trade fee rules configured yet.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Label</th>
+                                <th>Identifier</th>
+                                <th>Currency</th>
+                                <th>Method</th>
+                                <th>Side</th>
+                                <th>Effective</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var rule in _marketRules)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">@rule.Label</td>
+                                    <td><code>@rule.RuleCode</code></td>
+                                    <td>@rule.CurrencyCode</td>
+                                    <td>@rule.Basis (@rule.RateOrAmount.ToString("0.######"))</td>
+                                    <td>@SideLabel(rule.AppliesTo)</td>
+                                    <td>@rule.EffectiveFrom.ToString("yyyy-MM-dd") @(rule.EffectiveTo.HasValue ? $"→ {rule.EffectiveTo:yyyy-MM-dd}" : "→ Present")</td>
+                                    <td><span class="badge @(rule.IsActive ? "bg-success-subtle text-success-emphasis" : "bg-secondary-subtle text-secondary-emphasis")">@(rule.IsActive ? "Active" : "Inactive")</span></td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => EditMarketRule(rule)">Edit</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        @* 5. Existing Broker Plans Table *@
+        <section class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+            <h2 class="h6 fw-bold text-dark mb-3">Broker &amp; platform fee plans (@_brokerPlans.Count)</h2>
+            @if (_brokerPlans.Count == 0)
+            {
+                <p class="text-muted small mb-0">No broker fee plans configured yet.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Plan Name</th>
+                                <th>Code</th>
+                                <th>Currency</th>
+                                <th>Rules</th>
+                                <th>Treatments</th>
+                                <th>Effective</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var plan in _brokerPlans)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">@plan.DisplayName</td>
+                                    <td><code>@plan.ProfileCode</code></td>
+                                    <td>@plan.CurrencyCode</td>
+                                    <td>@plan.PlanRules.Count</td>
+                                    <td>@plan.MarketChargeOverrides.Count</td>
+                                    <td>@plan.EffectiveFrom.ToString("yyyy-MM-dd") @(plan.EffectiveTo.HasValue ? $"→ {plan.EffectiveTo:yyyy-MM-dd}" : "→ Present")</td>
+                                    <td><span class="badge @(plan.IsActive ? "bg-success-subtle text-success-emphasis" : "bg-secondary-subtle text-secondary-emphasis")">@(plan.IsActive ? "Active" : "Inactive")</span></td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => EditBrokerPlan(plan)">Edit</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+</main>
+
+@code {
+    private List<Country> _countries = [];
+    private List<Exchange> _exchanges = [];
+    private List<Market> _markets = [];
+    private List<Currency> _currencies = [];
+    private List<MarketTradeFeeRuleEntity> _marketRules = [];
+    private List<BrokerFeePlanEntity> _brokerPlans = [];
+    private List<ScheduleCoverageRow> _coverageRows = [];
+
+    private MarketTradeFeeRuleEntity? _editingMarketRule;
+    private BrokerFeePlanEntity? _editingBrokerPlan;
+    private List<BrokerFeePlanRuleEntity> _editingPlanRules = [];
+    private List<BrokerFeePlanMarketOverrideEntity> _editingPlanOverrides = [];
+
+    private readonly List<string> _validationErrors = [];
+    private string? _statusMessage;
+    private string _statusClass = "success";
+    private string? _loadError;
+    private bool _isSaving;
+
+    protected override async Task OnInitializedAsync() => await LoadDataAsync();
+
+    private async Task LoadDataAsync()
+    {
+        try
+        {
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+            _countries = await db.Countries.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.CountryName_EN).ToListAsync();
+            _exchanges = await db.Exchanges.AsNoTracking().Where(e => e.IsActive).OrderBy(e => e.ExchangeName_EN).ToListAsync();
+            _markets = await db.Markets.AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.MarketName_EN).ToListAsync();
+            _currencies = await db.Currencies.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Code).ToListAsync();
+            _marketRules = await db.MarketTradeFeeRules.AsNoTracking().OrderBy(r => r.CurrencyCode).ThenBy(r => r.SortOrder).ToListAsync();
+            _brokerPlans = await db.BrokerFeePlans.AsNoTracking()
+                .Include(p => p.PlanRules)
+                .Include(p => p.MarketChargeOverrides)
+                .AsSplitQuery()
+                .OrderBy(p => p.DisplayName)
+                .ToListAsync();
+
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            _coverageRows = (
+                from m in _markets
+                join e in _exchanges on m.ExchangeId equals e.Id
+                join c in _countries on e.CountryId equals c.Id
+                select new ScheduleCoverageRow(
+                    c.CountryName_EN,
+                    e.ExchangeName_EN,
+                    m.MarketName_EN,
+                    c.DefaultCurrencyCode,
+                    _marketRules.Count(r => r.IsActive
+                        && r.EffectiveFrom <= today
+                        && (!r.EffectiveTo.HasValue || r.EffectiveTo.Value >= today)
+                        && (!r.CountryId.HasValue || r.CountryId == c.Id)
+                        && (!r.ExchangeId.HasValue || r.ExchangeId == e.Id)
+                        && (!r.MarketId.HasValue || r.MarketId == m.Id)),
+                    _brokerPlans.Count(p => p.IsActive
+                        && p.EffectiveFrom <= today
+                        && (!p.EffectiveTo.HasValue || p.EffectiveTo.Value >= today)
+                        && (!p.CountryId.HasValue || p.CountryId == c.Id)
+                        && (!p.ExchangeId.HasValue || p.ExchangeId == e.Id)
+                        && (!p.MarketId.HasValue || p.MarketId == m.Id))))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            _loadError = $"Unable to load trade fee schedules: {ex.Message}";
+        }
+    }
+
+    private IEnumerable<Exchange> FilteredExchanges(int? countryId) =>
+        countryId.HasValue ? _exchanges.Where(e => e.CountryId == countryId.Value) : _exchanges;
+
+    private IEnumerable<Market> FilteredMarkets(int? exchangeId) =>
+        exchangeId.HasValue ? _markets.Where(m => m.ExchangeId == exchangeId.Value) : _markets;
+
+    private void OnMarketRuleCountryChanged()
+    {
+        if (_editingMarketRule is not null)
+        {
+            _editingMarketRule.ExchangeId = null;
+            _editingMarketRule.MarketId = null;
+            var country = _countries.FirstOrDefault(c => c.Id == _editingMarketRule.CountryId);
+            if (country is not null)
+            {
+                _editingMarketRule.CurrencyCode = country.DefaultCurrencyCode;
+            }
+        }
+    }
+
+    private void OnMarketRuleExchangeChanged()
+    {
+        if (_editingMarketRule is not null)
+        {
+            _editingMarketRule.MarketId = null;
+        }
+    }
+
+    private void StartNewMarketRule()
+    {
+        _validationErrors.Clear();
+        _editingBrokerPlan = null;
+        _editingMarketRule = new MarketTradeFeeRuleEntity
+        {
+            RuleCode = "",
+            Label = "",
+            CurrencyCode = _currencies.FirstOrDefault()?.Code ?? "MYR",
+            EffectiveFrom = DateOnly.FromDateTime(DateTime.Today),
+            SourceReference = "",
+            IsActive = true
+        };
+    }
+
+    private void EditMarketRule(MarketTradeFeeRuleEntity rule)
+    {
+        _validationErrors.Clear();
+        _editingBrokerPlan = null;
+        _editingMarketRule = new MarketTradeFeeRuleEntity
+        {
+            Id = rule.Id,
+            RuleCode = rule.RuleCode,
+            Label = rule.Label,
+            CountryId = rule.CountryId,
+            ExchangeId = rule.ExchangeId,
+            MarketId = rule.MarketId,
+            CurrencyCode = rule.CurrencyCode,
+            SecurityType = rule.SecurityType,
+            Basis = rule.Basis,
+            RateOrAmount = rule.RateOrAmount,
+            AppliesTo = rule.AppliesTo,
+            Minimum = rule.Minimum,
+            Maximum = rule.Maximum,
+            Rounding = rule.Rounding,
+            DependsOnRuleCode = rule.DependsOnRuleCode,
+            BlockSize = rule.BlockSize,
+            EffectiveFrom = rule.EffectiveFrom,
+            EffectiveTo = rule.EffectiveTo,
+            SortOrder = rule.SortOrder,
+            IsActive = rule.IsActive,
+            SourceReference = rule.SourceReference,
+            SourceUrl = rule.SourceUrl,
+            Notes = rule.Notes
+        };
+    }
+
+    private void CancelMarketRuleEdit() => _editingMarketRule = null;
+
+    private async Task SaveMarketRuleAsync()
+    {
+        if (_editingMarketRule is null) return;
+        _validationErrors.Clear();
+
+        if (string.IsNullOrWhiteSpace(_editingMarketRule.Label)) _validationErrors.Add("Charge label is required.");
+        if (string.IsNullOrWhiteSpace(_editingMarketRule.RuleCode)) _validationErrors.Add("Rule identifier is required.");
+        if (string.IsNullOrWhiteSpace(_editingMarketRule.SourceReference)) _validationErrors.Add("Source reference is required.");
+        if (_editingMarketRule.EffectiveTo.HasValue && _editingMarketRule.EffectiveTo < _editingMarketRule.EffectiveFrom)
+            _validationErrors.Add("Effective To date cannot precede Effective From.");
+        if (_editingMarketRule.Minimum.HasValue && _editingMarketRule.Maximum.HasValue && _editingMarketRule.Minimum > _editingMarketRule.Maximum)
+            _validationErrors.Add("Minimum cannot exceed maximum.");
+        if (_validationErrors.Count > 0) return;
+
+        _isSaving = true;
+        try
+        {
+            var userId = await GetCurrentUserIdAsync();
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+            if (_editingMarketRule.Id == 0)
+            {
+                _editingMarketRule.RuleCode = _editingMarketRule.RuleCode.Trim().ToUpperInvariant();
+                _editingMarketRule.Label = _editingMarketRule.Label.Trim();
+                _editingMarketRule.SourceReference = _editingMarketRule.SourceReference.Trim();
+                _editingMarketRule.CreatedByUserId = userId;
+                _editingMarketRule.CreatedAt = DateTimeOffset.UtcNow;
+                db.MarketTradeFeeRules.Add(_editingMarketRule);
+            }
+            else
+            {
+                var existing = await db.MarketTradeFeeRules.SingleAsync(r => r.Id == _editingMarketRule.Id);
+                existing.RuleCode = _editingMarketRule.RuleCode.Trim().ToUpperInvariant();
+                existing.Label = _editingMarketRule.Label.Trim();
+                existing.CountryId = _editingMarketRule.CountryId;
+                existing.ExchangeId = _editingMarketRule.ExchangeId;
+                existing.MarketId = _editingMarketRule.MarketId;
+                existing.CurrencyCode = _editingMarketRule.CurrencyCode;
+                existing.Basis = _editingMarketRule.Basis;
+                existing.RateOrAmount = _editingMarketRule.RateOrAmount;
+                existing.AppliesTo = _editingMarketRule.AppliesTo;
+                existing.Minimum = _editingMarketRule.Minimum;
+                existing.Maximum = _editingMarketRule.Maximum;
+                existing.Rounding = _editingMarketRule.Rounding;
+                existing.DependsOnRuleCode = string.IsNullOrWhiteSpace(_editingMarketRule.DependsOnRuleCode) ? null : _editingMarketRule.DependsOnRuleCode.Trim().ToUpperInvariant();
+                existing.BlockSize = _editingMarketRule.BlockSize;
+                existing.EffectiveFrom = _editingMarketRule.EffectiveFrom;
+                existing.EffectiveTo = _editingMarketRule.EffectiveTo;
+                existing.SortOrder = _editingMarketRule.SortOrder;
+                existing.IsActive = _editingMarketRule.IsActive;
+                existing.SourceReference = _editingMarketRule.SourceReference.Trim();
+                existing.SourceUrl = _editingMarketRule.SourceUrl;
+                existing.Notes = _editingMarketRule.Notes;
+                existing.ModifiedByUserId = userId;
+                existing.ModifiedAt = DateTimeOffset.UtcNow;
+            }
+
+            await db.SaveChangesAsync();
+            _editingMarketRule = null;
+            _statusClass = "success";
+            _statusMessage = "Market fee rule saved.";
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusClass = "danger";
+            _statusMessage = $"Unable to save market fee rule: {ex.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void StartNewBrokerPlan()
+    {
+        _validationErrors.Clear();
+        _editingMarketRule = null;
+        _editingBrokerPlan = new BrokerFeePlanEntity
+        {
+            ProfileCode = "",
+            DisplayName = "",
+            CurrencyCode = _currencies.FirstOrDefault()?.Code ?? "MYR",
+            EffectiveFrom = DateOnly.FromDateTime(DateTime.Today),
+            IsActive = true
+        };
+        _editingPlanRules = [new BrokerFeePlanRuleEntity { RuleCode = "BROKERAGE", Label = "Brokerage", Basis = TradeCostBasis.TradeValuePercent }];
+        _editingPlanOverrides = [];
+    }
+
+    private void EditBrokerPlan(BrokerFeePlanEntity plan)
+    {
+        _validationErrors.Clear();
+        _editingMarketRule = null;
+        _editingBrokerPlan = new BrokerFeePlanEntity
+        {
+            Id = plan.Id,
+            ProfileCode = plan.ProfileCode,
+            DisplayName = plan.DisplayName,
+            CountryId = plan.CountryId,
+            ExchangeId = plan.ExchangeId,
+            MarketId = plan.MarketId,
+            CurrencyCode = plan.CurrencyCode,
+            EffectiveFrom = plan.EffectiveFrom,
+            EffectiveTo = plan.EffectiveTo,
+            IsActive = plan.IsActive,
+            SourceReference = plan.SourceReference,
+            SourceUrl = plan.SourceUrl,
+            Notes = plan.Notes
+        };
+        _editingPlanRules = plan.PlanRules.Select(r => new BrokerFeePlanRuleEntity
+        {
+            RouteCode = r.RouteCode,
+            RouteLabel = r.RouteLabel,
+            RuleCode = r.RuleCode,
+            Label = r.Label,
+            Basis = r.Basis,
+            RateOrAmount = r.RateOrAmount,
+            AppliesTo = r.AppliesTo,
+            Minimum = r.Minimum,
+            Maximum = r.Maximum,
+            Rounding = r.Rounding,
+            MinTradeValue = r.MinTradeValue,
+            MaxTradeValue = r.MaxTradeValue,
+            SortOrder = r.SortOrder
+        }).ToList();
+        _editingPlanOverrides = plan.MarketChargeOverrides.Select(o => new BrokerFeePlanMarketOverrideEntity
+        {
+            MarketRuleCode = o.MarketRuleCode,
+            Treatment = o.Treatment,
+            CustomBasis = o.CustomBasis ?? TradeCostBasis.FixedAmount,
+            CustomRateOrAmount = o.CustomRateOrAmount,
+            Explanation = o.Explanation
+        }).ToList();
+    }
+
+    private void CancelBrokerPlanEdit() => _editingBrokerPlan = null;
+    private void AddPlanRule() => _editingPlanRules.Add(new BrokerFeePlanRuleEntity { RuleCode = "BROKERAGE", Label = "Brokerage" });
+    private void AddPlanOverride() => _editingPlanOverrides.Add(new BrokerFeePlanMarketOverrideEntity { MarketRuleCode = "SEC", Treatment = MarketChargeTreatment.PassThrough, CustomBasis = TradeCostBasis.FixedAmount });
+
+    private async Task SaveBrokerPlanAsync()
+    {
+        if (_editingBrokerPlan is null) return;
+        _validationErrors.Clear();
+        if (string.IsNullOrWhiteSpace(_editingBrokerPlan.DisplayName)) _validationErrors.Add("Plan name is required.");
+        if (string.IsNullOrWhiteSpace(_editingBrokerPlan.ProfileCode)) _validationErrors.Add("Plan code is required.");
+        if (_validationErrors.Count > 0) return;
+
+        _isSaving = true;
+        try
+        {
+            var userId = await GetCurrentUserIdAsync();
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+
+            BrokerFeePlanEntity entity;
+            if (_editingBrokerPlan.Id == 0)
+            {
+                entity = new BrokerFeePlanEntity
+                {
+                    ProfileCode = _editingBrokerPlan.ProfileCode.Trim().ToUpperInvariant(),
+                    DisplayName = _editingBrokerPlan.DisplayName.Trim(),
+                    CountryId = _editingBrokerPlan.CountryId,
+                    CurrencyCode = _editingBrokerPlan.CurrencyCode,
+                    EffectiveFrom = _editingBrokerPlan.EffectiveFrom,
+                    EffectiveTo = _editingBrokerPlan.EffectiveTo,
+                    IsActive = _editingBrokerPlan.IsActive,
+                    SourceReference = _editingBrokerPlan.SourceReference,
+                    SourceUrl = _editingBrokerPlan.SourceUrl,
+                    CreatedByUserId = userId,
+                    CreatedAt = DateTimeOffset.UtcNow
+                };
+                db.BrokerFeePlans.Add(entity);
+            }
+            else
+            {
+                entity = await db.BrokerFeePlans
+                    .Include(p => p.PlanRules)
+                    .Include(p => p.MarketChargeOverrides)
+                    .AsSplitQuery()
+                    .SingleAsync(p => p.Id == _editingBrokerPlan.Id);
+                entity.ProfileCode = _editingBrokerPlan.ProfileCode.Trim().ToUpperInvariant();
+                entity.DisplayName = _editingBrokerPlan.DisplayName.Trim();
+                entity.CountryId = _editingBrokerPlan.CountryId;
+                entity.CurrencyCode = _editingBrokerPlan.CurrencyCode;
+                entity.EffectiveFrom = _editingBrokerPlan.EffectiveFrom;
+                entity.EffectiveTo = _editingBrokerPlan.EffectiveTo;
+                entity.IsActive = _editingBrokerPlan.IsActive;
+                entity.SourceReference = _editingBrokerPlan.SourceReference;
+                entity.SourceUrl = _editingBrokerPlan.SourceUrl;
+                entity.ModifiedByUserId = userId;
+                entity.ModifiedAt = DateTimeOffset.UtcNow;
+                entity.PlanRules.Clear();
+                entity.MarketChargeOverrides.Clear();
+            }
+
+            foreach (var r in _editingPlanRules.Where(x => !string.IsNullOrWhiteSpace(x.Label)))
+            {
+                entity.PlanRules.Add(new BrokerFeePlanRuleEntity
+                {
+                    RouteCode = string.IsNullOrWhiteSpace(r.RouteCode) ? null : r.RouteCode.Trim().ToUpperInvariant(),
+                    RouteLabel = string.IsNullOrWhiteSpace(r.RouteLabel) ? null : r.RouteLabel.Trim(),
+                    RuleCode = string.IsNullOrWhiteSpace(r.RuleCode) ? "BROKERAGE" : r.RuleCode.Trim().ToUpperInvariant(),
+                    Label = r.Label.Trim(),
+                    Basis = r.Basis,
+                    RateOrAmount = r.RateOrAmount,
+                    AppliesTo = r.AppliesTo,
+                    Minimum = r.Minimum,
+                    Maximum = r.Maximum,
+                    Rounding = r.Rounding,
+                    MinTradeValue = r.MinTradeValue,
+                    MaxTradeValue = r.MaxTradeValue,
+                    SortOrder = r.SortOrder
+                });
+            }
+
+            foreach (var o in _editingPlanOverrides.Where(x => !string.IsNullOrWhiteSpace(x.MarketRuleCode)))
+            {
+                entity.MarketChargeOverrides.Add(new BrokerFeePlanMarketOverrideEntity
+                {
+                    MarketRuleCode = o.MarketRuleCode.Trim().ToUpperInvariant(),
+                    Treatment = o.Treatment,
+                    CustomBasis = o.Treatment == MarketChargeTreatment.Custom ? (o.CustomBasis ?? TradeCostBasis.FixedAmount) : null,
+                    CustomRateOrAmount = o.Treatment == MarketChargeTreatment.Custom ? o.CustomRateOrAmount : null,
+                    Explanation = o.Explanation
+                });
+            }
+
+            await db.SaveChangesAsync();
+            _editingBrokerPlan = null;
+            _statusClass = "success";
+            _statusMessage = "Broker fee plan saved.";
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusClass = "danger";
+            _statusMessage = $"Unable to save broker plan: {ex.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task<string?> GetCurrentUserIdAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        return authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    }
+
+    private static string SideLabel(TradeRuleSide side) => side switch
+    {
+        TradeRuleSide.Both => "Buy & sell",
+        TradeRuleSide.Buy => "Buy only",
+        TradeRuleSide.Sell => "Sell only",
+        _ => side.ToString()
+    };
+
+    private sealed record ScheduleCoverageRow(
+        string CountryName,
+        string ExchangeName,
+        string MarketName,
+        string CurrencyCode,
+        int ActiveMarketRuleCount,
+        int ActiveBrokerPlanCount);
+}

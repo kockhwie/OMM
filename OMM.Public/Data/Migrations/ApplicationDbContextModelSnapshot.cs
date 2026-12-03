@@ -340,75 +340,188 @@ namespace OMM.Public.Data.Migrations
                     b.ToTable("Burden", (string)null);
                 });
 
-            modelBuilder.Entity("OMM.Public.Data.Entities.Currency", b =>
+            modelBuilder.Entity("OMM.Public.Data.Entities.DividendReceiptComponentEntity", b =>
                 {
-                    b.Property<int>("Id")
+                    b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
+                        .HasColumnType("uuid");
 
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<string>("AppliedMethodCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
-                    b.Property<string>("Code")
+                    b.Property<decimal?>("AppliedRatePercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<string>("AppliedTaxRuleSnapshotJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("ComponentTypeCode")
                         .IsRequired()
-                        .HasMaxLength(3)
-                        .HasColumnType("character varying(3)");
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DisplayLabel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("DividendDistributionComponentId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("DividendReceiptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("DividendTaxTreatmentRuleId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("GrossAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("GrossAmountPerShare")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("Name_EN")
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TaxCategoryCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<decimal>("TaxWithheldAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
+                    b.HasIndex("DividendDistributionComponentId");
+
+                    b.HasIndex("DividendTaxTreatmentRuleId");
+
+                    b.HasIndex("UserId", "Id")
                         .IsUnique();
 
-                    b.ToTable("Currency", (string)null);
+                    b.HasIndex("UserId", "IsDeleted");
 
-                    b.HasData(
-                        new
+                    b.HasIndex("UserId", "DividendReceiptId", "SortOrder");
+
+                    b.ToTable("DividendReceiptComponent", null, t =>
                         {
-                            Id = 1,
-                            Code = "MYR",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            IsActive = true,
-                            IsDeleted = false,
-                            Name_EN = "Malaysian Ringgit"
-                        },
-                        new
+                            t.HasCheckConstraint("CK_DividendReceiptComponent_Amounts", "\"GrossAmountPerShare\" >= 0 AND \"GrossAmount\" >= 0 AND \"TaxWithheldAmount\" >= 0 AND \"NetAmount\" >= 0 AND \"GrossAmount\" = \"TaxWithheldAmount\" + \"NetAmount\"");
+
+                            t.HasCheckConstraint("CK_DividendReceiptComponent_Rate", "\"AppliedRatePercent\" IS NULL OR (\"AppliedRatePercent\" >= 0 AND \"AppliedRatePercent\" <= 100)");
+                        });
+                });
+
+            modelBuilder.Entity("OMM.Public.Data.Entities.DividendReceiptEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("DividendDistributionId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("ExDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("GrossAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly>("PaymentDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("RecordDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("SharesAtRecordDate")
+                        .HasPrecision(20, 8)
+                        .HasColumnType("numeric(20,8)");
+
+                    b.Property<int>("StockId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("TaxWithheldAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DividendDistributionId");
+
+                    b.HasIndex("StockId");
+
+                    b.HasIndex("UserId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "IsDeleted");
+
+                    b.HasIndex("UserId", "StockId", "PaymentDate");
+
+                    b.ToTable("DividendReceipt", null, t =>
                         {
-                            Id = 2,
-                            Code = "SGD",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            IsActive = true,
-                            IsDeleted = false,
-                            Name_EN = "Singapore Dollar"
-                        },
-                        new
-                        {
-                            Id = 3,
-                            Code = "USD",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            IsActive = true,
-                            IsDeleted = false,
-                            Name_EN = "US Dollar"
-                        },
-                        new
-                        {
-                            Id = 4,
-                            Code = "EUR",
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                            IsActive = true,
-                            IsDeleted = false,
-                            Name_EN = "Euro"
+                            t.HasCheckConstraint("CK_DividendReceipt_Amounts", "\"GrossAmount\" >= 0 AND \"TaxWithheldAmount\" >= 0 AND \"NetAmount\" >= 0 AND \"GrossAmount\" = \"TaxWithheldAmount\" + \"NetAmount\"");
+
+                            t.HasCheckConstraint("CK_DividendReceipt_Shares", "\"SharesAtRecordDate\" > 0");
                         });
                 });
 
@@ -1046,6 +1159,245 @@ namespace OMM.Public.Data.Migrations
                     b.HasIndex("UserId", "ReadAt", "DismissedAt");
 
                     b.ToTable("Notification", (string)null);
+                });
+
+            modelBuilder.Entity("OMM.Public.Data.Entities.StockTradeEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AppliedBrokerProfileCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("AppliedBrokerProfileName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<decimal?>("AppliedFxRate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)");
+
+                    b.Property<decimal?>("ConvertedNetAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("FeeEntryMode")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateOnly?>("FxRateDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("FxSourceKind")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("FxSourceReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("FxTargetCurrencyCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<decimal>("GrossTradeAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("MineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NativeCurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<decimal>("NetTradeAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(20, 8)
+                        .HasColumnType("numeric(20,8)");
+
+                    b.Property<Guid?>("ReplacesTradeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int?>("StockId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("TotalFeeAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<DateOnly>("TradeDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MineId");
+
+                    b.HasIndex("ReplacesTradeId");
+
+                    b.HasIndex("StockId");
+
+                    b.HasIndex("UserId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "IsDeleted");
+
+                    b.HasIndex("UserId", "MineId", "TradeDate");
+
+                    b.HasIndex("UserId", "Status", "TradeDate");
+
+                    b.HasIndex("UserId", "StockId", "TradeDate");
+
+                    b.ToTable("StockTrade", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockTrade_Amounts", "\"UnitPrice\" >= 0 AND \"GrossTradeAmount\" >= 0 AND \"TotalFeeAmount\" >= 0 AND \"NetTradeAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_StockTrade_EntryType", "\"EntryType\" IN ('Buy','Sell','OpeningBalance')");
+
+                            t.HasCheckConstraint("CK_StockTrade_FeeEntryMode", "\"FeeEntryMode\" IN ('Estimated','AdjustedLines','ManualTotal','None')");
+
+                            t.HasCheckConstraint("CK_StockTrade_FxRate", "\"AppliedFxRate\" IS NULL OR \"AppliedFxRate\" > 0");
+
+                            t.HasCheckConstraint("CK_StockTrade_FxSourceKind", "\"FxSourceKind\" IS NULL OR \"FxSourceKind\" IN ('SameCurrency','AdminReference','ManualOverride','ManualEntry','Unavailable')");
+
+                            t.HasCheckConstraint("CK_StockTrade_Quantity", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_StockTrade_Status", "\"Status\" IN ('Active','Voided')");
+                        });
+                });
+
+            modelBuilder.Entity("OMM.Public.Data.Entities.StockTradeFeeLineEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("BasisCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("CopiedRuleSnapshotJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("EstimatedAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsOverridden")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("RateOrAmountSnapshot")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("RuleCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("StockTradeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "IsDeleted");
+
+                    b.HasIndex("UserId", "StockTradeId", "SortOrder");
+
+                    b.ToTable("StockTradeFeeLine", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockTradeFeeLine_Amounts", "\"Amount\" >= 0 AND (\"EstimatedAmount\" IS NULL OR \"EstimatedAmount\" >= 0)");
+
+                            t.HasCheckConstraint("CK_StockTradeFeeLine_SourceKind", "\"SourceKind\" IN ('Estimated','Overridden','Manual')");
+                        });
                 });
 
             modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallAiAttempt", b =>
@@ -2379,6 +2731,643 @@ namespace OMM.Public.Data.Migrations
                     b.ToTable("DecisionSignalTemplate", (string)null);
                 });
 
+            modelBuilder.Entity("OMM.Shared.Models.Finance.BrokerFeePlanEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CountryId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("ExchangeId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("MarketId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModifiedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProfileCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CountryId");
+
+                    b.HasIndex("ExchangeId");
+
+                    b.HasIndex("MarketId");
+
+                    b.HasIndex("ProfileCode", "EffectiveFrom")
+                        .IsUnique();
+
+                    b.HasIndex("IsActive", "CurrencyCode", "EffectiveFrom", "EffectiveTo");
+
+                    b.ToTable("BrokerFeePlan", "public", t =>
+                        {
+                            t.HasCheckConstraint("CK_BrokerFeePlan_Validity", "\"EffectiveTo\" IS NULL OR \"EffectiveTo\" >= \"EffectiveFrom\"");
+                        });
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.BrokerFeePlanMarketOverrideEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BrokerFeePlanId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CustomAppliesTo")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("CustomBasis")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<decimal?>("CustomBlockSize")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("CustomDependsOnRuleCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("CustomLabel")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal?>("CustomMaximum")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("CustomMinimum")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("CustomRateOrAmount")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("CustomRounding")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Explanation")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("MarketRuleCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Treatment")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BrokerFeePlanId", "MarketRuleCode")
+                        .IsUnique();
+
+                    b.ToTable("BrokerFeePlanMarketOverride", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.BrokerFeePlanRuleEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AppliesTo")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<decimal?>("BlockSize")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<int>("BrokerFeePlanId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DependsOnRuleCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("MaxInclusive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("MaxTradeValue")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("Maximum")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<bool>("MinInclusive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("MinTradeValue")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("Minimum")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("RateOrAmount")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("Rounding")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("RouteCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("RouteLabel")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("RuleCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("SecurityType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BrokerFeePlanId", "SortOrder");
+
+                    b.ToTable("BrokerFeePlanRule", "public", t =>
+                        {
+                            t.HasCheckConstraint("CK_BrokerFeePlanRule_Rate", "\"RateOrAmount\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.DividendDistribution", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("DeclarationDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("ExDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModifiedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("RecordDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SourceName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("StockId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StockId", "ExDate");
+
+                    b.ToTable("DividendDistribution", "public", t =>
+                        {
+                            t.HasCheckConstraint("CK_DividendDistribution_Status", "\"Status\" IN ('Draft','Confirmed','Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.DividendDistributionComponent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ComponentTypeCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("DisplayLabel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("DividendDistributionId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("GrossAmountPerShare")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<DateOnly?>("PaymentDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("TaxCategoryCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DividendDistributionId", "SortOrder");
+
+                    b.ToTable("DividendDistributionComponent", "public", t =>
+                        {
+                            t.HasCheckConstraint("CK_DividendDistributionComponent_GrossAmount", "\"GrossAmountPerShare\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.DividendTaxTreatmentRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CalculationMethodCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<string>("HolderCategoryCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsFinalTax")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("JurisdictionCode")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModifiedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("RatePercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<string>("ResidencyCode")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("RuleParametersJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("TaxCategoryCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<decimal?>("ThresholdAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("ThresholdCurrencyCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "EffectiveFrom", "EffectiveTo");
+
+                    b.HasIndex("JurisdictionCode", "TaxCategoryCode", "HolderCategoryCode", "ResidencyCode", "EffectiveFrom")
+                        .IsUnique();
+
+                    b.ToTable("DividendTaxTreatmentRule", "public", t =>
+                        {
+                            t.HasCheckConstraint("CK_DividendTaxTreatmentRule_Rate", "\"RatePercent\" IS NULL OR (\"RatePercent\" >= 0 AND \"RatePercent\" <= 100)");
+
+                            t.HasCheckConstraint("CK_DividendTaxTreatmentRule_Threshold", "\"ThresholdAmount\" IS NULL OR \"ThresholdAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_DividendTaxTreatmentRule_Validity", "\"EffectiveTo\" IS NULL OR \"EffectiveTo\" >= \"EffectiveFrom\"");
+                        });
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.MarketTradeFeeRuleEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AppliesTo")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<decimal?>("BlockSize")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<int?>("CountryId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DependsOnRuleCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("ExchangeId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("MarketId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Maximum")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("Minimum")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModifiedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("RateOrAmount")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("Rounding")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("RuleCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("SecurityType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CountryId");
+
+                    b.HasIndex("ExchangeId");
+
+                    b.HasIndex("MarketId");
+
+                    b.HasIndex("IsActive", "CurrencyCode", "EffectiveFrom", "EffectiveTo");
+
+                    b.ToTable("MarketTradeFeeRule", "public", t =>
+                        {
+                            t.HasCheckConstraint("CK_MarketTradeFeeRule_Bounds", "(\"Minimum\" IS NULL OR \"Minimum\" >= 0) AND (\"Maximum\" IS NULL OR \"Maximum\" >= 0) AND (\"Minimum\" IS NULL OR \"Maximum\" IS NULL OR \"Minimum\" <= \"Maximum\")");
+
+                            t.HasCheckConstraint("CK_MarketTradeFeeRule_Rate", "\"RateOrAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_MarketTradeFeeRule_Validity", "\"EffectiveTo\" IS NULL OR \"EffectiveTo\" >= \"EffectiveFrom\"");
+                        });
+                });
+
             modelBuilder.Entity("OMM.Shared.Models.MasterData.Country", b =>
                 {
                     b.Property<int>("Id")
@@ -2449,6 +3438,78 @@ namespace OMM.Public.Data.Migrations
                             DefaultCurrencyCode = "MYR",
                             IsActive = true,
                             IsDeleted = false
+                        });
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.Currency", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name_EN")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Currency", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Code = "MYR",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            IsActive = true,
+                            IsDeleted = false,
+                            Name_EN = "Malaysian Ringgit"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Code = "SGD",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            IsActive = true,
+                            IsDeleted = false,
+                            Name_EN = "Singapore Dollar"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Code = "USD",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            IsActive = true,
+                            IsDeleted = false,
+                            Name_EN = "US Dollar"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Code = "EUR",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            IsActive = true,
+                            IsDeleted = false,
+                            Name_EN = "Euro"
                         });
                 });
 
@@ -3108,6 +4169,77 @@ namespace OMM.Public.Data.Migrations
                     b.HasIndex("SubSectorId");
 
                     b.ToTable("Stock", (string)null);
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockAlias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AliasText")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("AliasType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LanguageCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModifiedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("StockId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AliasText");
+
+                    b.HasIndex("StockId", "IsActive");
+
+                    b.ToTable("StockAlias", "public", t =>
+                        {
+                            t.HasCheckConstraint("CK_StockAlias_Validity", "\"ValidTo\" IS NULL OR \"ValidFrom\" IS NULL OR \"ValidTo\" >= \"ValidFrom\"");
+                        });
                 });
 
             modelBuilder.Entity("OMM.Shared.Models.MasterData.SubSector", b =>
@@ -4932,7 +6064,7 @@ namespace OMM.Public.Data.Migrations
 
             modelBuilder.Entity("OMM.Public.Data.Entities.BurdenEntity", b =>
                 {
-                    b.HasOne("OMM.Public.Data.Entities.Currency", "Currency")
+                    b.HasOne("OMM.Shared.Models.MasterData.Currency", "Currency")
                         .WithMany()
                         .HasForeignKey("CurrencyId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -4956,9 +6088,61 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("OMM.Public.Data.Entities.DividendReceiptComponentEntity", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.Finance.DividendDistributionComponent", null)
+                        .WithMany()
+                        .HasForeignKey("DividendDistributionComponentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("OMM.Shared.Models.Finance.DividendTaxTreatmentRule", null)
+                        .WithMany()
+                        .HasForeignKey("DividendTaxTreatmentRuleId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("OMM.Public.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Public.Data.Entities.DividendReceiptEntity", "Receipt")
+                        .WithMany("Components")
+                        .HasForeignKey("UserId", "DividendReceiptId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Receipt");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("OMM.Public.Data.Entities.DividendReceiptEntity", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.Finance.DividendDistribution", null)
+                        .WithMany()
+                        .HasForeignKey("DividendDistributionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", null)
+                        .WithMany()
+                        .HasForeignKey("StockId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Public.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("OMM.Public.Data.Entities.ExpenseEntity", b =>
                 {
-                    b.HasOne("OMM.Public.Data.Entities.Currency", "Currency")
+                    b.HasOne("OMM.Shared.Models.MasterData.Currency", "Currency")
                         .WithMany()
                         .HasForeignKey("CurrencyId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -4996,7 +6180,7 @@ namespace OMM.Public.Data.Migrations
 
             modelBuilder.Entity("OMM.Public.Data.Entities.GoalEntity", b =>
                 {
-                    b.HasOne("OMM.Public.Data.Entities.Currency", "Currency")
+                    b.HasOne("OMM.Shared.Models.MasterData.Currency", "Currency")
                         .WithMany()
                         .HasForeignKey("CurrencyId")
                         .OnDelete(DeleteBehavior.Restrict);
@@ -5041,7 +6225,7 @@ namespace OMM.Public.Data.Migrations
 
             modelBuilder.Entity("OMM.Public.Data.Entities.IncomeRecordEntity", b =>
                 {
-                    b.HasOne("OMM.Public.Data.Entities.Currency", "Currency")
+                    b.HasOne("OMM.Shared.Models.MasterData.Currency", "Currency")
                         .WithMany()
                         .HasForeignKey("CurrencyId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -5067,7 +6251,7 @@ namespace OMM.Public.Data.Migrations
 
             modelBuilder.Entity("OMM.Public.Data.Entities.MineEntity", b =>
                 {
-                    b.HasOne("OMM.Public.Data.Entities.Currency", "Currency")
+                    b.HasOne("OMM.Shared.Models.MasterData.Currency", "Currency")
                         .WithMany()
                         .HasForeignKey("CurrencyId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -5148,7 +6332,7 @@ namespace OMM.Public.Data.Migrations
                         .HasForeignKey("CountryId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("OMM.Public.Data.Entities.Currency", "Currency")
+                    b.HasOne("OMM.Shared.Models.MasterData.Currency", "Currency")
                         .WithMany()
                         .HasForeignKey("CurrencyId")
                         .OnDelete(DeleteBehavior.SetNull);
@@ -5173,6 +6357,54 @@ namespace OMM.Public.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("OMM.Public.Data.Entities.StockTradeEntity", b =>
+                {
+                    b.HasOne("OMM.Public.Data.Entities.MineEntity", "Mine")
+                        .WithMany()
+                        .HasForeignKey("MineId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("OMM.Public.Data.Entities.StockTradeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesTradeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", null)
+                        .WithMany()
+                        .HasForeignKey("StockId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMM.Public.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Mine");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("OMM.Public.Data.Entities.StockTradeFeeLineEntity", b =>
+                {
+                    b.HasOne("OMM.Public.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Public.Data.Entities.StockTradeEntity", "Trade")
+                        .WithMany("FeeLines")
+                        .HasForeignKey("UserId", "StockTradeId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trade");
 
                     b.Navigation("User");
                 });
@@ -5375,6 +6607,84 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("SubSector");
                 });
 
+            modelBuilder.Entity("OMM.Shared.Models.Finance.BrokerFeePlanEntity", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.Country", null)
+                        .WithMany()
+                        .HasForeignKey("CountryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Exchange", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Market", null)
+                        .WithMany()
+                        .HasForeignKey("MarketId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.BrokerFeePlanMarketOverrideEntity", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.Finance.BrokerFeePlanEntity", "BrokerFeePlan")
+                        .WithMany("MarketChargeOverrides")
+                        .HasForeignKey("BrokerFeePlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BrokerFeePlan");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.BrokerFeePlanRuleEntity", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.Finance.BrokerFeePlanEntity", "BrokerFeePlan")
+                        .WithMany("PlanRules")
+                        .HasForeignKey("BrokerFeePlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BrokerFeePlan");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.DividendDistribution", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", null)
+                        .WithMany()
+                        .HasForeignKey("StockId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.DividendDistributionComponent", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.Finance.DividendDistribution", "DividendDistribution")
+                        .WithMany("Components")
+                        .HasForeignKey("DividendDistributionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DividendDistribution");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.MarketTradeFeeRuleEntity", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.Country", null)
+                        .WithMany()
+                        .HasForeignKey("CountryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Exchange", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Market", null)
+                        .WithMany()
+                        .HasForeignKey("MarketId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("OMM.Shared.Models.MasterData.Exchange", b =>
                 {
                     b.HasOne("OMM.Shared.Models.MasterData.Country", "Country")
@@ -5440,6 +6750,17 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("Sector");
 
                     b.Navigation("SubSector");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockAlias", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", "Stock")
+                        .WithMany("Aliases")
+                        .HasForeignKey("StockId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Stock");
                 });
 
             modelBuilder.Entity("OMM.Shared.Models.MasterData.SubSector", b =>
@@ -5629,6 +6950,11 @@ namespace OMM.Public.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("OMM.Public.Data.Entities.DividendReceiptEntity", b =>
+                {
+                    b.Navigation("Components");
+                });
+
             modelBuilder.Entity("OMM.Public.Data.Entities.GoalEntity", b =>
                 {
                     b.Navigation("MineLinks");
@@ -5643,6 +6969,11 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("Positions");
 
                     b.Navigation("YieldHistories");
+                });
+
+            modelBuilder.Entity("OMM.Public.Data.Entities.StockTradeEntity", b =>
+                {
+                    b.Navigation("FeeLines");
                 });
 
             modelBuilder.Entity("OMM.Shared.CrystalBall.CrystalBallAnalysis", b =>
@@ -5671,6 +7002,18 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("SectorImpacts");
                 });
 
+            modelBuilder.Entity("OMM.Shared.Models.Finance.BrokerFeePlanEntity", b =>
+                {
+                    b.Navigation("MarketChargeOverrides");
+
+                    b.Navigation("PlanRules");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.Finance.DividendDistribution", b =>
+                {
+                    b.Navigation("Components");
+                });
+
             modelBuilder.Entity("OMM.Shared.Models.MasterData.Country", b =>
                 {
                     b.Navigation("Exchanges");
@@ -5695,6 +7038,11 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("Stocks");
 
                     b.Navigation("SubSectors");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.Stock", b =>
+                {
+                    b.Navigation("Aliases");
                 });
 
             modelBuilder.Entity("OMM.Shared.Models.MasterData.SubSector", b =>

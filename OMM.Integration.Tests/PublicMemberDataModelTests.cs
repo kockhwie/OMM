@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using OMM.Public.Data;
 using OMM.Public.Data.Entities;
+using OMM.Shared.Models.MasterData;
 
 namespace OMM.Integration.Tests;
 

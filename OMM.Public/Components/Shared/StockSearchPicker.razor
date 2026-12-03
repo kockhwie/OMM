@@ -40,6 +40,12 @@
                             @onmousedown="@(() => Select(s))">
                         <span class="stk-suggest-code">@s.Code</span>
                         <span class="stk-suggest-name">@s.Name</span>
+                        @if (!string.IsNullOrWhiteSpace(s.ExchangeCode) || !string.IsNullOrWhiteSpace(s.Currency))
+                        {
+                            <span class="ms-auto badge bg-light text-dark border fw-normal">
+                                @(string.Join(" · ", new[] { s.ExchangeCode, s.Currency }.Where(v => !string.IsNullOrWhiteSpace(v))))
+                            </span>
+                        }
                     </button>
                 }
             }
@@ -122,7 +128,8 @@
 
         filtered = allStocks
             .Where(s => s.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
-                     || s.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                     || s.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                     || s.SearchAliases.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Take(8)
             .ToList();
 

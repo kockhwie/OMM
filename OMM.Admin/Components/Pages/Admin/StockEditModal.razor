@@ -23,14 +23,14 @@
                             </div>
                             <div>
                                 <div class="stock-modal-kicker">@(IsNew ? "New security" : "Stock record")</div>
-                                <h5 class="modal-title fw-bold font-display mb-0">@(IsNew ? "Add New KLSE Stock" : "Edit Stock")</h5>
+                                <h5 class="modal-title fw-bold font-display mb-0">@(IsNew ? "Add Security" : "Edit Security")</h5>
                             </div>
                         </div>
                         <button type="button" class="btn-close btn-close-white" @onclick="HandleClose" aria-label="Close" disabled="@_isSaving"></button>
                     </div>
                     <div class="stock-modal-identity">
                         <span class="stock-modal-code">@(IsNew ? "NEW" : Model.StockCode)</span>
-                        <span class="stock-modal-name">@(IsNew ? "Create a new Malaysian equity security" : (string.IsNullOrWhiteSpace(Model.ShortName_EN) ? "Unnamed security" : Model.ShortName_EN))</span>
+                        <span class="stock-modal-name">@(IsNew ? "Create a new market listing" : (string.IsNullOrWhiteSpace(Model.ShortName_EN) ? "Unnamed security" : Model.ShortName_EN))</span>
                     </div>
                 </div>
 
@@ -84,6 +84,12 @@
                                             <label class="form-label small fw-semibold text-dark">Legal Name (EN)</label>
                                             <InputText class="form-control rounded-3" placeholder="e.g. Malayan Banking Berhad" @bind-Value="Model.LegalName_EN" />
                                         </div>
+                                        <div class="mb-3">
+                                            <label class="form-label small fw-semibold text-dark">Search aliases</label>
+                                            <InputTextArea class="form-control rounded-3" rows="3" placeholder="One alternate name per line, e.g. KLCC REIT" @bind-Value="Model.AliasesText" />
+                                            <div class="form-text">Aliases help members find this security. They do not create another listing.</div>
+                                            <ValidationMessage For="@(() => Model.AliasesText)" class="text-danger small mt-1" />
+                                        </div>
 
                                         <hr>
                                         <div class="mb-3">
@@ -117,7 +123,7 @@
                                                 <option value="0">-- Select Market Board --</option>
                                                 @foreach (var m in _markets)
                                                 {
-                                                    <option value="@m.Id">@m.MarketCode - @m.MarketName_EN</option>
+                                                    <option value="@m.Id">@m.Exchange.Country.CountryCode · @m.Exchange.ExchangeCode · @m.MarketCode - @m.MarketName_EN</option>
                                                 }
                                             </select>
                                             <ValidationMessage For="@(() => Model.MarketId)" class="text-danger small mt-1" />
@@ -127,11 +133,15 @@
                                             <label class="form-label small fw-semibold text-dark">Sector</label>
                                             <select class="form-select rounded-3" value="@(Model.SectorId ?? 0)" @onchange="HandleSectorChanged">
                                                 <option value="0">-- Unclassified / No Sector --</option>
-                                                @foreach (var s in _sectors)
+                                                @foreach (var s in _filteredSectors)
                                                 {
                                                     <option value="@s.Id">@s.SectorName_EN</option>
                                                 }
                                             </select>
+                                            @if (Model.SectorId.HasValue && !_filteredSectors.Any(s => s.Id == Model.SectorId.Value))
+                                            {
+                                                <div class="form-text text-warning">This listing's saved sector belongs to a different country. Select a sector from the market's country before saving.</div>
+                                            }
                                         </div>
 
                                         <div class="mb-3">
@@ -163,7 +173,14 @@
 
                                 <div class="col-12">
                                     <label class="form-label small fw-semibold text-dark">Currency <span class="text-danger">*</span></label>
-                                    <InputText class="form-control rounded-3 font-monospace" @bind-Value="Model.Currency" />
+                                    <InputSelect class="form-select rounded-3 font-monospace" @bind-Value="Model.Currency">
+                                        <option value="">-- Select currency --</option>
+                                        @foreach (var currency in _currencies)
+                                        {
+                                            <option value="@currency.Code">@currency.Code — @currency.Name_EN</option>
+                                        }
+                                    </InputSelect>
+                                    <div class="form-text">Defaults from the market country. Change it only when this listing uses a different currency.</div>
                                     <ValidationMessage For="@(() => Model.Currency)" class="text-danger small mt-1" />
                                 </div>
 
@@ -228,7 +245,7 @@
                                     <div class="p-3 bg-white rounded-3 border shadow-xs">
                                         <div class="text-muted small">Current Price</div>
                                         <div class="h5 fw-bold text-dark font-monospace mb-0">
-                                            @(OriginalStock.CurrentPrice.HasValue ? $"RM {OriginalStock.CurrentPrice.Value:N3}" : "-")
+                                            @(OriginalStock.CurrentPrice.HasValue ? $"{OriginalStock.CurrentPrice.Value:N3} {OriginalStock.Currency}" : "-")
                                         </div>
                                     </div>
                                 </div>
@@ -236,7 +253,7 @@
                                     <div class="p-3 bg-white rounded-3 border shadow-xs">
                                         <div class="text-muted small">Market Cap</div>
                                         <div class="h5 fw-bold text-dark font-monospace mb-0">
-                                            @(OriginalStock.MarketCap.HasValue ? $"RM {OriginalStock.MarketCap.Value:N0}" : "-")
+                                            @(OriginalStock.MarketCap.HasValue ? $"{OriginalStock.MarketCap.Value:N0} {OriginalStock.Currency}" : "-")
                                         </div>
                                     </div>
                                 </div>
@@ -387,7 +404,9 @@
     public StockFormModel Model { get; set; } = new();
 
     private List<Market> _markets = [];
+    private List<Currency> _currencies = [];
     private List<Sector> _sectors = [];
+    private List<Sector> _filteredSectors = [];
     private List<SubSector> _subSectors = [];
     private List<SubSector> _filteredSubSectors = [];
     private string _activeTab = "general";
@@ -406,6 +425,7 @@
             _activeTab = "general";
             await LoadTaxonomiesAsync();
             PopulateModel();
+            await LoadAliasesAsync();
         }
     }
 
@@ -414,7 +434,18 @@
         try
         {
             await using var db = await DbContextFactory.CreateDbContextAsync();
-            _markets = await db.Markets.AsNoTracking().Where(m => !m.IsDeleted).OrderBy(m => m.MarketCode).ToListAsync();
+            _markets = await db.Markets.AsNoTracking()
+                .Where(m => !m.IsDeleted)
+                .Include(m => m.Exchange)
+                .ThenInclude(e => e.Country)
+                .OrderBy(m => m.Exchange.Country.CountryName_EN)
+                .ThenBy(m => m.Exchange.ExchangeCode)
+                .ThenBy(m => m.MarketCode)
+                .ToListAsync();
+            _currencies = await db.Currencies.AsNoTracking()
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.Code)
+                .ToListAsync();
             _sectors = await db.Sectors.AsNoTracking().Where(s => !s.IsDeleted).OrderBy(s => s.SectorName_EN).ToListAsync();
             _subSectors = await db.SubSectors.AsNoTracking().Where(ss => !ss.IsDeleted).OrderBy(ss => ss.SubSectorName_EN).ToListAsync();
         }
@@ -444,19 +475,22 @@
                 SectorId = OriginalStock.SectorId,
                 SubSectorId = OriginalStock.SubSectorId,
                 ShariahCompliant = OriginalStock.ShariahCompliant,
-                Currency = OriginalStock.Currency ?? "MYR",
+                Currency = string.IsNullOrWhiteSpace(OriginalStock.Currency)
+                    ? GetDefaultCurrency(OriginalStock.MarketId)
+                    : OriginalStock.Currency,
                 IsActive = OriginalStock.IsActive
             };
         }
         else
         {
-            var defaultMarket = _markets.FirstOrDefault(m => m.MarketCode == "MAIN") ?? _markets.FirstOrDefault();
+            var defaultMarket = _markets.FirstOrDefault(m => m.Exchange.Country.CountryCode == "MY" && m.MarketCode == "MAIN")
+                ?? _markets.FirstOrDefault();
             Model = new StockFormModel
             {
                 Id = 0,
                 StockCode = string.Empty,
                 ShortName_EN = string.Empty,
-                Currency = "MYR",
+                Currency = GetDefaultCurrency(defaultMarket?.Id ?? 0),
                 IsActive = true,
                 ShariahCompliant = false,
                 MarketId = defaultMarket?.Id ?? 0
@@ -466,11 +500,53 @@
         FilterSubSectors();
     }
 
+    private async Task LoadAliasesAsync()
+    {
+        if (Model.Id <= 0)
+        {
+            Model.AliasesText = string.Empty;
+            return;
+        }
+
+        try
+        {
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+            Model.AliasesText = string.Join(Environment.NewLine, await db.StockAliases.AsNoTracking()
+                .Where(alias => alias.StockId == Model.Id && alias.IsActive)
+                .OrderBy(alias => alias.AliasText)
+                .Select(alias => alias.AliasText)
+                .ToListAsync());
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Failed to load stock aliases: {ex.Message}";
+        }
+    }
+
+    private string GetDefaultCurrency(int marketId)
+    {
+        return _markets.FirstOrDefault(m => m.Id == marketId)?.Exchange?.Country?.DefaultCurrencyCode ?? string.Empty;
+    }
+
+    private int? GetSelectedCountryId()
+    {
+        return _markets.FirstOrDefault(m => m.Id == Model.MarketId)?.Exchange?.CountryId;
+    }
+
     private void HandleMarketChanged(ChangeEventArgs e)
     {
         if (int.TryParse(e.Value?.ToString(), out var marketId))
         {
             Model.MarketId = marketId;
+            Model.Currency = GetDefaultCurrency(marketId);
+
+            if (Model.SectorId.HasValue && !_sectors.Any(s => s.Id == Model.SectorId.Value && s.CountryId == GetSelectedCountryId()))
+            {
+                Model.SectorId = null;
+                Model.SubSectorId = null;
+            }
+
+            FilterSubSectors();
         }
     }
 
@@ -508,9 +584,16 @@
 
     private void FilterSubSectors()
     {
+        var countryId = GetSelectedCountryId();
+        _filteredSectors = countryId.HasValue
+            ? _sectors.Where(s => s.CountryId == countryId.Value).ToList()
+            : [];
+
         if (Model.SectorId.HasValue && Model.SectorId.Value > 0)
         {
-            _filteredSubSectors = _subSectors.Where(ss => ss.SectorId == Model.SectorId.Value).ToList();
+            _filteredSubSectors = _filteredSectors.Any(s => s.Id == Model.SectorId.Value)
+                ? _subSectors.Where(ss => ss.SectorId == Model.SectorId.Value).ToList()
+                : [];
         }
         else
         {
@@ -572,6 +655,9 @@
         [StringLength(200, ErrorMessage = "English Legal Name cannot exceed 200 characters.")]
         public string? LegalName_EN { get; set; }
 
+        [StringLength(4000, ErrorMessage = "Aliases text cannot exceed 4000 characters.")]
+        public string AliasesText { get; set; } = string.Empty;
+
         [StringLength(200, ErrorMessage = "ZH-TW Legal Name cannot exceed 200 characters.")]
         public string? LegalName_ZH_TW { get; set; }
 
@@ -595,7 +681,7 @@
 
         [Required(ErrorMessage = "Currency is required.")]
         [StringLength(10, ErrorMessage = "Currency cannot exceed 10 characters.")]
-        public string Currency { get; set; } = "MYR";
+        public string Currency { get; set; } = string.Empty;
 
         public bool IsActive { get; set; } = true;
     }

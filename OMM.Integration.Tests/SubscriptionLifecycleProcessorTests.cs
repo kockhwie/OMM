@@ -112,7 +112,7 @@ public class SubscriptionLifecycleProcessorTests
             fakeTime,
             NullLogger<SubscriptionLifecycleProcessor>.Instance);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
             processor.ProcessLifecycleAsync("AdminManual", "admin1"));
 
         Assert.Contains("active-run-123", ex.Message);

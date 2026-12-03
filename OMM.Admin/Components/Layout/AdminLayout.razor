@@ -16,25 +16,37 @@
         </button>
 
         <nav class="admin-sidebar-nav flex-grow-1 px-3 py-3 overflow-y-auto d-flex flex-column gap-1">
+            <span class="sidebar-section-title sidebar-label">Overview</span>
             <NavLink class="sidebar-link" href="admin" Match="NavLinkMatch.All" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard">
                 <i class="ti ti-layout-dashboard"></i>
                 <span class="sidebar-label">Dashboard</span>
             </NavLink>
-            <NavLink class="sidebar-link" href="admin/klse-stocks" data-bs-toggle="tooltip" data-bs-placement="right" title="KLSE Stocks">
-                <i class="ti ti-chart-candle"></i>
-                <span class="sidebar-label">KLSE Stocks</span>
+            <span class="sidebar-section-title sidebar-label">Market Data</span>
+            <NavLink class="sidebar-link" href="admin/markets-sectors" data-bs-toggle="tooltip" data-bs-placement="right" title="Markets & Sectors">
+                <i class="ti ti-database"></i>
+                <span class="sidebar-label">Markets &amp; Sectors</span>
             </NavLink>
-            <NavLink class="sidebar-link" href="admin/company-exposure-mappings" data-bs-toggle="tooltip" data-bs-placement="right" title="Company Exposure Mappings">
-                <i class="ti ti-sitemap"></i>
-                <span class="sidebar-label">Company Exposure</span>
+            <NavLink class="sidebar-link" href="admin/klse-stocks" data-bs-toggle="tooltip" data-bs-placement="right" title="Securities">
+                <i class="ti ti-chart-candle"></i>
+                <span class="sidebar-label">Securities</span>
+            </NavLink>
+            <NavLink class="sidebar-link" href="admin/dividend-tax-rules" data-bs-toggle="tooltip" data-bs-placement="right" title="Dividend Tax Rules">
+                <i class="ti ti-percentage"></i>
+                <span class="sidebar-label">Dividend Tax Rules</span>
+            </NavLink>
+            <NavLink class="sidebar-link" href="admin/trade-fee-schedules" data-bs-toggle="tooltip" data-bs-placement="right" title="Trade Fee Schedules">
+                <i class="ti ti-receipt-2"></i>
+                <span class="sidebar-label">Trade Fee Schedules</span>
             </NavLink>
             <NavLink class="sidebar-link" href="admin/institutions" data-bs-toggle="tooltip" data-bs-placement="right" title="Institutions">
                 <i class="ti ti-building-bank"></i>
                 <span class="sidebar-label">Institutions</span>
             </NavLink>
-            <NavLink class="sidebar-link" href="admin/markets-sectors" data-bs-toggle="tooltip" data-bs-placement="right" title="Markets & Sectors">
-                <i class="ti ti-database"></i>
-                <span class="sidebar-label">Markets & Sectors</span>
+
+            <span class="sidebar-section-title sidebar-label">CrystalBall Setup</span>
+            <NavLink class="sidebar-link" href="admin/company-exposure-mappings" data-bs-toggle="tooltip" data-bs-placement="right" title="Company Exposure Mappings">
+                <i class="ti ti-sitemap"></i>
+                <span class="sidebar-label">Company Exposure</span>
             </NavLink>
             <NavLink class="sidebar-link" href="admin/decision-signals" data-bs-toggle="tooltip" data-bs-placement="right" title="Question Starters">
                 <i class="ti ti-list-check"></i>
@@ -44,6 +56,8 @@
                 <i class="ti ti-sparkles"></i>
                 <span class="sidebar-label">AI Prompts</span>
             </NavLink>
+
+            <span class="sidebar-section-title sidebar-label">CrystalBall Operations</span>
             <NavLink class="sidebar-link" href="admin/simulator" data-bs-toggle="tooltip" data-bs-placement="right" title="CrystalBall Simulator">
                 <i class="ti ti-flask"></i>
                 <span class="sidebar-label">Simulator</span>
@@ -52,18 +66,20 @@
                 <i class="ti ti-activity"></i>
                 <span class="sidebar-label">AI Health</span>
             </NavLink>
-            <NavLink class="sidebar-link" href="admin/crystal-ball-logs" data-bs-toggle="tooltip" data-bs-placement="right" title="Crystal Ball AI Logs">
-                <i class="ti ti-list-details"></i>
-                <span class="sidebar-label">AI Logs</span>
-            </NavLink>
             <NavLink class="sidebar-link" href="admin/crystal-ball-incidents" data-bs-toggle="tooltip" data-bs-placement="right" title="Crystal Ball Incidents">
                 <i class="ti ti-alert-triangle"></i>
                 <span class="sidebar-label">Incidents</span>
+            </NavLink>
+            <NavLink class="sidebar-link" href="admin/crystal-ball-logs" data-bs-toggle="tooltip" data-bs-placement="right" title="Crystal Ball AI Logs">
+                <i class="ti ti-list-details"></i>
+                <span class="sidebar-label">AI Logs</span>
             </NavLink>
             <NavLink class="sidebar-link" href="admin/inquiries" data-bs-toggle="tooltip" data-bs-placement="right" title="Inquiry Records">
                 <i class="ti ti-message-search"></i>
                 <span class="sidebar-label">Inquiry Records</span>
             </NavLink>
+
+            <span class="sidebar-section-title sidebar-label">Accounts</span>
             <NavLink class="sidebar-link" href="admin/users" data-bs-toggle="tooltip" data-bs-placement="right" title="Users">
                 <i class="ti ti-users"></i>
                 <span class="sidebar-label">Users</span>
@@ -76,6 +92,8 @@
                 <i class="ti ti-credit-card"></i>
                 <span class="sidebar-label">Subscriptions</span>
             </NavLink>
+
+            <span class="sidebar-section-title sidebar-label">System</span>
             <NavLink class="sidebar-link" href="admin/audit-log" data-bs-toggle="tooltip" data-bs-placement="right" title="Audit Log">
                 <i class="ti ti-history"></i>
                 <span class="sidebar-label">Audit Log</span>
@@ -118,34 +136,47 @@
                     </button>
                 </div>
                 <nav class="admin-sidebar-nav flex-grow-1 px-3 py-3 overflow-y-auto d-flex flex-column gap-1">
+                    <span class="sidebar-section-title">Overview</span>
                     <NavLink class="sidebar-link" href="admin" Match="NavLinkMatch.All" @onclick="ToggleMobileNav">
                         <i class="ti ti-layout-dashboard"></i>
                         <span>Dashboard</span>
                     </NavLink>
+                    <span class="sidebar-section-title">Market Data</span>
+                    <NavLink class="sidebar-link" href="admin/markets-sectors" @onclick="ToggleMobileNav">
+                        <i class="ti ti-database"></i>
+                        <span>Markets &amp; Sectors</span>
+                    </NavLink>
                     <NavLink class="sidebar-link" href="admin/klse-stocks" @onclick="ToggleMobileNav">
                         <i class="ti ti-chart-candle"></i>
-                        <span>KLSE Stocks</span>
+                        <span>Securities</span>
                     </NavLink>
-                    <NavLink class="sidebar-link" href="admin/company-exposure-mappings" @onclick="ToggleMobileNav">
-                        <i class="ti ti-sitemap"></i>
-                        <span>Company Exposure</span>
+                    <NavLink class="sidebar-link" href="admin/dividend-tax-rules" @onclick="ToggleMobileNav">
+                        <i class="ti ti-percentage"></i>
+                        <span>Dividend Tax Rules</span>
+                    </NavLink>
+                    <NavLink class="sidebar-link" href="admin/trade-fee-schedules" @onclick="ToggleMobileNav">
+                        <i class="ti ti-receipt-2"></i>
+                        <span>Trade Fee Schedules</span>
                     </NavLink>
                     <NavLink class="sidebar-link" href="admin/institutions" @onclick="ToggleMobileNav">
                         <i class="ti ti-building-bank"></i>
                         <span>Institutions</span>
                     </NavLink>
-                    <NavLink class="sidebar-link" href="admin/markets-sectors" @onclick="ToggleMobileNav">
-                        <i class="ti ti-database"></i>
-                        <span>Markets & Sectors</span>
+
+                    <span class="sidebar-section-title">CrystalBall Setup</span>
+                    <NavLink class="sidebar-link" href="admin/company-exposure-mappings" @onclick="ToggleMobileNav">
+                        <i class="ti ti-sitemap"></i>
+                        <span>Company Exposure</span>
                     </NavLink>
-                    <NavLink class="sidebar-link" href="admin/users" @onclick="ToggleMobileNav">
-                        <i class="ti ti-users"></i>
-                        <span>Users</span>
+                    <NavLink class="sidebar-link" href="admin/decision-signals" @onclick="ToggleMobileNav">
+                        <i class="ti ti-list-check"></i>
+                        <span>Question Starters</span>
                     </NavLink>
                     <NavLink class="sidebar-link" href="admin/ai-prompts" @onclick="ToggleMobileNav">
                         <i class="ti ti-sparkles"></i>
                         <span>AI Prompts</span>
                     </NavLink>
+                    <span class="sidebar-section-title">CrystalBall Operations</span>
                     <NavLink class="sidebar-link" href="admin/simulator" @onclick="ToggleMobileNav">
                         <i class="ti ti-flask"></i>
                         <span>Simulator</span>
@@ -154,17 +185,23 @@
                         <i class="ti ti-activity"></i>
                         <span>AI Health</span>
                     </NavLink>
-                    <NavLink class="sidebar-link" href="admin/crystal-ball-logs" @onclick="ToggleMobileNav">
-                        <i class="ti ti-list-details"></i>
-                        <span>AI Logs</span>
-                    </NavLink>
                     <NavLink class="sidebar-link" href="admin/crystal-ball-incidents" @onclick="ToggleMobileNav">
                         <i class="ti ti-alert-triangle"></i>
                         <span>Incidents</span>
                     </NavLink>
+                    <NavLink class="sidebar-link" href="admin/crystal-ball-logs" @onclick="ToggleMobileNav">
+                        <i class="ti ti-list-details"></i>
+                        <span>AI Logs</span>
+                    </NavLink>
                     <NavLink class="sidebar-link" href="admin/inquiries" @onclick="ToggleMobileNav">
                         <i class="ti ti-message-search"></i>
                         <span>Inquiry Records</span>
+                    </NavLink>
+
+                    <span class="sidebar-section-title">Accounts</span>
+                    <NavLink class="sidebar-link" href="admin/users" @onclick="ToggleMobileNav">
+                        <i class="ti ti-users"></i>
+                        <span>Users</span>
                     </NavLink>
                     <NavLink class="sidebar-link" href="admin/members" @onclick="ToggleMobileNav">
                         <i class="ti ti-user-check"></i>
@@ -174,6 +211,8 @@
                         <i class="ti ti-credit-card"></i>
                         <span>Subscriptions</span>
                     </NavLink>
+
+                    <span class="sidebar-section-title">System</span>
                     <NavLink class="sidebar-link" href="admin/audit-log" @onclick="ToggleMobileNav">
                         <i class="ti ti-history"></i>
                         <span>Audit Log</span>

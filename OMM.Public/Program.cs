@@ -16,6 +16,7 @@ using OMM.Shared.Infrastructure;
 using OMM.Shared.Infrastructure.Email;
 using OMM.Shared.Infrastructure.Settings;
 using OMM.Shared.DecisionSupport;
+using OMM.Shared.Finance;
 using OMM.Shared.Inquiry;
 using OMM.Shared.Prompts;
 using OMM.Shared.Subscription;
@@ -36,6 +37,10 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IMineRepository, MineRepository>();
 builder.Services.AddScoped<DatabaseMineService>();
+builder.Services.AddScoped<DividendReceiptService>();
+builder.Services.AddDbTradeCostScheduleSource<ApplicationDbContext>();
+builder.Services.AddSharedTradeCostServices();
+builder.Services.AddScoped<StockTradeService>();
 builder.Services.AddScoped<MemberRecordService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<DashboardQueryService>();

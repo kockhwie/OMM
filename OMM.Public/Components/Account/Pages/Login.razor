@@ -26,9 +26,18 @@
                     <label for="Input.Email" class="form-label">Email</label>
                     <ValidationMessage For="() => Input.Email" class="text-danger" />
                 </div>
-                <div class="form-floating mb-3">
-                    <InputText type="password" @bind-Value="Input.Password" id="Input.Password" class="form-control" autocomplete="current-password" aria-required="true" placeholder="password" />
+                <div class="form-floating mb-3 omm-password-field">
+                    <InputText type="password" @bind-Value="Input.Password" id="Input.Password" class="form-control omm-password-input" autocomplete="current-password" aria-required="true" placeholder="password" />
                     <label for="Input.Password" class="form-label">Password</label>
+                    <button type="button"
+                            class="omm-password-toggle"
+                            aria-label="Show password"
+                            aria-pressed="false"
+                            aria-controls="Input.Password"
+            onclick="const input = document.getElementById('Input.Password'); const isHidden = input.type === 'password'; input.type = isHidden ? 'text' : 'password'; this.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password'); this.setAttribute('aria-pressed', String(isHidden)); this.querySelector('i').className = isHidden ? 'ti ti-eye' : 'ti ti-eye-off'; this.querySelector('.visually-hidden').textContent = isHidden ? 'Hide password' : 'Show password';">
+                        <i class="ti ti-eye-off" aria-hidden="true"></i>
+                        <span class="visually-hidden">Show password</span>
+                    </button>
                     <ValidationMessage For="() => Input.Password" class="text-danger" />
                 </div>
                 <div class="checkbox mb-3">

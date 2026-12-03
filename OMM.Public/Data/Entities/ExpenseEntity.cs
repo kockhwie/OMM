@@ -1,3 +1,5 @@
+using OMM.Shared.Models.MasterData;
+
 namespace OMM.Public.Data.Entities;
 
 public class ExpenseEntity : UserOwnedEntity

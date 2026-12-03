@@ -486,6 +486,44 @@ h6 { font-size: 1rem; }
     margin-bottom: 0.25rem;
 }
 
+/* Login password visibility control. Kept with the app stylesheet so the control is available during static login rendering. */
+.omm-password-field {
+    position: relative;
+}
+
+.omm-password-field > .omm-password-input {
+    padding-right: 3.25rem;
+}
+
+.omm-password-field > .omm-password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 0.45rem;
+    z-index: 4;
+    display: grid;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    place-items: center;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: var(--omm-ink-600);
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+.omm-password-field > .omm-password-toggle:hover {
+    background: rgba(197, 132, 58, 0.12);
+    color: var(--omm-clay-600);
+}
+
+.omm-password-field > .omm-password-toggle:focus-visible {
+    outline: 2px solid var(--omm-clay-500);
+    outline-offset: 2px;
+}
+
 .card-header {
     border-top-left-radius: 15px !important;
     border-top-right-radius: 15px !important;

@@ -1,0 +1,743 @@
+@namespace OMM.Public.Components.Shared.Trades
+@using Microsoft.AspNetCore.Components.Authorization
+@using OMM.Public.Components.Shared
+@using OMM.Public.Models
+@using OMM.Public.Services
+@using OMM.Shared.Models.Finance
+@inject StockTradeService TradeService
+@inject IMinerProfileService ProfileService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<div class="d-flex flex-column gap-3">
+    @* 1. Security & Trade Details *@
+    <div class="omm-form-section">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h4 class="h6 fw-bold text-dark mb-0">Trade Details</h4>
+            @if (!string.IsNullOrWhiteSpace(selectedExchangeCode) || !string.IsNullOrWhiteSpace(nativeCurrencyCode))
+            {
+                <span class="badge bg-light text-dark border">
+                    @(string.Join(" · ", new[] { selectedExchangeCode, nativeCurrencyCode }.Where(v => !string.IsNullOrWhiteSpace(v))))
+                </span>
+            }
+        </div>
+
+        @if (AllowSecurityChange)
+        {
+            <div class="omm-form-field">
+                <label class="omm-form-label" for="trade-stock-picker">
+                    Stock / Security <span class="text-danger">*</span>
+                </label>
+                <StockSearchPicker @bind-Code="selectedStockCode"
+                                   @bind-Name="selectedStockName"
+                                   OnStockSelected="OnSecuritySelectedAsync"
+                                   IsInvalid="@HasFieldError("security")"
+                                   InputId="trade-stock-picker"
+                                   Placeholder="Search by symbol, name, or alias" />
+                @if (HasFieldError("security"))
+                {
+                    <div class="invalid-feedback d-block">@fieldError</div>
+                }
+            </div>
+        }
+        else if (!string.IsNullOrWhiteSpace(selectedStockCode) || !string.IsNullOrWhiteSpace(selectedStockName))
+        {
+            <div class="omm-form-field">
+                <label class="omm-form-label">Security</label>
+                <div class="form-control bg-light text-dark fw-semibold">
+                    @selectedStockCode @(string.IsNullOrWhiteSpace(selectedStockName) ? "" : $"— {selectedStockName}")
+                </div>
+            </div>
+        }
+
+        <div class="omm-form-field">
+            <label class="omm-form-label" for="trade-entry-type">
+                Entry Type <span class="text-danger">*</span>
+            </label>
+            <div id="trade-entry-type" class="omm-tabs is-block" role="group" aria-label="Trade entry type"
+                 style="--i:@EntryTypeTabIndex">
+                <button type="button"
+                        class="omm-tab @(entryType == StockTradeEntryType.Buy ? "is-active" : "")"
+                        aria-pressed="@(entryType == StockTradeEntryType.Buy ? "true" : "false")"
+                        @onclick="() => SetEntryTypeAsync(StockTradeEntryType.Buy)">
+                    Buy
+                </button>
+                <button type="button"
+                        class="omm-tab @(entryType == StockTradeEntryType.Sell ? "is-active" : "")"
+                        aria-pressed="@(entryType == StockTradeEntryType.Sell ? "true" : "false")"
+                        @onclick="() => SetEntryTypeAsync(StockTradeEntryType.Sell)">
+                    Sell
+                </button>
+                <button type="button"
+                        class="omm-tab @(entryType == StockTradeEntryType.OpeningBalance ? "is-active" : "")"
+                        aria-pressed="@(entryType == StockTradeEntryType.OpeningBalance ? "true" : "false")"
+                        @onclick="() => SetEntryTypeAsync(StockTradeEntryType.OpeningBalance)">
+                    Opening Balance
+                </button>
+            </div>
+        </div>
+
+        <div class="omm-form-grid">
+            <div class="omm-form-field">
+                <label class="omm-form-label" for="trade-date">
+                    Trade Date <span class="text-danger">*</span>
+                </label>
+                <input id="trade-date"
+                       type="date"
+                       class="form-control @(HasFieldError("trade-date") ? "is-invalid" : "")"
+                       value="@tradeDate.ToString("yyyy-MM-dd")"
+                       @onchange="OnTradeDateChangedAsync" />
+                @if (HasFieldError("trade-date"))
+                {
+                    <div class="invalid-feedback d-block">@fieldError</div>
+                }
+            </div>
+
+            <div class="omm-form-field">
+                <label class="omm-form-label" for="trade-broker">
+                    Broker / Platform <span class="text-muted fw-normal">(optional)</span>
+                </label>
+                <input id="trade-broker"
+                       type="text"
+                       class="form-control"
+                       maxlength="150"
+                       placeholder="e.g. Broker or trading platform"
+                       @bind="brokerName" />
+            </div>
+        </div>
+
+        <div class="omm-form-grid">
+            <div class="omm-form-field">
+                <label class="omm-form-label" for="trade-quantity">
+                    Shares <span class="text-danger">*</span>
+                </label>
+                <input id="trade-quantity"
+                       type="number"
+                       class="form-control @(HasFieldError("quantity") ? "is-invalid" : "")"
+                       min="0"
+                       step="@(IsBursaWholeShare ? "1" : "any")"
+                       placeholder="@(IsBursaWholeShare ? "e.g. 1000" : "e.g. 2.5")"
+                       @bind="quantity"
+                       @bind:event="oninput"
+                       @bind:after="RefreshEstimateAsync" />
+                @if (HasFieldError("quantity"))
+                {
+                    <div class="invalid-feedback d-block">@fieldError</div>
+                }
+                <div class="omm-form-help">
+                    @(IsBursaWholeShare
+                        ? "Enter whole shares for Bursa-listed securities."
+                        : "Enter whole or fractional shares.")
+                </div>
+            </div>
+
+            <div class="omm-form-field">
+                <label class="omm-form-label" for="trade-price">
+                    Price per Share <span class="text-danger">*</span>
+                </label>
+                <div class="dc-currency-group">
+                    <span class="dc-currency-addon">@nativeCurrencyCode</span>
+                    <input id="trade-price"
+                           type="number"
+                           class="form-control @(HasFieldError("unit-price") ? "is-invalid" : "")"
+                           min="0"
+                           step="0.0001"
+                           placeholder="0.0000"
+                           @bind="unitPrice"
+                           @bind:event="oninput"
+                           @bind:after="RefreshEstimateAsync" />
+                </div>
+                @if (HasFieldError("unit-price"))
+                {
+                    <div class="invalid-feedback d-block">@fieldError</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @* 2. Market-Adaptive Costs & Fees *@
+    <div class="omm-form-section">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div>
+                <h4 class="h6 fw-bold text-dark mb-0">Costs &amp; Fees (@nativeCurrencyCode)</h4>
+            </div>
+        </div>
+
+        @if (entryType == StockTradeEntryType.OpeningBalance)
+        {
+            <div class="omm-form-help mb-2">
+                Opening balances default to no additional fees unless you enter historical acquisition fees below.
+            </div>
+        }
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            @if (hasConfiguredSchedule && entryType != StockTradeEntryType.OpeningBalance)
+            {
+                <button type="button"
+                        class="btn btn-sm @(feeMode == TradeFeeEntryMode.Estimated ? "btn-dark" : "btn-outline-secondary")"
+                        @onclick="() => SetFeeMode(TradeFeeEntryMode.Estimated)">
+                    <i class="ti ti-calculator me-1"></i> Use OMM estimate
+                </button>
+            }
+            <button type="button"
+                    class="btn btn-sm @(feeMode == TradeFeeEntryMode.AdjustedLines ? "btn-dark" : "btn-outline-secondary")"
+                    @onclick="() => SetFeeMode(TradeFeeEntryMode.AdjustedLines)">
+                <i class="ti ti-list-details me-1"></i> Match my contract note (lines)
+            </button>
+            <button type="button"
+                    class="btn btn-sm @(feeMode == TradeFeeEntryMode.ManualTotal ? "btn-dark" : "btn-outline-secondary")"
+                    @onclick="() => SetFeeMode(TradeFeeEntryMode.ManualTotal)">
+                <i class="ti ti-receipt me-1"></i> One total fee
+            </button>
+            <button type="button"
+                    class="btn btn-sm @(feeMode == TradeFeeEntryMode.None ? "btn-dark" : "btn-outline-secondary")"
+                    @onclick="() => SetFeeMode(TradeFeeEntryMode.None)">
+                No fees
+            </button>
+        </div>
+
+        @if (!hasConfiguredSchedule && entryType != StockTradeEntryType.OpeningBalance)
+        {
+            <div class="alert alert-light border rounded-3 mb-3">
+                <div class="mb-1">
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis">Manual Fee Entry</span>
+                </div>
+                <div class="small text-muted">
+                    No Admin fee schedule is configured for this market and date yet. Enter the total fee or individual fee lines from your contract note; your saved amounts stay fixed even if Admin adds schedules later.
+                </div>
+            </div>
+        }
+
+        @if (feeMode == TradeFeeEntryMode.Estimated && currentEstimate is not null)
+        {
+            <div class="border rounded-3 p-3 bg-light">
+                @foreach (var line in currentEstimate.Lines)
+                {
+                    <div class="d-flex justify-content-between py-1 small border-bottom border-light-subtle">
+                        <span class="text-muted">@line.Label</span>
+                        <span class="fw-semibold text-dark">@FormatAmount(line.EstimatedAmount, nativeCurrencyCode)</span>
+                    </div>
+                }
+                @if (currentEstimate.AbsorbedCharges.Count > 0)
+                {
+                    <div class="omm-form-help mt-2">
+                        Absorbed by plan: @string.Join(", ", currentEstimate.AbsorbedCharges.Select(c => c.Label))
+                    </div>
+                }
+            </div>
+        }
+        else if (feeMode == TradeFeeEntryMode.AdjustedLines)
+        {
+            <div class="d-flex flex-column gap-2">
+                @for (var i = 0; i < editableFeeLines.Count; i++)
+                {
+                    var line = editableFeeLines[i];
+                    var rowIndex = i;
+                    <div class="omm-form-grid align-items-end">
+                        <div class="omm-form-field">
+                            <label class="omm-form-label" for="fee-label-@rowIndex">Fee Label</label>
+                            <input id="fee-label-@rowIndex"
+                                   type="text"
+                                   class="form-control"
+                                   maxlength="200"
+                                   placeholder="e.g. Brokerage or regulatory fee"
+                                   @bind="line.Label" />
+                        </div>
+                        <div class="omm-form-field">
+                            <label class="omm-form-label" for="fee-amount-@rowIndex">Amount</label>
+                            <div class="d-flex gap-2">
+                                <div class="dc-currency-group flex-grow-1">
+                                    <span class="dc-currency-addon">@nativeCurrencyCode</span>
+                                    <input id="fee-amount-@rowIndex"
+                                           type="number"
+                                           class="form-control"
+                                           min="0"
+                                           step="0.01"
+                                           @bind="line.Amount"
+                                           @bind:event="oninput" />
+                                </div>
+                                <button type="button"
+                                        class="btn btn-outline-danger btn-sm"
+                                        aria-label="Remove fee line"
+                                        @onclick="() => RemoveFeeLine(rowIndex)">
+                                    <i class="ti ti-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <div>
+                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="AddFeeLine">
+                        <i class="ti ti-plus me-1"></i> Add fee line
+                    </button>
+                </div>
+            </div>
+        }
+        else if (feeMode == TradeFeeEntryMode.ManualTotal)
+        {
+            <div class="omm-form-field">
+                <label class="omm-form-label" for="trade-manual-fee">
+                    Total Fees <span class="text-danger">*</span>
+                </label>
+                <div class="dc-currency-group">
+                    <span class="dc-currency-addon">@nativeCurrencyCode</span>
+                    <input id="trade-manual-fee"
+                           type="number"
+                           class="form-control @(HasFieldError("manual-fee") ? "is-invalid" : "")"
+                           min="0"
+                           step="0.01"
+                           placeholder="0.00"
+                           @bind="manualTotalFee"
+                           @bind:event="oninput" />
+                </div>
+                @if (HasFieldError("manual-fee"))
+                {
+                    <div class="invalid-feedback d-block">@fieldError</div>
+                }
+                <div class="omm-form-help">Saved directly as your contract-note fee total.</div>
+            </div>
+        }
+    </div>
+
+    @* 3. FX Snapshot (only shown when native currency differs from profile reporting currency) *@
+    @if (NeedsFxSnapshot)
+    {
+        <div class="omm-form-section">
+            <h4 class="h6 fw-bold text-dark mb-1">Exchange Rate Snapshot</h4>
+            <div class="omm-form-help mb-3">
+                Your profile reporting currency is <strong>@profileCurrencyCode</strong> while this security trades in <strong>@nativeCurrencyCode</strong>.
+            </div>
+
+            <div class="omm-form-grid">
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="trade-fx-rate">
+                        Applied Rate (1 @nativeCurrencyCode to @profileCurrencyCode) <span class="text-muted fw-normal">(optional)</span>
+                    </label>
+                    <div class="dc-currency-group">
+                        <span class="dc-currency-addon">@profileCurrencyCode</span>
+                        <input id="trade-fx-rate"
+                               type="number"
+                               class="form-control @(HasFieldError("fx-rate") ? "is-invalid" : "")"
+                               min="0"
+                               step="0.0001"
+                               placeholder="Leave blank if unavailable"
+                               @bind="appliedFxRate"
+                               @bind:event="oninput" />
+                    </div>
+                    @if (HasFieldError("fx-rate"))
+                    {
+                        <div class="invalid-feedback d-block">@fieldError</div>
+                    }
+                </div>
+
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="trade-fx-date">Rate Date</label>
+                    <input id="trade-fx-date"
+                           type="date"
+                           class="form-control"
+                           value="@fxRateDate.ToString("yyyy-MM-dd")"
+                           @onchange="OnFxDateChanged" />
+                </div>
+            </div>
+
+            <div class="omm-form-field">
+                <label class="omm-form-label" for="trade-fx-source">Rate Source / Note <span class="text-muted fw-normal">(optional)</span></label>
+                <input id="trade-fx-source"
+                       type="text"
+                       class="form-control"
+                       maxlength="200"
+                       placeholder="e.g. Contract note rate or bank FX"
+                       @bind="fxSourceReference" />
+            </div>
+
+            @if (appliedFxRate is null or <= 0m)
+            {
+                <div class="omm-form-help">
+                    Conversion unavailable — native @nativeCurrencyCode amount will be preserved without substituting today's rate.
+                </div>
+            }
+        </div>
+    }
+
+    @* 4. Notes & Review *@
+    <div class="omm-form-section">
+        <div class="omm-form-field mb-3">
+            <label class="omm-form-label" for="trade-notes">Notes <span class="text-muted fw-normal">(optional)</span></label>
+            <input id="trade-notes" type="text" class="form-control" maxlength="500" placeholder="Optional trade note" @bind="notes" />
+        </div>
+
+        <div class="alert alert-light border rounded-3 p-3 mb-0">
+            <div class="mb-2">
+                <span class="badge bg-dark text-white">Review Summary</span>
+            </div>
+            <div class="row g-2">
+                <div class="col-6 col-md-4">
+                    <small class="text-muted d-block">Gross Value</small>
+                    <strong class="text-dark">@FormatAmount(GrossTradeValue, nativeCurrencyCode)</strong>
+                </div>
+                <div class="col-6 col-md-4">
+                    <small class="text-muted d-block">Total Fees</small>
+                    <strong class="text-dark">@FormatAmount(EffectiveTotalFee, nativeCurrencyCode)</strong>
+                </div>
+                <div class="col-12 col-md-4">
+                    <small class="text-muted d-block">@(entryType == StockTradeEntryType.Sell ? "Net Proceeds" : "Total Cost")</small>
+                    <strong class="text-dark">@FormatAmount(NetTradeValue, nativeCurrencyCode)</strong>
+                    @if (NeedsFxSnapshot && appliedFxRate is > 0m)
+                    {
+                        <div class="small text-muted">
+                            ≈ @FormatAmount(decimal.Round(NetTradeValue * appliedFxRate.Value, 2, MidpointRounding.AwayFromZero), profileCurrencyCode!)
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(submitError))
+    {
+        <div class="alert alert-danger py-2 small mb-0">@submitError</div>
+    }
+
+    <div class="d-flex justify-content-end gap-2">
+        @if (OnCancel.HasDelegate)
+        {
+            <button type="button" class="btn btn-light border" @onclick="OnCancel">Cancel</button>
+        }
+        <button type="button" class="btn btn-primary fw-semibold" @onclick="SaveAsync" disabled="@isSaving">
+            <i class="ti ti-device-floppy me-1"></i>
+            @(isSaving ? "Saving..." : "Save Trade")
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid? MineId { get; set; }
+    [Parameter] public int? InitialStockId { get; set; }
+    [Parameter] public string? InitialStockCode { get; set; }
+    [Parameter] public string? InitialStockName { get; set; }
+    [Parameter] public string? InitialNativeCurrency { get; set; }
+    [Parameter] public string? InitialExchangeCode { get; set; }
+    [Parameter] public string? InitialCountryCode { get; set; }
+    [Parameter] public bool AllowSecurityChange { get; set; } = true;
+    [Parameter] public EventCallback<StockTradeRecordResult> OnTradeSaved { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private int? selectedStockId;
+    private string selectedStockCode = "";
+    private string selectedStockName = "";
+    private string nativeCurrencyCode = "MYR";
+    private string? selectedExchangeCode;
+    private string? selectedCountryCode;
+    private string? profileCurrencyCode;
+
+    private StockTradeEntryType entryType = StockTradeEntryType.Buy;
+    private DateOnly tradeDate = DateOnly.FromDateTime(DateTime.Today);
+    private decimal? quantity;
+    private decimal? unitPrice;
+    private string? brokerName;
+    private string? notes;
+
+    private TradeFeeEntryMode feeMode = TradeFeeEntryMode.ManualTotal;
+    private decimal? manualTotalFee;
+    private readonly List<EditableFeeLine> editableFeeLines = [];
+    private ResolvedTradeCostEstimate? currentEstimate;
+    private bool hasConfiguredSchedule;
+
+    private decimal? appliedFxRate;
+    private DateOnly fxRateDate = DateOnly.FromDateTime(DateTime.Today);
+    private string? fxSourceReference;
+
+    private string? fieldErrorKey;
+    private string? fieldError;
+    private string? submitError;
+    private bool isSaving;
+
+    private bool IsBursaWholeShare => string.Equals(selectedExchangeCode, "BURSA", StringComparison.OrdinalIgnoreCase);
+
+    private bool NeedsFxSnapshot =>
+        !string.IsNullOrWhiteSpace(profileCurrencyCode)
+        && !string.Equals(profileCurrencyCode, nativeCurrencyCode, StringComparison.OrdinalIgnoreCase);
+
+    private int EntryTypeTabIndex => entryType switch
+    {
+        StockTradeEntryType.Buy => 0,
+        StockTradeEntryType.Sell => 1,
+        StockTradeEntryType.OpeningBalance => 2,
+        _ => 0
+    };
+
+    private decimal GrossTradeValue =>
+        decimal.Round((quantity ?? 0m) * (unitPrice ?? 0m), 4, MidpointRounding.AwayFromZero);
+
+    private decimal EffectiveTotalFee => feeMode switch
+    {
+        TradeFeeEntryMode.None => 0m,
+        TradeFeeEntryMode.ManualTotal => decimal.Round(Math.Max(0m, manualTotalFee ?? 0m), 4, MidpointRounding.AwayFromZero),
+        TradeFeeEntryMode.Estimated => currentEstimate?.Estimate.Total ?? 0m,
+        TradeFeeEntryMode.AdjustedLines => editableFeeLines.Sum(l => decimal.Round(Math.Max(0m, l.Amount ?? 0m), 4, MidpointRounding.AwayFromZero)),
+        _ => 0m
+    };
+
+    private decimal NetTradeValue => entryType == StockTradeEntryType.Sell
+        ? Math.Max(0m, GrossTradeValue - EffectiveTotalFee)
+        : GrossTradeValue + EffectiveTotalFee;
+
+    protected override async Task OnInitializedAsync()
+    {
+        selectedStockId = InitialStockId;
+        selectedStockCode = InitialStockCode ?? "";
+        selectedStockName = InitialStockName ?? "";
+        nativeCurrencyCode = string.IsNullOrWhiteSpace(InitialNativeCurrency)
+            ? "MYR"
+            : InitialNativeCurrency.Trim().ToUpperInvariant();
+        selectedExchangeCode = InitialExchangeCode;
+        selectedCountryCode = InitialCountryCode;
+
+        var profile = await ProfileService.GetCurrentAsync();
+        profileCurrencyCode = string.IsNullOrWhiteSpace(profile?.CurrencyCode)
+            ? null
+            : profile.CurrencyCode.Trim().ToUpperInvariant();
+
+        await RefreshEstimateAsync();
+    }
+
+    private async Task OnSecuritySelectedAsync(KlseStock stock)
+    {
+        selectedStockId = stock.Id > 0 ? stock.Id : null;
+        selectedStockCode = stock.Code;
+        selectedStockName = stock.Name;
+        nativeCurrencyCode = string.IsNullOrWhiteSpace(stock.Currency) ? "MYR" : stock.Currency.Trim().ToUpperInvariant();
+        selectedExchangeCode = stock.ExchangeCode;
+        selectedCountryCode = stock.CountryCode;
+        ClearValidation();
+        await RefreshEstimateAsync();
+    }
+
+    private async Task SetEntryTypeAsync(StockTradeEntryType type)
+    {
+        entryType = type;
+        if (type == StockTradeEntryType.OpeningBalance)
+        {
+            feeMode = TradeFeeEntryMode.None;
+        }
+
+        await RefreshEstimateAsync();
+    }
+
+    private async Task OnTradeDateChangedAsync(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), out var parsed))
+        {
+            tradeDate = parsed;
+            fxRateDate = parsed;
+            await RefreshEstimateAsync();
+        }
+    }
+
+    private void OnFxDateChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), out var parsed))
+        {
+            fxRateDate = parsed;
+        }
+    }
+
+    private void SetFeeMode(TradeFeeEntryMode mode)
+    {
+        feeMode = mode;
+        if (mode == TradeFeeEntryMode.AdjustedLines && editableFeeLines.Count == 0)
+        {
+            if (currentEstimate is { Lines.Count: > 0 })
+            {
+                foreach (var line in currentEstimate.Lines)
+                {
+                    editableFeeLines.Add(new EditableFeeLine
+                    {
+                        RuleCode = line.RuleCode,
+                        Label = line.Label,
+                        Amount = line.EstimatedAmount
+                    });
+                }
+            }
+            else
+            {
+                editableFeeLines.Add(new EditableFeeLine());
+            }
+        }
+    }
+
+    private void AddFeeLine() => editableFeeLines.Add(new EditableFeeLine());
+
+    private void RemoveFeeLine(int index)
+    {
+        if (index >= 0 && index < editableFeeLines.Count)
+        {
+            editableFeeLines.RemoveAt(index);
+        }
+    }
+
+    private async Task RefreshEstimateAsync()
+    {
+        if (entryType == StockTradeEntryType.OpeningBalance)
+        {
+            currentEstimate = null;
+            hasConfiguredSchedule = false;
+            return;
+        }
+
+        try
+        {
+            var side = entryType == StockTradeEntryType.Sell ? TradeSide.Sell : TradeSide.Buy;
+            var estimate = await TradeService.EstimateCostsAsync(new StockTradeEstimateInput(
+                selectedStockId,
+                side,
+                tradeDate,
+                Math.Max(0m, quantity ?? 0m),
+                Math.Max(0m, unitPrice ?? 0m),
+                nativeCurrencyCode));
+
+            currentEstimate = estimate;
+            hasConfiguredSchedule = estimate.HasConfiguredSchedule;
+
+            if (hasConfiguredSchedule && feeMode == TradeFeeEntryMode.ManualTotal && manualTotalFee is null)
+            {
+                feeMode = TradeFeeEntryMode.Estimated;
+            }
+            else if (!hasConfiguredSchedule && feeMode == TradeFeeEntryMode.Estimated)
+            {
+                feeMode = TradeFeeEntryMode.ManualTotal;
+            }
+        }
+        catch
+        {
+            currentEstimate = null;
+            hasConfiguredSchedule = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        ClearValidation();
+
+        if (selectedStockId is null && MineId is null)
+        {
+            SetFieldError("security", "Select a security before saving the trade.");
+            return;
+        }
+
+        if (quantity is null or <= 0m)
+        {
+            SetFieldError("quantity", "Enter a share quantity greater than zero.");
+            return;
+        }
+
+        if (IsBursaWholeShare && quantity.Value % 1m != 0m)
+        {
+            SetFieldError("quantity", "Bursa Malaysia securities require whole-share quantities.");
+            return;
+        }
+
+        if (unitPrice is null or < 0m)
+        {
+            SetFieldError("unit-price", "Enter a non-negative price per share.");
+            return;
+        }
+
+        if (feeMode == TradeFeeEntryMode.ManualTotal && manualTotalFee is < 0m)
+        {
+            SetFieldError("manual-fee", "Total fees cannot be negative.");
+            return;
+        }
+
+        if (NeedsFxSnapshot && appliedFxRate is <= 0m)
+        {
+            SetFieldError("fx-rate", "Applied FX rate must be greater than zero, or leave blank.");
+            return;
+        }
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            submitError = "Please sign in again before recording a trade.";
+            return;
+        }
+
+        isSaving = true;
+        try
+        {
+            var feeInput = feeMode switch
+            {
+                TradeFeeEntryMode.None => new TradeFeeSnapshotInput(TradeFeeEntryMode.None),
+                TradeFeeEntryMode.ManualTotal => new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: manualTotalFee ?? 0m),
+                TradeFeeEntryMode.Estimated => new TradeFeeSnapshotInput(TradeFeeEntryMode.Estimated),
+                TradeFeeEntryMode.AdjustedLines => new TradeFeeSnapshotInput(
+                    TradeFeeEntryMode.AdjustedLines,
+                    Lines: editableFeeLines
+                        .Where(l => !string.IsNullOrWhiteSpace(l.Label))
+                        .Select(l => new TradeFeeLineAdjustmentInput(l.RuleCode, l.Label.Trim(), l.Amount ?? 0m))
+                        .ToList()),
+                _ => new TradeFeeSnapshotInput(TradeFeeEntryMode.None)
+            };
+
+            StockTradeFxSnapshotInput? fxInput = NeedsFxSnapshot
+                ? new StockTradeFxSnapshotInput(
+                    profileCurrencyCode,
+                    appliedFxRate,
+                    fxRateDate,
+                    appliedFxRate is > 0m ? TradeFxSourceKind.ManualEntry : TradeFxSourceKind.Unavailable,
+                    fxSourceReference)
+                : null;
+
+            var result = await TradeService.RecordTradeAsync(
+                userId,
+                new RecordStockTradeInput(
+                    MineId,
+                    selectedStockId,
+                    entryType,
+                    tradeDate,
+                    quantity.Value,
+                    unitPrice.Value,
+                    nativeCurrencyCode,
+                    feeInput,
+                    BrokerProfileName: brokerName,
+                    FxSnapshot: fxInput,
+                    Notes: notes));
+
+            await OnTradeSaved.InvokeAsync(result);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            submitError = ex.Message;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private bool HasFieldError(string key) => string.Equals(fieldErrorKey, key, StringComparison.Ordinal);
+
+    private void SetFieldError(string key, string message)
+    {
+        fieldErrorKey = key;
+        fieldError = message;
+    }
+
+    private void ClearValidation()
+    {
+        fieldErrorKey = null;
+        fieldError = null;
+        submitError = null;
+    }
+
+    private static string FormatAmount(decimal amount, string currency) =>
+        $"{currency} {amount:N2}";
+
+    private sealed class EditableFeeLine
+    {
+        public string? RuleCode { get; set; }
+        public string Label { get; set; } = "";
+        public decimal? Amount { get; set; }
+    }
+}

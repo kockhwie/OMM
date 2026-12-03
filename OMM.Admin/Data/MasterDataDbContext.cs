@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using OMM.Shared.DecisionSupport;
 using OMM.Shared.CrystalBall;
+using OMM.Shared.Finance;
 using OMM.Shared.Models;
+using OMM.Shared.Models.Finance;
 using OMM.Shared.Models.MasterData;
 using OMM.Shared.Models.Phase5;
 using OMM.Shared.Subscription;
@@ -13,18 +15,27 @@ namespace OMM.Admin.Data;
 // the same DataProtectionKeys table that OMM.Public writes to. Both apps must share the
 // same key ring to encrypt (Public) and decrypt (Admin) inquiry raw messages.
 // The table lives in the public PostgreSQL schema alongside shared application data.
-public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) : DbContext(options), ISubscriptionDbContext, IDataProtectionKeyContext
+public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) : DbContext(options), ISubscriptionDbContext, IDataProtectionKeyContext, ITradeCostScheduleDbContext
 {
     // Data Protection key ring — shared with OMM.Public via the public schema DataProtectionKeys table.
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public DbSet<Country> Countries => Set<Country>();
+    public DbSet<Currency> Currencies => Set<Currency>();
     public DbSet<Exchange> Exchanges => Set<Exchange>();
     public DbSet<Market> Markets => Set<Market>();
     public DbSet<Sector> Sectors => Set<Sector>();
     public DbSet<SubSector> SubSectors => Set<SubSector>();
     public DbSet<Institution> Institutions => Set<Institution>();
     public DbSet<Stock> Stocks => Set<Stock>();
+    public DbSet<StockAlias> StockAliases => Set<StockAlias>();
+    public DbSet<DividendDistribution> DividendDistributions => Set<DividendDistribution>();
+    public DbSet<DividendDistributionComponent> DividendDistributionComponents => Set<DividendDistributionComponent>();
+    public DbSet<DividendTaxTreatmentRule> DividendTaxTreatmentRules => Set<DividendTaxTreatmentRule>();
+    public DbSet<MarketTradeFeeRuleEntity> MarketTradeFeeRules => Set<MarketTradeFeeRuleEntity>();
+    public DbSet<BrokerFeePlanEntity> BrokerFeePlans => Set<BrokerFeePlanEntity>();
+    public DbSet<BrokerFeePlanRuleEntity> BrokerFeePlanRules => Set<BrokerFeePlanRuleEntity>();
+    public DbSet<BrokerFeePlanMarketOverrideEntity> BrokerFeePlanMarketOverrides => Set<BrokerFeePlanMarketOverrideEntity>();
     public DbSet<CrystalBallStockSectorMapping> CrystalBallStockSectorMappings => Set<CrystalBallStockSectorMapping>();
     public DbSet<SignalTemplate> DecisionSignalTemplates => Set<SignalTemplate>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
@@ -50,6 +61,7 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
         base.OnModelCreating(modelBuilder);
         SharedFeatureModelConfiguration.Configure(modelBuilder);
         CrystalBallModelConfiguration.ConfigureStockSectorMappings(modelBuilder);
+        SecurityFinanceModelConfiguration.Configure(modelBuilder);
 
         modelBuilder.Entity<SignalTemplate>(entity =>
         {
@@ -80,6 +92,16 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
             entity.HasMany(e => e.Exchanges).WithOne(e => e.Country).HasForeignKey(e => e.CountryId);
             entity.HasMany(e => e.Sectors).WithOne(e => e.Country).HasForeignKey(e => e.CountryId);
             entity.HasMany(e => e.Institutions).WithOne(e => e.Country).HasForeignKey(e => e.CountryId);
+        });
+
+        modelBuilder.Entity<Currency>(entity =>
+        {
+            entity.ToTable("Currency", "public");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Code).HasMaxLength(3).IsRequired();
+            entity.Property(e => e.Name_EN).IsRequired();
+            entity.HasIndex(e => e.Code).IsUnique();
+            entity.HasQueryFilter(e => !e.IsDeleted);
         });
 
         modelBuilder.Entity<Exchange>(entity =>

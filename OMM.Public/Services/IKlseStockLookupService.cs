@@ -84,13 +84,26 @@ public sealed class KlseStockLookupService(
     private async Task<List<KlseStock>> LoadFromDatabaseAsync()
     {
         const string sql = """
-            SELECT "Id",
-                   "StockCode" AS "Code",
-                   "ShortName_EN" AS "Name"
-            FROM "Stock"
-            WHERE "IsDeleted" = FALSE
-              AND "IsActive" = TRUE
-            ORDER BY "StockCode";
+            SELECT s."Id",
+                   s."StockCode" AS "Code",
+                   s."ShortName_EN" AS "Name",
+                   s."Currency" AS "Currency",
+                   m."MarketName_EN" AS "Market",
+                   e."ExchangeCode" AS "ExchangeCode",
+                   c."CountryCode" AS "CountryCode",
+                   COALESCE(string_agg(a."AliasText", ' '), '') AS "SearchAliases"
+            FROM "Stock" s
+            INNER JOIN "Market" m ON m."Id" = s."MarketId"
+            INNER JOIN "Exchange" e ON e."Id" = m."ExchangeId"
+            INNER JOIN "Country" c ON c."Id" = e."CountryId"
+            LEFT JOIN "StockAlias" a
+              ON a."StockId" = s."Id"
+             AND a."IsActive" = TRUE
+             AND a."IsDeleted" = FALSE
+            WHERE s."IsDeleted" = FALSE
+              AND s."IsActive" = TRUE
+            GROUP BY s."Id", s."StockCode", s."ShortName_EN", s."Currency", m."MarketName_EN", e."ExchangeCode", c."CountryCode"
+            ORDER BY s."StockCode";
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync();

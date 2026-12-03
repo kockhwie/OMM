@@ -36,4 +36,5 @@ public class Stock : AuditableEntity
     public Market Market { get; set; } = null!;
     public Sector? Sector { get; set; }
     public SubSector? SubSector { get; set; }
+    public ICollection<StockAlias> Aliases { get; set; } = new List<StockAlias>();
 }

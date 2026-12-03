@@ -5,8 +5,14 @@
 @using OMM.Public.Models
 @using OMM.Public.Services
 @using OMM.Public.Components.Shared.Mines
+@using OMM.Public.Components.Shared.Trades
+@using OMM.Shared.Finance
+@using OMM.Shared.Models.Finance
 @inject DatabaseMineService MineService
 @inject MemberRecordService RecordService
+@inject StockTradeService TradeService
+@inject IKlseStockLookupService StockLookup
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager Navigation
 
 <PageTitle>@(currentMine?.Name ?? "Mine Detail") - OhMyMine</PageTitle>
@@ -56,6 +62,13 @@ else
         </div>
 
         <div class="d-flex align-items-center gap-2">
+            @if (IsStockMine)
+            {
+                <button class="btn btn-outline-primary btn-sm rounded-3 px-3 d-inline-flex align-items-center gap-1" @onclick="OpenStockTradeModal">
+                    <i class="ti ti-arrows-exchange"></i>
+                    <span>Record Trade</span>
+                </button>
+            }
             <button class="btn btn-success btn-sm rounded-3 px-3 d-inline-flex align-items-center gap-1" @onclick="OpenIncomeEventModal">
                 <i class="ti ti-cash-plus"></i>
                 <span>Log Income Event</span>
@@ -149,6 +162,13 @@ else
                 @onclick="@(() => activeTab = "income")">
             <i class="ti ti-cash me-1"></i> Income Impact
         </button>
+        @if (IsStockMine)
+        {
+            <button type="button" class="mine-detail-tab btn btn-sm rounded-3 px-3 py-2 fw-semibold @(activeTab == "trades" ? "btn-dark text-white" : "btn-light text-dark")"
+                    @onclick="@(() => activeTab = "trades")">
+                <i class="ti ti-arrows-exchange me-1"></i> Trade Ledger @(stockTradeLedger?.Trades.Count > 0 ? $"({stockTradeLedger.Trades.Count})" : "")
+            </button>
+        }
     </nav>
 
     <!-- Tab Contents -->
@@ -548,6 +568,136 @@ else
                         </div>
                     </div>
                 }
+            </div>
+        }
+        else if (activeTab == "trades" && IsStockMine)
+        {
+            var ledger = stockTradeLedger ?? new StockTradeLedgerView([], StockTradeWacCalculator.Calculate([]));
+            var summary = ledger.Summary;
+            var displayCurrency = linkedStock?.Currency ?? currentMine.Currency;
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white animate-fade-up">
+                    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+                        <div>
+                            <h3 class="h6 fw-bold text-dark font-display mb-1">Trade Ledger &amp; Weighted-Average Cost</h3>
+                            <p class="text-muted small mb-0">Record buys, sells, and opening balances with immutable fee and FX snapshots.</p>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm rounded-3" @onclick="OpenStockTradeModal">
+                            <i class="ti ti-plus me-1"></i> Record Trade
+                        </button>
+                    </div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3 bg-light">
+                                <small class="text-muted d-block">Shares Held</small>
+                                <strong class="text-dark">@summary.SharesHeld.ToString("0.########")</strong>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3 bg-light">
+                                <small class="text-muted d-block">WAC / Share</small>
+                                <strong class="text-dark">@displayCurrency @summary.WeightedAverageCostPerShare.ToString("N4")</strong>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3 bg-light">
+                                <small class="text-muted d-block">Total Cost Basis</small>
+                                <strong class="text-dark">@displayCurrency @summary.TotalCostBasis.ToString("N2")</strong>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3 bg-light">
+                                <small class="text-muted d-block">Est. Realized P&amp;L</small>
+                                <strong class="@(summary.EstimatedRealizedGainLoss >= 0 ? "text-success" : "text-danger")">
+                                    @(summary.EstimatedRealizedGainLoss >= 0 ? "+" : "")@displayCurrency @summary.EstimatedRealizedGainLoss.ToString("N2")
+                                </strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (voidCandidateTradeId.HasValue)
+                    {
+                        <div class="border rounded-3 p-3 mb-3 bg-light">
+                            <div class="fw-semibold text-dark small mb-2">Void Trade Entry (history row is preserved)</div>
+                            <div class="d-flex flex-column flex-md-row gap-2">
+                                <input type="text" class="form-control form-control-sm" maxlength="300" placeholder="Optional reason for voiding" @bind="voidReasonInput" />
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmVoidTradeAsync" disabled="@isVoidingTrade">Confirm Void</button>
+                                    <button type="button" class="btn btn-light border btn-sm" @onclick="CancelVoidTrade">Cancel</button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(tradeLedgerError))
+                    {
+                        <div class="alert alert-danger py-2 small mb-3">@tradeLedgerError</div>
+                    }
+
+                    @if (ledger.Trades.Count == 0)
+                    {
+                        <div class="text-center py-4 text-muted small">
+                            No trades recorded for this holding yet. Click <strong>Record Trade</strong> to add a buy, sell, or opening balance.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Type</th>
+                                        <th class="text-end">Shares</th>
+                                        <th class="text-end">Price</th>
+                                        <th class="text-end">Fees</th>
+                                        <th class="text-end">Net Total</th>
+                                        <th>Status</th>
+                                        <th class="text-end">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var trade in ledger.Trades)
+                                    {
+                                        <tr class="@(trade.Status == StockTradeStatus.Voided ? "text-muted opacity-75" : "")">
+                                            <td>@trade.TradeDate.ToString("dd MMM yyyy")</td>
+                                            <td>@trade.EntryType</td>
+                                            <td class="text-end">@trade.Quantity.ToString("0.########")</td>
+                                            <td class="text-end">@trade.NativeCurrencyCode @trade.UnitPrice.ToString("N4")</td>
+                                            <td class="text-end">@trade.NativeCurrencyCode @trade.TotalFeeAmount.ToString("N2")</td>
+                                            <td class="text-end">
+                                                @trade.NativeCurrencyCode @trade.NetTradeAmount.ToString("N2")
+                                                @if (trade.ConvertedNetAmount.HasValue && !string.IsNullOrWhiteSpace(trade.FxTargetCurrencyCode))
+                                                {
+                                                    <div class="small text-muted">≈ @trade.FxTargetCurrencyCode @trade.ConvertedNetAmount.Value.ToString("N2")</div>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (trade.Status == StockTradeStatus.Voided)
+                                                {
+                                                    <span class="badge bg-secondary-subtle text-secondary-emphasis">Voided</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-success-subtle text-success-emphasis">Active</span>
+                                                }
+                                            </td>
+                                            <td class="text-end">
+                                                @if (trade.Status == StockTradeStatus.Active)
+                                                {
+                                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => BeginVoidTrade(trade.Id)">
+                                                        Void
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
             </div>
         }
         else if (activeTab == "history")
@@ -1106,6 +1256,35 @@ else
             </div>
         </div>
     }
+
+    @if (showStockTradeModal && currentMine is not null && Guid.TryParse(currentMine.Id, out var currentMineGuid))
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background: rgba(15, 23, 42, 0.55);" role="dialog" aria-modal="true" aria-labelledby="stock-trade-modal-title">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content border-0 shadow-lg rounded-4">
+                    <div class="modal-header border-0 pb-0 px-4 pt-4">
+                        <div>
+                            <h3 id="stock-trade-modal-title" class="h5 fw-bold text-dark font-display mb-0">Record Stock Trade</h3>
+                            <p class="text-muted small mb-0">@currentMine.Name</p>
+                        </div>
+                        <button type="button" class="btn-close" aria-label="Close" @onclick="CloseStockTradeModal"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <StockTradeForm MineId="@currentMineGuid"
+                                        InitialStockId="@(linkedStock?.Id > 0 ? linkedStock.Id : null)"
+                                        InitialStockCode="@(linkedStock?.Code ?? currentMine.Metadata?.StockCode)"
+                                        InitialStockName="@linkedStock?.Name"
+                                        InitialNativeCurrency="@(linkedStock?.Currency ?? currentMine.Currency)"
+                                        InitialExchangeCode="@linkedStock?.ExchangeCode"
+                                        InitialCountryCode="@linkedStock?.CountryCode"
+                                        AllowSecurityChange="@(linkedStock == null)"
+                                        OnTradeSaved="OnStockTradeSavedAsync"
+                                        OnCancel="CloseStockTradeModal" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
 }
 
 @code {
@@ -1157,6 +1336,16 @@ else
     private string foreignTransactionNotes = string.Empty;
     private string? foreignTransactionError;
 
+    private StockTradeLedgerView? stockTradeLedger;
+    private KlseStock? linkedStock;
+    private bool showStockTradeModal;
+    private Guid? voidCandidateTradeId;
+    private string? voidReasonInput;
+    private string? tradeLedgerError;
+    private bool isVoidingTrade;
+
+    private bool IsStockMine => currentMine?.Type is MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf;
+
     protected override async Task OnParametersSetAsync()
     {
         await LoadMineData();
@@ -1180,10 +1369,97 @@ else
             mineIncomeRecords = (await RecordService.GetIncomeRecordsAsync())
                 .Where(record => string.Equals(record.MineId, currentMine.Id, StringComparison.OrdinalIgnoreCase))
                 .ToList();
+
+            await LoadStockTradeLedgerAsync();
         }
         else
         {
             mineIncomeRecords = [];
+            stockTradeLedger = null;
+            linkedStock = null;
+        }
+    }
+
+    private async Task LoadStockTradeLedgerAsync()
+    {
+        if (currentMine is null || !IsStockMine || !Guid.TryParse(currentMine.Id, out var mineGuid))
+        {
+            stockTradeLedger = null;
+            linkedStock = null;
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(currentMine.Metadata?.StockCode))
+        {
+            var allStocks = await StockLookup.GetAllAsync();
+            linkedStock = allStocks.FirstOrDefault(s =>
+                string.Equals(s.Code, currentMine.Metadata.StockCode, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            stockTradeLedger = await TradeService.GetPositionLedgerAsync(userId, mineId: mineGuid);
+        }
+    }
+
+    private void OpenStockTradeModal()
+    {
+        tradeLedgerError = null;
+        showStockTradeModal = true;
+    }
+
+    private void CloseStockTradeModal() => showStockTradeModal = false;
+
+    private async Task OnStockTradeSavedAsync(StockTradeRecordResult _)
+    {
+        showStockTradeModal = false;
+        activeTab = "trades";
+        await LoadStockTradeLedgerAsync();
+    }
+
+    private void BeginVoidTrade(Guid tradeId)
+    {
+        voidCandidateTradeId = tradeId;
+        voidReasonInput = null;
+        tradeLedgerError = null;
+    }
+
+    private void CancelVoidTrade()
+    {
+        voidCandidateTradeId = null;
+        voidReasonInput = null;
+    }
+
+    private async Task ConfirmVoidTradeAsync()
+    {
+        if (!voidCandidateTradeId.HasValue)
+        {
+            return;
+        }
+
+        isVoidingTrade = true;
+        tradeLedgerError = null;
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (!string.IsNullOrWhiteSpace(userId))
+            {
+                await TradeService.VoidTradeAsync(userId, voidCandidateTradeId.Value, voidReasonInput);
+                voidCandidateTradeId = null;
+                voidReasonInput = null;
+                await LoadStockTradeLedgerAsync();
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException)
+        {
+            tradeLedgerError = ex.Message;
+        }
+        finally
+        {
+            isVoidingTrade = false;
         }
     }
 

@@ -2,12 +2,14 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OMM.Shared.DecisionSupport;
+using OMM.Shared.Finance;
+using OMM.Shared.Models.Finance;
 using OMM.Shared.Models;
 using OMM.Shared.Models.MasterData;
 
 namespace OMM.Public.Data;
 
-public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<ApplicationUser>(options)
+public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<ApplicationUser>(options), ITradeCostScheduleDbContext
 {
     partial void ConfigureMemberData(ModelBuilder modelBuilder);
     static partial void ConfigureSharedFeatureData(ModelBuilder modelBuilder);
@@ -19,6 +21,14 @@ public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext>
     public DbSet<SubSector> SubSectors => Set<SubSector>();
     public DbSet<Institution> Institutions => Set<Institution>();
     public DbSet<Stock> Stocks => Set<Stock>();
+    public DbSet<StockAlias> StockAliases => Set<StockAlias>();
+    public DbSet<DividendDistribution> DividendDistributions => Set<DividendDistribution>();
+    public DbSet<DividendDistributionComponent> DividendDistributionComponents => Set<DividendDistributionComponent>();
+    public DbSet<DividendTaxTreatmentRule> DividendTaxTreatmentRules => Set<DividendTaxTreatmentRule>();
+    public DbSet<MarketTradeFeeRuleEntity> MarketTradeFeeRules => Set<MarketTradeFeeRuleEntity>();
+    public DbSet<BrokerFeePlanEntity> BrokerFeePlans => Set<BrokerFeePlanEntity>();
+    public DbSet<BrokerFeePlanRuleEntity> BrokerFeePlanRules => Set<BrokerFeePlanRuleEntity>();
+    public DbSet<BrokerFeePlanMarketOverrideEntity> BrokerFeePlanMarketOverrides => Set<BrokerFeePlanMarketOverrideEntity>();
     public DbSet<DecisionPathwayRecord> DecisionPathways => Set<DecisionPathwayRecord>();
     public DbSet<SignalTemplate> DecisionSignalTemplates => Set<SignalTemplate>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
@@ -221,6 +231,7 @@ public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext>
         ConfigureMemberData(modelBuilder);
         ConfigureSharedFeatureData(modelBuilder);
         ConfigureCrystalBallData(modelBuilder);
+        SecurityFinanceModelConfiguration.Configure(modelBuilder);
     }
 
     private static readonly DateTimeOffset SeedDate = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

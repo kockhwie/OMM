@@ -1,4 +1,5 @@
 using OMM.Public.Models;
+using OMM.Shared.Models.MasterData;
 
 namespace OMM.Public.Data.Entities;
 

@@ -16,7 +16,8 @@ ommWindow.ommTooltips = {
         document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(element =>
             ommWindow.bootstrap.Tooltip.getOrCreateInstance(element, {
                 container: 'body',
-                boundary: 'viewport'
+                boundary: 'viewport',
+                trigger: element.closest('.dashboard-sidebar') ? 'hover' : 'hover focus'
             }));
     },
     hideAll: function () {

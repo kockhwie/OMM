@@ -53,7 +53,7 @@ h1:focus {
 
 /* Sidebar Styling */
 .admin-sidebar {
-    width: 260px;
+    width: 296px;
     background-color: var(--omm-ink-900);
     color: #f8fafc;
     border-right: 1px solid var(--omm-ink-800);
@@ -97,7 +97,7 @@ h1:focus {
 }
 
 .admin-mobile-sidebar {
-    width: 280px;
+    width: 296px;
 }
 
 .admin-brand {
@@ -232,7 +232,7 @@ h1:focus {
 
 .admin-content-shell {
     min-width: 0;
-    margin-left: 260px;
+    margin-left: 296px;
     transition: margin-left 220ms ease-in-out;
 }
 

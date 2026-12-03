@@ -8,6 +8,29 @@ public static class SecurityFinanceModelConfiguration
 {
     public static void Configure(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<FxRateEntity>(entity =>
+        {
+            entity.ToTable("FxRate", "public", table =>
+            {
+                table.HasCheckConstraint("CK_FxRate_CurrencyPair", "\"FromCurrencyCode\" <> \"ToCurrencyCode\"");
+                table.HasCheckConstraint("CK_FxRate_Rate", "\"Rate\" > 0");
+            });
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.FromCurrencyCode).HasMaxLength(3).IsRequired();
+            entity.Property(x => x.ToCurrencyCode).HasMaxLength(3).IsRequired();
+            entity.Property(x => x.Rate).HasPrecision(18, 8);
+            entity.Property(x => x.SourceReference).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.SourceUrl).HasMaxLength(1000);
+            entity.Property(x => x.Notes).HasColumnType("text");
+            entity.Property(x => x.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+            entity.Property(x => x.CreatedByUserId).HasColumnType("text");
+            entity.Property(x => x.ModifiedByUserId).HasColumnType("text");
+            entity.Property(x => x.DeletedByUserId).HasColumnType("text");
+            entity.HasQueryFilter(x => !x.IsDeleted);
+            entity.HasIndex(x => new { x.FromCurrencyCode, x.ToCurrencyCode, x.RateDate }).IsUnique();
+            entity.HasIndex(x => new { x.IsActive, x.FromCurrencyCode, x.ToCurrencyCode, x.RateDate });
+        });
+
         modelBuilder.Entity<StockAlias>(entity =>
         {
             entity.ToTable("StockAlias", "public", table =>

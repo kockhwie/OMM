@@ -1,0 +1,398 @@
+@page "/admin/fx-rates"
+@rendermode InteractiveServer
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using OMM.Admin.Data
+@using OMM.Shared.Models.Finance
+@using OMM.Shared.Models.MasterData
+@inject IDbContextFactory<MasterDataDbContext> DbContextFactory
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>FX Rates - OMM Admin</PageTitle>
+
+<main class="container-fluid p-0">
+    <header class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-3">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1 font-display">FX rates</h1>
+            <p class="text-muted mb-0">Maintain sourced historical reference rates for member transactions and valuations.</p>
+        </div>
+        @if (_form is null)
+        {
+            <button type="button" class="btn btn-primary fw-semibold" @onclick="StartNewRate" disabled="@_isSaving">
+                <i class="ti ti-plus me-1" aria-hidden="true"></i>Add FX rate
+            </button>
+        }
+    </header>
+
+    <div class="alert alert-light border mb-4" role="note">
+        <div class="mb-1"><span class="badge bg-secondary-subtle text-secondary-emphasis">Quote convention</span></div>
+        <div class="small text-muted">One rate means one unit of the source currency converts to the recorded number of target-currency units. Rates are selected on or before the requested transaction date; no current-rate fallback is used. Saved trades retain their applied rate and source snapshot.</div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="alert alert-@_statusClass py-2 small" role="status">@_statusMessage</div>
+    }
+
+    @if (_form is not null)
+    {
+        <section class="card border-0 shadow-sm p-4 bg-white mb-4" aria-labelledby="fx-editor-title">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                <h2 id="fx-editor-title" class="h5 fw-bold mb-0">@(_form.Id == 0 ? "Add FX rate" : "Edit FX rate")</h2>
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelEdit" disabled="@_isSaving">Cancel</button>
+            </div>
+
+            @if (_validationErrors.Count > 0)
+            {
+                <div class="alert alert-danger py-2 small" role="alert">
+                    <ul class="mb-0">@foreach (var error in _validationErrors) { <li>@error</li> }</ul>
+                </div>
+            }
+
+            <div class="omm-form-grid">
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="fx-from">From currency <span class="text-danger">*</span></label>
+                    <select id="fx-from" class="form-select" @bind="_form.FromCurrencyCode">
+                        @foreach (var currency in _currencies)
+                        {
+                            <option value="@currency.Code">@currency.Code — @currency.Name_EN</option>
+                        }
+                    </select>
+                </div>
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="fx-to">To currency <span class="text-danger">*</span></label>
+                    <select id="fx-to" class="form-select" @bind="_form.ToCurrencyCode">
+                        @foreach (var currency in _currencies)
+                        {
+                            <option value="@currency.Code">@currency.Code — @currency.Name_EN</option>
+                        }
+                    </select>
+                </div>
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="fx-rate">Rate <span class="text-danger">*</span></label>
+                    <input id="fx-rate" type="number" class="form-control" min="0.00000001" step="0.00000001" @bind="_form.Rate" />
+                    <div class="omm-form-help">Target-currency units for one unit of the source currency.</div>
+                </div>
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="fx-date">Rate date <span class="text-danger">*</span></label>
+                    <input id="fx-date" type="date" class="form-control" value="@_form.RateDate.ToString("yyyy-MM-dd")" @onchange="OnRateDateChanged" />
+                </div>
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="fx-source">Source / reference <span class="text-danger">*</span></label>
+                    <input id="fx-source" type="text" class="form-control" maxlength="300" @bind="_form.SourceReference" />
+                </div>
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="fx-source-url">Source URL <span class="text-muted fw-normal">(optional)</span></label>
+                    <input id="fx-source-url" type="url" class="form-control" maxlength="1000" @bind="_form.SourceUrl" />
+                </div>
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="fx-notes">Notes <span class="text-muted fw-normal">(optional)</span></label>
+                    <textarea id="fx-notes" class="form-control" rows="2" @bind="_form.Notes"></textarea>
+                </div>
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="fx-active">Availability</label>
+                    <div class="form-check pt-2">
+                        <input id="fx-active" class="form-check-input" type="checkbox" @bind="_form.IsActive" />
+                        <label class="form-check-label" for="fx-active">Active for date-based lookup</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-light border" @onclick="CancelEdit" disabled="@_isSaving">Cancel</button>
+                <button type="button" class="btn btn-primary fw-semibold" @onclick="SaveRateAsync" disabled="@_isSaving">
+                    <i class="ti ti-device-floppy me-1" aria-hidden="true"></i>@(_isSaving ? "Saving..." : "Save rate")
+                </button>
+            </div>
+        </section>
+    }
+
+    <section class="card border-0 shadow-sm p-4 bg-white" aria-labelledby="fx-rates-title">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 id="fx-rates-title" class="h5 fw-bold mb-0">Reference history</h2>
+            <span class="small text-muted">Newest rate dates first</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Rate date</th>
+                        <th>Quote</th>
+                        <th class="text-end">Rate</th>
+                        <th>Source</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_rates.Count == 0)
+                    {
+                        <tr><td colspan="6" class="text-center text-muted py-4">No FX reference rates have been entered.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var rate in _rates)
+                        {
+                            <tr>
+                                <td>@rate.RateDate.ToString("yyyy-MM-dd")</td>
+                                <td>1 @rate.FromCurrencyCode = @rate.ToCurrencyCode</td>
+                                <td class="text-end fw-semibold">@rate.Rate.ToString("0.########")</td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(rate.SourceUrl))
+                                    {
+                                        <a href="@rate.SourceUrl" target="_blank" rel="noopener noreferrer">@rate.SourceReference</a>
+                                    }
+                                    else
+                                    {
+                                        @rate.SourceReference
+                                    }
+                                </td>
+                                <td><span class="badge @(rate.IsActive ? "bg-success-subtle text-success-emphasis" : "bg-secondary-subtle text-secondary-emphasis")">@(rate.IsActive ? "Active" : "Inactive")</span></td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditRate(rate)">Edit</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleRateAsync(rate.Id)" disabled="@_isSaving">@(rate.IsActive ? "Deactivate" : "Activate")</button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+@code {
+    private List<FxRateEntity> _rates = [];
+    private List<Currency> _currencies = [];
+    private FxRateEntity? _form;
+    private readonly List<string> _validationErrors = [];
+    private string? _statusMessage;
+    private string _statusClass = "success";
+    private bool _isSaving;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbContextFactory.CreateDbContextAsync();
+        _currencies = await db.Currencies
+            .AsNoTracking()
+            .Where(currency => currency.IsActive)
+            .OrderBy(currency => currency.Code)
+            .ToListAsync();
+        _rates = await db.FxRates
+            .AsNoTracking()
+            .OrderByDescending(rate => rate.RateDate)
+            .ThenBy(rate => rate.FromCurrencyCode)
+            .ThenBy(rate => rate.ToCurrencyCode)
+            .Take(500)
+            .ToListAsync();
+    }
+
+    private void StartNewRate()
+    {
+        _statusMessage = null;
+        _validationErrors.Clear();
+        _form = new FxRateEntity
+        {
+            FromCurrencyCode = _currencies.FirstOrDefault()?.Code ?? "",
+            ToCurrencyCode = _currencies.Skip(1).FirstOrDefault()?.Code ?? _currencies.FirstOrDefault()?.Code ?? "",
+            Rate = 1m,
+            RateDate = DateOnly.FromDateTime(DateTime.Today),
+            SourceReference = ""
+        };
+    }
+
+    private void EditRate(FxRateEntity rate)
+    {
+        _statusMessage = null;
+        _validationErrors.Clear();
+        _form = new FxRateEntity
+        {
+            Id = rate.Id,
+            FromCurrencyCode = rate.FromCurrencyCode,
+            ToCurrencyCode = rate.ToCurrencyCode,
+            Rate = rate.Rate,
+            RateDate = rate.RateDate,
+            SourceReference = rate.SourceReference,
+            SourceUrl = rate.SourceUrl,
+            Notes = rate.Notes,
+            IsActive = rate.IsActive
+        };
+    }
+
+    private void CancelEdit()
+    {
+        _form = null;
+        _validationErrors.Clear();
+    }
+
+    private void OnRateDateChanged(ChangeEventArgs args)
+    {
+        if (_form is not null && DateOnly.TryParse(args.Value?.ToString(), out var date))
+        {
+            _form.RateDate = date;
+        }
+    }
+
+    private async Task SaveRateAsync()
+    {
+        if (_form is null || _isSaving)
+        {
+            return;
+        }
+
+        _validationErrors.Clear();
+        _form.FromCurrencyCode = _form.FromCurrencyCode.Trim().ToUpperInvariant();
+        _form.ToCurrencyCode = _form.ToCurrencyCode.Trim().ToUpperInvariant();
+        _form.SourceReference = _form.SourceReference.Trim();
+        _form.SourceUrl = string.IsNullOrWhiteSpace(_form.SourceUrl) ? null : _form.SourceUrl.Trim();
+        _form.Notes = string.IsNullOrWhiteSpace(_form.Notes) ? null : _form.Notes.Trim();
+
+        if (_form.FromCurrencyCode == _form.ToCurrencyCode)
+        {
+            _validationErrors.Add("Choose two different currencies.");
+        }
+        if (!_currencies.Any(currency => currency.Code == _form.FromCurrencyCode)
+            || !_currencies.Any(currency => currency.Code == _form.ToCurrencyCode))
+        {
+            _validationErrors.Add("Choose currencies from the active currency master.");
+        }
+        if (_form.Rate <= 0m)
+        {
+            _validationErrors.Add("Rate must be greater than zero.");
+        }
+        if (_form.RateDate == default)
+        {
+            _validationErrors.Add("Choose the date this rate applies to.");
+        }
+        if (_form.SourceReference.Length is 0 or > 300)
+        {
+            _validationErrors.Add("Enter a source reference of no more than 300 characters.");
+        }
+        if (_form.SourceUrl?.Length > 1000)
+        {
+            _validationErrors.Add("Source URL cannot exceed 1000 characters.");
+        }
+        if (!string.IsNullOrWhiteSpace(_form.SourceUrl)
+            && (!Uri.TryCreate(_form.SourceUrl, UriKind.Absolute, out var sourceUri)
+                || sourceUri.Scheme is not ("http" or "https")))
+        {
+            _validationErrors.Add("Source URL must use HTTP or HTTPS.");
+        }
+        if (_form.Notes?.Length > 4000)
+        {
+            _validationErrors.Add("Notes cannot exceed 4000 characters.");
+        }
+        if (_validationErrors.Count > 0)
+        {
+            return;
+        }
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var adminUserId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(adminUserId))
+        {
+            _statusClass = "danger";
+            _statusMessage = "Your Admin session could not be verified. Sign in again before saving.";
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+            var now = DateTimeOffset.UtcNow;
+            FxRateEntity entity;
+            if (_form.Id == 0)
+            {
+                entity = new FxRateEntity
+                {
+                    FromCurrencyCode = _form.FromCurrencyCode,
+                    ToCurrencyCode = _form.ToCurrencyCode,
+                    Rate = _form.Rate,
+                    RateDate = _form.RateDate,
+                    SourceReference = _form.SourceReference,
+                    SourceUrl = _form.SourceUrl,
+                    Notes = _form.Notes,
+                    IsActive = _form.IsActive,
+                    CreatedAt = now,
+                    CreatedByUserId = adminUserId
+                };
+                db.FxRates.Add(entity);
+            }
+            else
+            {
+                entity = await db.FxRates.SingleOrDefaultAsync(rate => rate.Id == _form.Id)
+                    ?? throw new InvalidOperationException("The FX rate no longer exists. Reload the page and try again.");
+                entity.FromCurrencyCode = _form.FromCurrencyCode;
+                entity.ToCurrencyCode = _form.ToCurrencyCode;
+                entity.Rate = _form.Rate;
+                entity.RateDate = _form.RateDate;
+                entity.SourceReference = _form.SourceReference;
+                entity.SourceUrl = _form.SourceUrl;
+                entity.Notes = _form.Notes;
+                entity.IsActive = _form.IsActive;
+                entity.ModifiedAt = now;
+                entity.ModifiedByUserId = adminUserId;
+            }
+
+            await db.SaveChangesAsync();
+            _form = null;
+            _statusClass = "success";
+            _statusMessage = "FX rate saved. Existing trade snapshots are unchanged.";
+            await LoadAsync();
+        }
+        catch (DbUpdateException)
+        {
+            _statusClass = "danger";
+            _statusMessage = "The FX rate could not be saved. A rate for this currency pair and date may already exist; review the row and try again.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task ToggleRateAsync(int id)
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var adminUserId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(adminUserId))
+        {
+            _statusClass = "danger";
+            _statusMessage = "Your Admin session could not be verified. Sign in again before changing availability.";
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+            var entity = await db.FxRates.SingleOrDefaultAsync(rate => rate.Id == id)
+                ?? throw new InvalidOperationException("The FX rate no longer exists. Reload the page and try again.");
+            entity.IsActive = !entity.IsActive;
+            entity.ModifiedAt = DateTimeOffset.UtcNow;
+            entity.ModifiedByUserId = adminUserId;
+            await db.SaveChangesAsync();
+            _statusClass = "success";
+            _statusMessage = entity.IsActive ? "FX rate activated." : "FX rate deactivated; its history is retained.";
+            await LoadAsync();
+        }
+        catch (DbUpdateException)
+        {
+            _statusClass = "danger";
+            _statusMessage = "The FX rate availability could not be updated. Reload the page and try again.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

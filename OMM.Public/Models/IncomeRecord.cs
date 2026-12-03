@@ -18,6 +18,7 @@ public class IncomeRecord
     public string? MineId { get; set; }
     public string? MineName { get; set; }
     public string Date { get; set; } = string.Empty;
+    public CurrencyDisplayValue? ProfileAmount { get; set; }
     public string CreatedAt { get; set; } = string.Empty;
     public string? ModifiedAt { get; set; }
 }

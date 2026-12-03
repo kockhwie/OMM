@@ -116,6 +116,7 @@ builder.Services.AddScoped<ISubscriptionDbContextFactory, AdminSubscriptionDbCon
 builder.Services.AddSharedSubscriptionServices();
 builder.Services.AddSharedPromptServices();
 builder.Services.AddDbTradeCostScheduleSource<MasterDataDbContext>();
+builder.Services.AddDbEffectiveDatedFxRateSource<MasterDataDbContext>();
 builder.Services.AddSharedTradeCostServices();
 builder.Services.AddHostedService<SubscriptionLifecycleBackgroundService>();
 builder.Services.AddHostedService<InquiryRetentionBackgroundService>();

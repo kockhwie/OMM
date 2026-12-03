@@ -293,7 +293,10 @@ public sealed class TradeLedgerServiceTests
         await SeedUserAndMarketsAsync(factory);
 
         var scheduleSource = new InMemoryTradeCostScheduleSource(CreateBursaSampleCatalog());
-        var service = new StockTradeService(factory, new TradeCostWorkflowService(scheduleSource));
+        var service = new StockTradeService(
+            factory,
+            new TradeCostWorkflowService(scheduleSource),
+            new EffectiveDatedFxRateService(new EmptyEffectiveDatedFxRateSource()));
 
         // Bursa rejects fractional shares
         await Assert.ThrowsAsync<ArgumentException>(() => service.RecordTradeAsync(

@@ -15,13 +15,14 @@ namespace OMM.Admin.Data;
 // the same DataProtectionKeys table that OMM.Public writes to. Both apps must share the
 // same key ring to encrypt (Public) and decrypt (Admin) inquiry raw messages.
 // The table lives in the public PostgreSQL schema alongside shared application data.
-public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) : DbContext(options), ISubscriptionDbContext, IDataProtectionKeyContext, ITradeCostScheduleDbContext
+public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) : DbContext(options), ISubscriptionDbContext, IDataProtectionKeyContext, ITradeCostScheduleDbContext, IFxRateDbContext
 {
     // Data Protection key ring — shared with OMM.Public via the public schema DataProtectionKeys table.
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public DbSet<Country> Countries => Set<Country>();
     public DbSet<Currency> Currencies => Set<Currency>();
+    public DbSet<FxRateEntity> FxRates => Set<FxRateEntity>();
     public DbSet<Exchange> Exchanges => Set<Exchange>();
     public DbSet<Market> Markets => Set<Market>();
     public DbSet<Sector> Sectors => Set<Sector>();

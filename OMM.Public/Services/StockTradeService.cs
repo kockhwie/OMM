@@ -91,8 +91,16 @@ public sealed record StockTradeLedgerView(
 
 public sealed class StockTradeService(
     IDbContextFactory<ApplicationDbContext> dbContextFactory,
-    TradeCostWorkflowService workflowService)
+    TradeCostWorkflowService workflowService,
+    EffectiveDatedFxRateService fxRateService)
 {
+    public Task<FxRateQuote?> GetFxQuoteAsync(
+        string fromCurrencyCode,
+        string toCurrencyCode,
+        DateOnly asOfDate,
+        CancellationToken cancellationToken = default) =>
+        fxRateService.GetQuoteAsync(fromCurrencyCode, toCurrencyCode, asOfDate, cancellationToken);
+
     public async Task<ResolvedTradeCostEstimate> EstimateCostsAsync(
         StockTradeEstimateInput input,
         CancellationToken cancellationToken = default)
@@ -602,21 +610,22 @@ public sealed class StockTradeService(
             entity.VoidedAt,
             entity.VoidReason,
             entity.Notes,
-            entity.FeeLines
-                .OrderBy(l => l.SortOrder)
-                .Select(l => new StockTradeFeeLineSummary(
-                    l.Id,
-                    l.SortOrder,
-                    l.RuleCode,
-                    l.Label,
-                    l.BasisCode,
-                    l.RateOrAmountSnapshot,
-                    l.EstimatedAmount,
-                    l.Amount,
-                    l.CurrencyCode,
-                    l.SourceKind,
-                    l.IsOverridden))
-                .ToList());
+            [
+                .. entity.FeeLines
+                    .OrderBy(l => l.SortOrder)
+                    .Select(l => new StockTradeFeeLineSummary(
+                        l.Id,
+                        l.SortOrder,
+                        l.RuleCode,
+                        l.Label,
+                        l.BasisCode,
+                        l.RateOrAmountSnapshot,
+                        l.EstimatedAmount,
+                        l.Amount,
+                        l.CurrencyCode,
+                        l.SourceKind,
+                        l.IsOverridden))
+            ]);
 
     private static string NormalizeCurrencyCode(string? value)
     {

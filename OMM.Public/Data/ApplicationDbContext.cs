@@ -9,7 +9,7 @@ using OMM.Shared.Models.MasterData;
 
 namespace OMM.Public.Data;
 
-public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<ApplicationUser>(options), ITradeCostScheduleDbContext
+public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<ApplicationUser>(options), ITradeCostScheduleDbContext, IFxRateDbContext
 {
     partial void ConfigureMemberData(ModelBuilder modelBuilder);
     static partial void ConfigureSharedFeatureData(ModelBuilder modelBuilder);

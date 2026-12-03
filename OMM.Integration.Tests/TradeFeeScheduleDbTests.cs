@@ -23,6 +23,7 @@ public sealed class TradeFeeScheduleDbTests
 
         Type[] scheduleTypes =
         [
+            typeof(FxRateEntity),
             typeof(MarketTradeFeeRuleEntity),
             typeof(BrokerFeePlanEntity),
             typeof(BrokerFeePlanRuleEntity),
@@ -40,6 +41,86 @@ public sealed class TradeFeeScheduleDbTests
             Assert.DoesNotContain(admEntity.GetForeignKeys(), fk =>
                 fk.PrincipalEntityType.ClrType.FullName == "OMM.Admin.Data.ApplicationUser");
         }
+    }
+
+    [Fact]
+    public async Task EffectiveDatedFxRateService_uses_latest_available_quote_and_inverts_only_when_needed()
+    {
+        var source = new InMemoryFxRateSource(
+        [
+            new FxRateEntity
+            {
+                Id = 1,
+                FromCurrencyCode = "USD",
+                ToCurrencyCode = "MYR",
+                Rate = 4.40m,
+                RateDate = new DateOnly(2026, 6, 1),
+                SourceReference = "June 1 reference"
+            },
+            new FxRateEntity
+            {
+                Id = 2,
+                FromCurrencyCode = "USD",
+                ToCurrencyCode = "MYR",
+                Rate = 4.60m,
+                RateDate = new DateOnly(2026, 6, 20),
+                SourceReference = "Future reference"
+            },
+            new FxRateEntity
+            {
+                Id = 3,
+                FromCurrencyCode = "MYR",
+                ToCurrencyCode = "SGD",
+                Rate = 0.30m,
+                RateDate = new DateOnly(2026, 6, 10),
+                SourceReference = "MYR to SGD reference"
+            }
+        ]);
+        var service = new EffectiveDatedFxRateService(source);
+
+        var direct = await service.GetQuoteAsync("usd", "MYR", new DateOnly(2026, 6, 15));
+        Assert.NotNull(direct);
+        Assert.Equal(4.40m, direct.Rate);
+        Assert.Equal(new DateOnly(2026, 6, 1), direct.RateDate);
+        Assert.Equal(TradeFxSourceKind.AdminReference, direct.SourceKind);
+
+        var inverse = await service.GetQuoteAsync("SGD", "MYR", new DateOnly(2026, 6, 15));
+        Assert.NotNull(inverse);
+        Assert.Equal(3.33333333m, inverse.Rate);
+        Assert.Equal(new DateOnly(2026, 6, 10), inverse.RateDate);
+        Assert.Equal("MYR to SGD reference", inverse.SourceReference);
+
+        var newestPairRate = new EffectiveDatedFxRateService(new InMemoryFxRateSource(
+        [
+            new FxRateEntity
+            {
+                FromCurrencyCode = "USD",
+                ToCurrencyCode = "MYR",
+                Rate = 4.40m,
+                RateDate = new DateOnly(2026, 6, 1),
+                SourceReference = "Older direct quote"
+            },
+            new FxRateEntity
+            {
+                FromCurrencyCode = "MYR",
+                ToCurrencyCode = "USD",
+                Rate = 0.22m,
+                RateDate = new DateOnly(2026, 6, 10),
+                SourceReference = "Newer inverse quote"
+            }
+        ]));
+        var mostRecent = await newestPairRate.GetQuoteAsync("USD", "MYR", new DateOnly(2026, 6, 15));
+        Assert.NotNull(mostRecent);
+        Assert.Equal(4.54545455m, mostRecent.Rate);
+        Assert.Equal(new DateOnly(2026, 6, 10), mostRecent.RateDate);
+        Assert.Equal("Newer inverse quote", mostRecent.SourceReference);
+
+        var sameCurrency = await service.GetQuoteAsync("MYR", "MYR", new DateOnly(2026, 6, 15));
+        Assert.NotNull(sameCurrency);
+        Assert.Equal(1m, sameCurrency.Rate);
+        Assert.Equal(TradeFxSourceKind.SameCurrency, sameCurrency.SourceKind);
+
+        Assert.Null(await service.GetQuoteAsync("EUR", "MYR", new DateOnly(2026, 6, 15)));
     }
 
     [Fact]
@@ -139,5 +220,22 @@ public sealed class TradeFeeScheduleDbTests
 
         public Task<PublicDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(CreateDbContext());
+    }
+
+    private sealed class InMemoryFxRateSource(IReadOnlyList<FxRateEntity> rates) : IEffectiveDatedFxRateSource
+    {
+        public Task<FxRateEntity?> GetLatestAsync(
+            string fromCurrencyCode,
+            string toCurrencyCode,
+            DateOnly asOfDate,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(rates
+                .Where(rate => rate.IsActive
+                    && !rate.IsDeleted
+                    && rate.FromCurrencyCode == fromCurrencyCode
+                    && rate.ToCurrencyCode == toCurrencyCode
+                    && rate.RateDate <= asOfDate)
+                .OrderByDescending(rate => rate.RateDate)
+                .FirstOrDefault());
     }
 }

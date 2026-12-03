@@ -46,6 +46,8 @@ public enum MineType
     // Investments
     UnitTrustAsb = 12,
     UnitTrustGeneral = 4,
+    // Keep these obsolete aliases at their historical persisted values.
+#pragma warning disable CA1069
     [Obsolete("Use UnitTrustGeneral")]
     Funds = 4,
     Stocks = 2,
@@ -57,6 +59,7 @@ public enum MineType
     PropertyResidential = 5,
     [Obsolete("Use PropertyResidential")]
     Property = 5,
+#pragma warning restore CA1069
     PropertyCommercial = 15,
 
     // Precious Metals
@@ -163,6 +166,9 @@ public class Mine
     public decimal Growth { get; set; }
     public decimal GrowthPct { get; set; }
     public decimal MonthlyIncome { get; set; }
+    public CurrencyDisplayValue? ProfileCurrentValue { get; set; }
+    public CurrencyDisplayValue? ProfileGrowth { get; set; }
+    public CurrencyDisplayValue? ProfileMonthlyIncome { get; set; }
     public string? Holdings { get; set; }
     public MineMetadata? Metadata { get; set; }
     public List<SubMine>? SubMines { get; set; }

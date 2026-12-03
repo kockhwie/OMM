@@ -2,12 +2,10 @@
 @page "/mines/new"
 @layout DashboardLayout
 @attribute [Authorize]
-@using Microsoft.EntityFrameworkCore
-@using OMM.Public.Data
-@using OMM.Public.Services
 @inject DatabaseMineService MineService
 @inject NavigationManager Navigation
 @inject IMinerProfileService ProfileService
+@inject PortfolioCurrencyDisplayService CurrencyDisplayService
 
 <PageTitle>My Mines - OhMyMine</PageTitle>
 
@@ -116,9 +114,13 @@
                     <div class="row g-2 pt-2 text-center text-sm-start">
                         <div class="col-4 min-w-0">
                             <span class="text-uppercase text-muted fw-semibold d-block mine-metric-label">@FormatHelper.CurrentValueLabel(mine.Type)</span>
-                            <div class="fw-bold text-dark mine-metric-value @(valuationPending ? "text-muted" : "")" title="@(hasValuation ? FormatHelper.FormatCurrency(mine.CurrentValue, mine.Currency) : "Current sell rate not entered")">
-                                @(hasValuation ? FormatHelper.FormatCurrencyCompact(mine.CurrentValue, mine.Currency) : "Pending")
+                            <div class="fw-bold text-dark mine-metric-value @(valuationPending ? "text-muted" : "")" title="@(hasValuation ? FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileCurrentValue) : "Current sell rate not entered")">
+                                @(hasValuation ? FormatHelper.FormatCurrencyDisplay(mine.ProfileCurrentValue, compact: true) : "Pending")
                             </div>
+                            @if (hasValuation)
+                            {
+                                <small class="d-block text-muted mine-source-value">@FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileCurrentValue)</small>
+                            }
                             @if (FormatHelper.SourceValueLabel(mine) is { } sourceValue)
                             {
                                 <small class="d-block text-muted mine-source-value">@sourceValue</small>
@@ -133,9 +135,13 @@
                         </div>
                         <div class="col-4 min-w-0">
                             <span class="text-uppercase text-muted fw-semibold d-block mine-metric-label">Income/mo</span>
-                            <div class="fw-bold text-dark mine-metric-value @(valuationPending ? "text-muted" : "")" title="@(mine.MonthlyIncome > 0 ? FormatHelper.FormatCurrency(mine.MonthlyIncome, mine.Currency) : "—")">
-                                @(mine.MonthlyIncome > 0 ? FormatHelper.FormatCurrencyCompact(mine.MonthlyIncome, mine.Currency) : "—")
+                            <div class="fw-bold text-dark mine-metric-value @(valuationPending ? "text-muted" : "")" title="@(mine.MonthlyIncome > 0 ? FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileMonthlyIncome) : "—")">
+                                @(mine.MonthlyIncome > 0 ? FormatHelper.FormatCurrencyDisplay(mine.ProfileMonthlyIncome, compact: true) : "—")
                             </div>
+                            @if (mine.MonthlyIncome > 0)
+                            {
+                                <small class="d-block text-muted mine-source-value">@FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileMonthlyIncome)</small>
+                            }
                         </div>
                     </div>
 
@@ -232,6 +238,7 @@ else
     private bool isDeleting;
     private string deleteError = string.Empty;
     private string currencySymbol = string.Empty;
+    private string profileCurrencyCode = string.Empty;
     private string sortField = "modified";
     private bool sortDescending = true;
 
@@ -240,6 +247,7 @@ else
         var profile = await ProfileService.GetCurrentAsync();
         if (!string.IsNullOrWhiteSpace(profile?.CurrencyCode))
         {
+            profileCurrencyCode = profile.CurrencyCode;
             currencySymbol = FormatHelper.GetCurrencySymbol(profile.CurrencyCode);
         }
 
@@ -253,6 +261,13 @@ else
     private async Task LoadMines()
     {
         allMines = await MineService.GetMinesAsync();
+        var asOfDate = DateOnly.FromDateTime(DateTime.Today);
+        foreach (var mine in allMines)
+        {
+            mine.ProfileCurrentValue = await CurrencyDisplayService.ConvertAsync(mine.CurrentValue, mine.Currency, profileCurrencyCode, asOfDate);
+            mine.ProfileGrowth = await CurrencyDisplayService.ConvertAsync(mine.Growth, mine.Currency, profileCurrencyCode, asOfDate);
+            mine.ProfileMonthlyIncome = await CurrencyDisplayService.ConvertAsync(mine.MonthlyIncome, mine.Currency, profileCurrencyCode, asOfDate);
+        }
     }
 
     private List<Mine> FilteredMines
@@ -310,15 +325,15 @@ else
     {
         get
         {
-            var currencies = FilteredMines
-                .Select(mine => mine.Currency)
-                .Where(currency => !string.IsNullOrWhiteSpace(currency))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            if (FilteredMines.Count == 0)
+            {
+                return "—";
+            }
 
-            return currencies.Count == 1
-                ? FormatHelper.FormatCurrency(FilteredMines.Sum(mine => mine.CurrentValue), currencies[0])
-                : currencies.Count == 0 ? "—" : "Multiple currencies";
+            var convertedValues = FilteredMines.Select(mine => mine.ProfileCurrentValue?.ConvertedAmount).ToList();
+            return convertedValues.Any(value => value is null)
+                ? "Conversion unavailable"
+                : FormatHelper.FormatCurrency(convertedValues.Sum(value => value!.Value), profileCurrencyCode);
         }
     }
 

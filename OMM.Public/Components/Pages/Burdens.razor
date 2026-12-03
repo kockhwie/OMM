@@ -6,6 +6,7 @@
 @inject DatabaseMineService MineService
 @inject IMinerProfileService ProfileService
 @inject NavigationManager Navigation
+@inject PortfolioCurrencyDisplayService CurrencyDisplayService
 
 <PageTitle>Burdens - OhMyMine</PageTitle>
 
@@ -70,9 +71,12 @@
                     </div>
                     <span class="text-uppercase fw-semibold omm-summary-label">Paid Off</span>
                 </div>
-                <span class="fs-4 fw-bold text-success font-display">@OverallProgress%</span>
+                <span class="fs-4 fw-bold text-success font-display">@(OverallProgressAvailable ? $"{OverallProgress}%" : "Unavailable")</span>
             </div>
-            <ProgressBar Value="@OverallProgress" Height="8px" ColorClass="bg-success" />
+            @if (OverallProgressAvailable)
+            {
+                <ProgressBar Value="@OverallProgress" Height="8px" ColorClass="bg-success" />
+            }
             <small class="text-muted mt-2 d-block">
                 @RepaidDisplay repaid to date
             </small>
@@ -150,14 +154,16 @@
                         <div class="col-4">
                             <span class="text-uppercase text-muted fw-semibold omm-metric-label">Balance</span>
                             <div class="fw-bold text-dark fs-6">
-                                @FormatHelper.FormatCurrency(burden.Balance, burden.Currency)
+                                @FormatHelper.FormatCurrencyDisplay(burden.ProfileBalance)
                             </div>
+                            <small class="d-block text-muted">@FormatHelper.FormatCurrencyDisplayDetails(burden.ProfileBalance)</small>
                         </div>
                         <div class="col-4">
                             <span class="text-uppercase text-muted fw-semibold omm-metric-label">Monthly</span>
                             <div class="fw-bold text-dark fs-6">
-                                @FormatHelper.FormatCurrency(burden.MonthlyPayment, burden.Currency)
+                                @FormatHelper.FormatCurrencyDisplay(burden.ProfileMonthlyPayment)
                             </div>
+                            <small class="d-block text-muted">@FormatHelper.FormatCurrencyDisplayDetails(burden.ProfileMonthlyPayment)</small>
                         </div>
                         <div class="col-4">
                             <span class="text-uppercase text-muted fw-semibold omm-metric-label">Interest</span>
@@ -316,6 +322,7 @@ else
     private Burden newBurden = new();
     private string? inputError;
     private string currencySymbol = string.Empty;
+    private string profileCurrencyCode = string.Empty;
     private string sortField = "modified";
     private bool sortDescending = true;
 
@@ -324,6 +331,7 @@ else
         var profile = await ProfileService.GetCurrentAsync();
         if (!string.IsNullOrWhiteSpace(profile?.CurrencyCode))
         {
+            profileCurrencyCode = profile.CurrencyCode;
             currencySymbol = FormatHelper.GetCurrencySymbol(profile.CurrencyCode);
         }
 
@@ -334,6 +342,13 @@ else
     {
         allBurdens = await RecordService.GetBurdensAsync();
         allMines = await MineService.GetMinesAsync();
+        var asOfDate = DateOnly.FromDateTime(DateTime.Today);
+        foreach (var burden in allBurdens)
+        {
+            burden.ProfileBalance = await CurrencyDisplayService.ConvertAsync(burden.Balance, burden.Currency, profileCurrencyCode, asOfDate);
+            burden.ProfileOriginalAmount = await CurrencyDisplayService.ConvertAsync(burden.OriginalAmount, burden.Currency, profileCurrencyCode, asOfDate);
+            burden.ProfileMonthlyPayment = await CurrencyDisplayService.ConvertAsync(burden.MonthlyPayment, burden.Currency, profileCurrencyCode, asOfDate);
+        }
     }
 
     private List<Burden> FilteredBurdens
@@ -361,21 +376,29 @@ else
     private static DateTimeOffset ParseTimestamp(string? value) => DateTimeOffset.TryParse(value, out var timestamp) ? timestamp : DateTimeOffset.MinValue;
     private void ToggleSortDirection() => sortDescending = !sortDescending;
 
-    private bool HasSingleCurrency => allBurdens.Select(item => item.Currency).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1;
-    private string TotalBalanceDisplay => AggregateDisplay(item => item.Balance);
-    private string TotalOriginalDisplay => AggregateDisplay(item => item.OriginalAmount);
-    private string TotalMonthlyPaymentDisplay => AggregateDisplay(item => item.MonthlyPayment);
-    private string RepaidDisplay => HasSingleCurrency
-        ? FormatHelper.FormatCurrency(allBurdens.Sum(item => item.OriginalAmount - item.Balance), allBurdens[0].Currency)
-        : "Multiple currencies";
-    private decimal TotalBalance => HasSingleCurrency ? allBurdens.Sum(item => item.Balance) : 0m;
-    private decimal TotalOriginal => HasSingleCurrency ? allBurdens.Sum(item => item.OriginalAmount) : 0m;
-    private int OverallProgress => TotalOriginal > 0 ? (int)Math.Round(((TotalOriginal - TotalBalance) / TotalOriginal) * 100m) : 0;
+    private bool OverallProgressAvailable => allBurdens.All(item => item.ProfileBalance?.IsAvailable == true && item.ProfileOriginalAmount?.IsAvailable == true);
+    private string TotalBalanceDisplay => AggregateDisplay(item => item.ProfileBalance);
+    private string TotalOriginalDisplay => AggregateDisplay(item => item.ProfileOriginalAmount);
+    private string TotalMonthlyPaymentDisplay => AggregateDisplay(item => item.ProfileMonthlyPayment);
+    private string RepaidDisplay => OverallProgressAvailable
+        ? FormatHelper.FormatCurrency(TotalOriginal - TotalBalance, profileCurrencyCode)
+        : "Conversion unavailable";
+    private decimal TotalBalance => allBurdens.Sum(item => item.ProfileBalance?.ConvertedAmount ?? 0m);
+    private decimal TotalOriginal => allBurdens.Sum(item => item.ProfileOriginalAmount?.ConvertedAmount ?? 0m);
+    private int OverallProgress => OverallProgressAvailable && TotalOriginal > 0 ? (int)Math.Round(((TotalOriginal - TotalBalance) / TotalOriginal) * 100m) : 0;
 
-    private string AggregateDisplay(Func<Burden, decimal> selector) =>
-        allBurdens.Count == 0 ? FormatHelper.FormatCurrency(0) : HasSingleCurrency
-            ? FormatHelper.FormatCurrency(allBurdens.Sum(selector), allBurdens[0].Currency)
-            : "Multiple currencies";
+    private string AggregateDisplay(Func<Burden, OMM.Public.Models.CurrencyDisplayValue?> selector)
+    {
+        if (allBurdens.Count == 0)
+        {
+            return FormatHelper.FormatCurrency(0m, profileCurrencyCode);
+        }
+
+        var displays = allBurdens.Select(selector).ToList();
+        return displays.Any(display => display?.ConvertedAmount is null)
+            ? "Conversion unavailable"
+            : FormatHelper.FormatCurrency(displays.Sum(display => display!.ConvertedAmount!.Value), profileCurrencyCode);
+    }
 
     private void OpenAddModal()
     {

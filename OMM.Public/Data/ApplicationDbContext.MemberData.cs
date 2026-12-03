@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OMM.Public.Data.Entities;
+using OMM.Shared.Models.Finance;
 using OMM.Shared.Models.MasterData;
 
 namespace OMM.Public.Data;
@@ -8,6 +9,7 @@ namespace OMM.Public.Data;
 public partial class ApplicationDbContext
 {
     public DbSet<Currency> Currencies => Set<Currency>();
+    public DbSet<FxRateEntity> FxRates => Set<FxRateEntity>();
     public DbSet<MinerProfileEntity> MinerProfiles => Set<MinerProfileEntity>();
     public DbSet<MineEntity> Mines => Set<MineEntity>();
     public DbSet<MinePositionEntity> MinePositions => Set<MinePositionEntity>();

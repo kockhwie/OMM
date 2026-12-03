@@ -48,7 +48,7 @@ else
         <div class="col-sm-6 col-xl-3">
             <MetricCard Title="Net Wealth"
                         Value="@FormatSummaryAmount(summary.NetWealth)"
-                        NumericTarget="@(summary.HasMixedCurrencies ? null : summary.NetWealth)"
+                        NumericTarget="@(SummaryConversionAvailable ? summary.NetWealth : null)"
                         Icon="ti-sparkles"
                         Variant="gold"
                         Subtitle="@($"{FormatSummaryAmount(summary.TotalMines)} mines − {FormatSummaryAmount(summary.TotalBurdens)} burdens")" />
@@ -58,7 +58,7 @@ else
         <div class="col-sm-6 col-xl-3">
             <MetricCard Title="Total Mines"
                         Value="@FormatSummaryAmount(summary.TotalMines)"
-                        NumericTarget="@(summary.HasMixedCurrencies ? null : summary.TotalMines)"
+                        NumericTarget="@(SummaryConversionAvailable ? summary.TotalMines : null)"
                         Icon="ti-shovel"
                         Variant="freedom"
                         Subtitle="@($"{allMines?.Count ?? 0} active wealth mines")" />
@@ -68,7 +68,7 @@ else
         <div class="col-sm-6 col-xl-3">
             <MetricCard Title="Passive / month"
                         Value="@FormatSummaryAmount(summary.PassiveIncomeMonthly)"
-                        NumericTarget="@(summary.HasMixedCurrencies ? null : summary.PassiveIncomeMonthly)"
+                        NumericTarget="@(SummaryConversionAvailable ? summary.PassiveIncomeMonthly : null)"
                         Icon="ti-trending-up"
                         Variant="mine"
                         Subtitle="@($"vs {FormatSummaryAmount(summary.RecurringExpensesMonthly)} recurring exp.")" />
@@ -78,7 +78,7 @@ else
         <div class="col-sm-6 col-xl-3">
             <MetricCard Title="Total Growth"
                         Value="@FormatSummaryAmount(summary.TotalGrowth)"
-                        NumericTarget="@(summary.HasMixedCurrencies ? null : summary.TotalGrowth)"
+                        NumericTarget="@(SummaryConversionAvailable ? summary.TotalGrowth : null)"
                         Icon="@(summary.TotalGrowth > 0 ? "ti-trending-up" : summary.TotalGrowth < 0 ? "ti-trending-down" : "ti-minus")"
                         Variant="@(summary.TotalGrowth > 0 ? "growth" : summary.TotalGrowth < 0 ? "burden" : "default")"
                         Trend="@(summary.TotalGrowth == 0 ? "Flat" : FormatHelper.FormatPercent(summary.TotalGrowthPct))"
@@ -107,7 +107,9 @@ else
             {
                 <WealthBreakdownChart Mines="@allMines"
                                       TotalMines="@summary.TotalMines"
-                                      TotalBurdens="@summary.TotalBurdens" />
+                                      TotalBurdens="@summary.TotalBurdens"
+                                      CurrencyCode="@summary.Currency"
+                                      ConversionAvailable="@WealthConversionAvailable" />
             }
         </div>
     </div>
@@ -142,7 +144,11 @@ else
                                         <div class="text-muted text-truncate" style="font-size: 0.75rem;">@mine.Category · @mine.Type</div>
                                     </div>
                                     <div class="text-end">
-                                         <div class="fw-bold" style="font-size: 0.9rem;">@(FormatHelper.HasCurrentValuation(mine) ? FormatHelper.FormatCurrency(mine.CurrentValue, mine.Currency) : "Value pending")</div>
+                                          <div class="fw-bold" style="font-size: 0.9rem;">@(FormatHelper.HasCurrentValuation(mine) ? FormatHelper.FormatCurrencyDisplay(mine.ProfileCurrentValue) : "Value pending")</div>
+                                          @if (FormatHelper.HasCurrentValuation(mine))
+                                          {
+                                              <div class="small text-muted">@FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileCurrentValue)</div>
+                                          }
                                          <div class="@FormatHelper.GrowthStateClass(FormatHelper.GetGrowthState(mine)) fw-semibold" style="font-size: 0.75rem;">
                                             <i class="ti @FormatHelper.GrowthStateIcon(FormatHelper.GetGrowthState(mine)) me-1"></i>@FormatHelper.GrowthStateLabel(mine)
                                         </div>
@@ -285,8 +291,10 @@ else
                                     </div>
                                 </div>
                                 <div class="text-end">
-                                    <div class="fw-bold" style="font-size: 0.85rem;">@FormatHelper.FormatCurrency(b.Balance, b.Currency)</div>
-                                    <div class="text-muted" style="font-size: 0.725rem;">@FormatHelper.FormatCurrency(b.MonthlyPayment, b.Currency)/mo</div>
+                                    <div class="fw-bold" style="font-size: 0.85rem;">@FormatHelper.FormatCurrencyDisplay(b.ProfileBalance)</div>
+                                    <div class="text-muted" style="font-size: 0.675rem;">@FormatHelper.FormatCurrencyDisplayDetails(b.ProfileBalance)</div>
+                            <div class="text-muted" style="font-size: 0.725rem;">@FormatHelper.FormatCurrencyDisplay(b.ProfileMonthlyPayment)/mo</div>
+                                    <div class="text-muted" style="font-size: 0.675rem;">@FormatHelper.FormatCurrencyDisplayDetails(b.ProfileMonthlyPayment)</div>
                                 </div>
                             </div>
                         }
@@ -295,7 +303,7 @@ else
                     <div class="mt-4 pt-3 border-top d-flex justify-content-between align-items-center">
                         <span class="text-muted" style="font-size: 0.775rem;">Total monthly debt service</span>
                         <span class="fw-bold text-dark" style="font-size: 0.9rem;">
-                            @FormatSummaryAmount(burdens.Sum(b => b.MonthlyPayment))
+                            @FormatConvertedBurdenPaymentTotal()
                         </span>
                     </div>
                 }
@@ -328,6 +336,9 @@ else
     private bool HasNoMinesAndBurdens => (allMines?.Count ?? 0) == 0 && (burdens?.Count ?? 0) == 0;
 
     private bool NeedsOnboarding => string.IsNullOrWhiteSpace(profile.Currency);
+    private bool SummaryConversionAvailable => !summary.HasMixedCurrencies && !summary.HasUnavailableConversions;
+    private bool WealthConversionAvailable => (allMines ?? []).Where(FormatHelper.HasCurrentValuation).All(mine => mine.ProfileCurrentValue?.IsAvailable == true)
+        && (burdens ?? []).All(burden => burden.ProfileBalance?.IsAvailable == true);
 
     protected override async Task OnInitializedAsync()
     {
@@ -336,7 +347,7 @@ else
         profile = snapshot.Profile;
 
         allMines = snapshot.Mines.ToList();
-        topMines = allMines.OrderByDescending(m => m.CurrentValue).Take(4).ToList();
+        topMines = allMines.OrderByDescending(m => m.ProfileCurrentValue?.ConvertedAmount).Take(4).ToList();
         burdens = snapshot.Burdens.ToList();
         goals = snapshot.Goals.ToList();
         notifications = snapshot.Notifications.ToList();
@@ -384,7 +395,19 @@ else
 
     private string FormatSummaryAmount(decimal amount) => summary.HasMixedCurrencies
         ? "Multiple currencies"
-        : FormatHelper.FormatCurrency(amount, summary.Currency);
+        : summary.HasUnavailableConversions
+            ? "Conversion unavailable"
+            : FormatHelper.FormatCurrency(amount, summary.Currency);
+
+    private string FormatConvertedBurdenPaymentTotal()
+    {
+        if (burdens is null || burdens.Any(burden => burden.ProfileMonthlyPayment?.ConvertedAmount is null))
+        {
+            return burdens is { Count: 0 } ? FormatHelper.FormatCurrency(0m, summary.Currency) : "Conversion unavailable";
+        }
+
+        return FormatHelper.FormatCurrency(burdens.Sum(burden => burden.ProfileMonthlyPayment!.ConvertedAmount!.Value), summary.Currency);
+    }
 
 
     private async Task MarkNotificationRead(string id)

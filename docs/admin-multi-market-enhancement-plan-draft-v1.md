@@ -259,8 +259,8 @@ This is a product coverage inventory for roadmap and marketing review, not a cla
 | AMM-005 | Build reviewed idempotent curated import workflow with explicit successor/deactivation handling | 2 | P1 | AMM-003b, AMM-004 | Not started |
 | AMM-006 | Generalize member lookup and persist authoritative instrument link | 3 | P1 | AMM-001, AMM-003b | Not started |
 | AMM-007 | Add `StockTrade` history, decimal quantities, actual fee snapshots, WAC, estimated realized gain/loss, and soft-void history | 3 | P1 | AMM-001, AMM-002, AMM-008a | Not started |
-| AMM-008a | Add effective-dated FX reference and editable per-trade FX snapshots required for trade entry | 3 | P1 | AMM-001 | Not started |
-| AMM-008b | Convert portfolio displays into profile currency through shared dated-FX rules | 4 | P1 | AMM-008a | Not started |
+| AMM-008a | Add effective-dated FX reference and editable per-trade FX snapshots required for trade entry | 3 | P1 | AMM-001 | Implemented; Admin FX maintenance, shared direct/inverse date resolver, and trade-form prefill/override are wired; migration `20261203151918_AddEffectiveDatedFxRates` generated and not applied; build passed, tests not run |
+| AMM-008b | Convert portfolio displays into profile currency through shared dated-FX rules | 4 | P1 | AMM-008a | Implemented; Mines, Burdens, Income, Expenses, and dashboard use shared dated FX conversion with native values and rate provenance; quote lookups cached per UI scope; Public build passed, tests not run |
 | AMM-009 | Add shared Admin price observations and per-holding backdated valuation overrides | 4 | P1 | AMM-001, AMM-006 | Not started |
 | AMM-010 | Add reusable multi-market picker for holdings and dividend calculator with alias resolution | 3 | P1 | AMM-003b, AMM-017 | Not started |
 | AMM-011 | Add effective-dated Admin fee defaults to prefill trade forms | 5 | P1 | AMM-007 | Not started |

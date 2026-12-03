@@ -1,5 +1,6 @@
 using System.Globalization;
 using OMM.Public.Models;
+using OMM.Shared.Models.Finance;
 
 namespace OMM.Public.Services;
 
@@ -11,6 +12,47 @@ public static class FormatHelper
         Flat,
         Positive,
         Negative
+    }
+
+    public static string FormatCurrencyDisplay(CurrencyDisplayValue? display, bool compact = false)
+    {
+        if (display is null)
+        {
+            return "Conversion unavailable";
+        }
+
+        if (!display.ConvertedAmount.HasValue)
+        {
+            return $"{FormatCurrency(display.NativeAmount, display.NativeCurrencyCode)} · conversion to {display.ReportingCurrencyCode} unavailable";
+        }
+
+        return compact
+            ? FormatCurrencyCompact(display.ConvertedAmount.Value, display.ReportingCurrencyCode)
+            : FormatCurrency(display.ConvertedAmount.Value, display.ReportingCurrencyCode);
+    }
+
+    public static string FormatCurrencyDisplayDetails(CurrencyDisplayValue? display)
+    {
+        if (display is null)
+        {
+            return "Conversion provenance unavailable.";
+        }
+
+        var nativeAmount = $"Native: {FormatCurrency(display.NativeAmount, display.NativeCurrencyCode)}";
+        if (!display.ConvertedAmount.HasValue)
+        {
+            return $"{nativeAmount} · no {display.ReportingCurrencyCode} rate on or before the applicable date.";
+        }
+
+        if (display.SourceKind == TradeFxSourceKind.SameCurrency)
+        {
+            return $"{nativeAmount} · same currency; no conversion applied.";
+        }
+
+        var sourceReference = string.IsNullOrWhiteSpace(display.SourceReference)
+            ? "Admin FX reference"
+            : $"Admin FX reference: {display.SourceReference}";
+        return $"{nativeAmount} · 1 {display.NativeCurrencyCode} = {display.AppliedRate:0.########} {display.ReportingCurrencyCode} (rate date {display.RateDate:yyyy-MM-dd}; {sourceReference})";
     }
 
     private static readonly CultureInfo MyCulture = new("en-MY");

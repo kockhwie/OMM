@@ -322,7 +322,8 @@
                                step="0.0001"
                                placeholder="Leave blank if unavailable"
                                @bind="appliedFxRate"
-                               @bind:event="oninput" />
+                                @bind:event="oninput"
+                                @bind:after="OnFxRateManuallyChanged" />
                     </div>
                     @if (HasFieldError("fx-rate"))
                     {
@@ -355,6 +356,10 @@
                 <div class="omm-form-help">
                     Conversion unavailable — native @nativeCurrencyCode amount will be preserved without substituting today's rate.
                 </div>
+            }
+            else if (!string.IsNullOrWhiteSpace(fxSourceReference) && fxSourceKind == TradeFxSourceKind.AdminReference)
+            {
+                <div class="omm-form-help">Prefilled from Admin reference data as of @fxRateDate.ToString("yyyy-MM-dd"): @fxSourceReference. Edit the rate to use your contract-note value.</div>
             }
         </div>
     }
@@ -446,6 +451,8 @@
     private decimal? appliedFxRate;
     private DateOnly fxRateDate = DateOnly.FromDateTime(DateTime.Today);
     private string? fxSourceReference;
+    private TradeFxSourceKind? fxSourceKind;
+    private bool fxRateManuallyEdited;
 
     private string? fieldErrorKey;
     private string? fieldError;
@@ -499,6 +506,7 @@
             : profile.CurrencyCode.Trim().ToUpperInvariant();
 
         await RefreshEstimateAsync();
+        await RefreshFxQuoteAsync();
     }
 
     private async Task OnSecuritySelectedAsync(KlseStock stock)
@@ -509,8 +517,11 @@
         nativeCurrencyCode = string.IsNullOrWhiteSpace(stock.Currency) ? "MYR" : stock.Currency.Trim().ToUpperInvariant();
         selectedExchangeCode = stock.ExchangeCode;
         selectedCountryCode = stock.CountryCode;
+        fxRateManuallyEdited = false;
+        fxRateDate = tradeDate;
         ClearValidation();
         await RefreshEstimateAsync();
+        await RefreshFxQuoteAsync();
     }
 
     private async Task SetEntryTypeAsync(StockTradeEntryType type)
@@ -530,16 +541,56 @@
         {
             tradeDate = parsed;
             fxRateDate = parsed;
+            fxRateManuallyEdited = false;
             await RefreshEstimateAsync();
+            await RefreshFxQuoteAsync();
         }
     }
 
-    private void OnFxDateChanged(ChangeEventArgs e)
+    private async Task OnFxDateChanged(ChangeEventArgs e)
     {
         if (DateOnly.TryParse(e.Value?.ToString(), out var parsed))
         {
             fxRateDate = parsed;
+            fxRateManuallyEdited = false;
+            await RefreshFxQuoteAsync();
         }
+    }
+
+    private void OnFxRateManuallyChanged()
+    {
+        fxRateManuallyEdited = true;
+        fxSourceKind = appliedFxRate is > 0m ? TradeFxSourceKind.ManualOverride : TradeFxSourceKind.Unavailable;
+    }
+
+    private async Task RefreshFxQuoteAsync()
+    {
+        if (!NeedsFxSnapshot)
+        {
+            appliedFxRate = null;
+            fxSourceKind = null;
+            fxSourceReference = null;
+            return;
+        }
+
+        if (fxRateManuallyEdited)
+        {
+            return;
+        }
+
+        var quote = await TradeService.GetFxQuoteAsync(nativeCurrencyCode, profileCurrencyCode!, fxRateDate);
+        if (quote is null)
+        {
+            appliedFxRate = null;
+            fxSourceKind = TradeFxSourceKind.Unavailable;
+            fxSourceReference = null;
+            return;
+        }
+
+        appliedFxRate = quote.Rate;
+        fxRateDate = quote.RateDate;
+        fxSourceKind = quote.SourceKind;
+        fxSourceReference = quote.SourceReference;
     }
 
     private void SetFeeMode(TradeFeeEntryMode mode)
@@ -685,7 +736,7 @@
                     profileCurrencyCode,
                     appliedFxRate,
                     fxRateDate,
-                    appliedFxRate is > 0m ? TradeFxSourceKind.ManualEntry : TradeFxSourceKind.Unavailable,
+                    appliedFxRate is > 0m ? fxSourceKind ?? TradeFxSourceKind.ManualEntry : TradeFxSourceKind.Unavailable,
                     fxSourceReference)
                 : null;
 

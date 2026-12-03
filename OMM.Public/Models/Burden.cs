@@ -21,6 +21,9 @@ public class Burden
     public decimal InterestRate { get; set; }
     public decimal MonthlyPayment { get; set; }
     public string Currency { get; set; } = "MYR";
+    public CurrencyDisplayValue? ProfileBalance { get; set; }
+    public CurrencyDisplayValue? ProfileOriginalAmount { get; set; }
+    public CurrencyDisplayValue? ProfileMonthlyPayment { get; set; }
     public string? LinkedMineId { get; set; }
     public string? MaturityDate { get; set; }
     public string CreatedAt { get; set; } = string.Empty;

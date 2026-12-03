@@ -15,6 +15,14 @@
         </span>
     </div>
 
+    @if (!ConversionAvailable)
+    {
+        <div class="alert alert-light border small text-muted mb-0" role="status">
+            The profile-currency asset and burden breakdown is unavailable because one or more required dated FX rates are missing. Native values remain available on the individual records.
+        </div>
+    }
+    else
+    {
     <!-- Main Content: Donut + Legend -->
     <div class="row align-items-center g-3 my-auto">
         <!-- Donut Canvas Column -->
@@ -24,7 +32,7 @@
                 <div class="wealth-donut-center">
                     <span class="text-muted d-block text-uppercase fw-bold" style="font-size: 0.65rem; letter-spacing: 0.05em;">Total Mines</span>
                     <strong class="font-display fw-bold text-dark metric-card-value" style="font-size: 1.15rem;">
-                        @FormatHelper.FormatCurrencyCompact(TotalMines)
+                         @FormatHelper.FormatCurrencyCompact(TotalMines, CurrencyCode)
                     </strong>
                 </div>
             </div>
@@ -42,7 +50,7 @@
                             <span class="fw-semibold text-dark text-truncate">@cat.Name</span>
                         </div>
                         <div class="text-end flex-shrink-0">
-                            <strong class="text-dark metric-card-value">@FormatHelper.FormatCurrency(cat.Amount)</strong>
+                             <strong class="text-dark metric-card-value">@FormatHelper.FormatCurrency(cat.Amount, CurrencyCode)</strong>
                             <span class="text-muted ms-1" style="font-size: 0.725rem;">(@pct.ToString("F0")%)</span>
                         </div>
                     </div>
@@ -60,25 +68,28 @@
                 <strong class="text-dark">@DebtRatio.ToString("F0")%</strong>
             </span>
             <span class="text-muted">
-                Burdens: <strong class="text-danger metric-card-value">@FormatHelper.FormatCurrency(TotalBurdens)</strong>
+              Burdens: <strong class="text-danger metric-card-value">@FormatHelper.FormatCurrency(TotalBurdens, CurrencyCode)</strong>
             </span>
         </div>
         <div class="progress rounded-pill" style="height: 8px; background-color: var(--omm-ink-100);">
-            <div class="progress-bar bg-danger" 
-                 role="progressbar" 
-                 style="width: @(Math.Min(100, DebtRatio))%; transition: width 0.8s ease;" 
-                 aria-valuenow="@DebtRatio" 
-                 aria-valuemin="0" 
+            <div class="progress-bar bg-danger"
+                 role="progressbar"
+                 style="width: @(Math.Min(100, DebtRatio))%; transition: width 0.8s ease;"
+                 aria-valuenow="@DebtRatio"
+                 aria-valuemin="0"
                  aria-valuemax="100">
             </div>
         </div>
     </div>
+    }
 </div>
 
 @code {
     [Parameter] public List<Mine>? Mines { get; set; }
     [Parameter] public decimal TotalMines { get; set; } = 0;
     [Parameter] public decimal TotalBurdens { get; set; } = 0;
+    [Parameter] public string CurrencyCode { get; set; } = "MYR";
+    [Parameter] public bool ConversionAvailable { get; set; } = true;
 
     private string canvasId = "wealthDonut_" + Guid.NewGuid().ToString("N")[..8];
     private List<CategoryItem> categories = new();
@@ -125,7 +136,7 @@
             .Select(g => new
             {
                 Category = g.Key,
-                Amount = g.Sum(m => m.CurrentValue)
+                Amount = g.Sum(m => m.ProfileCurrentValue?.ConvertedAmount ?? 0m)
             })
             .Where(g => g.Amount > 0)
             .OrderByDescending(g => g.Amount)

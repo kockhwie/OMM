@@ -23,6 +23,10 @@
                 <i class="ti ti-refresh @(_isLoading ? "ti-spin" : "")"></i>
                 <span>Refresh</span>
             </button>
+            <button class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1" @onclick="OpenImportModal">
+                <i class="ti ti-upload"></i>
+                <span>Import CSV</span>
+            </button>
             <button class="btn btn-sm btn-danger d-flex align-items-center gap-1 fw-semibold shadow-xs" @onclick="OpenAddModal">
                 <i class="ti ti-plus"></i>
                 <span>Add Security</span>
@@ -318,6 +322,10 @@
                 OnSave="HandleSaveStockAsync"
                 OnClose="CloseEditModal" />
 
+<StockCatalogImportModal IsOpen="@_isImportModalOpen"
+                         OnClose="CloseImportModal"
+                         OnImportCompleted="HandleImportCompletedAsync" />
+
 <!-- Stock Soft Delete Confirmation Modal -->
 <DeleteStockModal IsOpen="@_isDeleteModalOpen"
                   Stock="@_selectedStock"
@@ -351,6 +359,7 @@
 
     // Modals
     private bool _isEditModalOpen = false;
+    private bool _isImportModalOpen;
     private bool _isDeleteModalOpen = false;
     private Stock? _selectedStock;
 
@@ -661,6 +670,12 @@
         };
         _isEditModalOpen = true;
     }
+
+    private void OpenImportModal() => _isImportModalOpen = true;
+
+    private void CloseImportModal() => _isImportModalOpen = false;
+
+    private async Task HandleImportCompletedAsync() => await RefreshData();
 
     private async Task OpenEditModal(Stock stock)
     {

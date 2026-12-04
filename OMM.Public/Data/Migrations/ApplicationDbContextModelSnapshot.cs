@@ -4362,6 +4362,128 @@ namespace OMM.Public.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockCatalogImportBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("AsOfDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("DeactivatedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("FileSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("InsertedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModifiedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("ReconcileMarketId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversalNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("ReversedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReversedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("SuccessorCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UnchangedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UpdatedCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("FileSha256");
+
+                    b.HasIndex("ReconcileMarketId");
+
+                    b.ToTable("StockCatalogImportBatch", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockCatalogImportChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("AfterSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BeforeSnapshotJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("StockId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
+
+                    b.HasIndex("StockId");
+
+                    b.ToTable("StockCatalogImportChange", "public");
+                });
+
             modelBuilder.Entity("OMM.Shared.Models.MasterData.SubSector", b =>
                 {
                     b.Property<int>("Id")
@@ -6897,6 +7019,33 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("Stock");
                 });
 
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockCatalogImportBatch", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.Market", null)
+                        .WithMany()
+                        .HasForeignKey("ReconcileMarketId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockCatalogImportChange", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.StockCatalogImportBatch", "Batch")
+                        .WithMany("Changes")
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", "Stock")
+                        .WithMany()
+                        .HasForeignKey("StockId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Batch");
+
+                    b.Navigation("Stock");
+                });
+
             modelBuilder.Entity("OMM.Shared.Models.MasterData.SubSector", b =>
                 {
                     b.HasOne("OMM.Shared.Models.MasterData.Sector", "Sector")
@@ -7177,6 +7326,11 @@ namespace OMM.Public.Data.Migrations
             modelBuilder.Entity("OMM.Shared.Models.MasterData.Stock", b =>
                 {
                     b.Navigation("Aliases");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockCatalogImportBatch", b =>
+                {
+                    b.Navigation("Changes");
                 });
 
             modelBuilder.Entity("OMM.Shared.Models.MasterData.SubSector", b =>

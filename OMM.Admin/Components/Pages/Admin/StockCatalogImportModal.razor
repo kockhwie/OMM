@@ -1,0 +1,431 @@
+@using System.Security.Claims
+@using System.Globalization
+@using System.Text
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using OMM.Admin.Services.Admin
+@using OMM.Shared.Imports
+@using OMM.Shared.Models.MasterData
+@inject StockCatalogImportService ImportService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JS
+
+@if (IsOpen)
+{
+    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="stock-import-title">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h2 class="modal-title h5" id="stock-import-title">Curated security CSV import</h2>
+                        <p class="text-muted small mb-0">Preview every change before applying it. Full reconcile is limited to one selected market.</p>
+                    </div>
+                    <button type="button" class="btn-close" @onclick="HandleClose" aria-label="Close" disabled="@_isApplying"></button>
+                </div>
+                <div class="modal-body">
+                    @if (!string.IsNullOrWhiteSpace(_errorMessage))
+                    {
+                        <div class="alert alert-danger" role="alert">@_errorMessage</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_successMessage))
+                    {
+                        <div class="alert alert-success" role="status">@_successMessage</div>
+                    }
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                        <p class="small text-muted mb-0">CSV uses UTF-8. Maximum file size: 10 MB. Blank optional fields in Upsert replace existing values. A supplied as-of date also dates full-reconcile deactivations.</p>
+                        <a class="btn btn-sm btn-outline-secondary" href="/templates/security-catalog-import.csv" download>
+                            <i class="ti ti-download me-1"></i>Download template
+                        </a>
+                    </div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-lg-6">
+                            <label class="form-label" for="stock-import-file">CSV file</label>
+                            <InputFile id="stock-import-file" class="form-control" accept=".csv,text/csv" OnChange="HandleFileSelectedAsync" disabled="@_isApplying" />
+                            @if (!string.IsNullOrWhiteSpace(_fileName))
+                            {
+                                <div class="form-text">@_fileName (@_fileBytes.Length.ToString("N0") bytes)</div>
+                            }
+                        </div>
+                        <div class="col-lg-3">
+                            <label class="form-label" for="stock-import-mode">Import mode</label>
+                            <InputSelect id="stock-import-mode" class="form-select" @bind-Value="_mode" @bind-Value:after="RefreshPreviewAsync" disabled="@_isApplying">
+                                <option value="@StockCatalogImportMode.Append">Append</option>
+                                <option value="@StockCatalogImportMode.Upsert">Upsert</option>
+                                <option value="@StockCatalogImportMode.FullReconcile">Full reconcile</option>
+                            </InputSelect>
+                        </div>
+                        <div class="col-lg-3">
+                            <label class="form-label" for="stock-import-asof">Data as-of date (optional)</label>
+                            <InputDate id="stock-import-asof" class="form-control" @bind-Value="_asOfDate" @bind-Value:after="RefreshPreviewAsync" />
+                        </div>
+                        <div class="col-lg-6">
+                            <label class="form-label" for="stock-import-source">Source/provider reference</label>
+                            <InputText id="stock-import-source" class="form-control" @bind-Value="_sourceReference" maxlength="300" placeholder="e.g. Curated provider export, 2026-12-04" />
+                        </div>
+                        @if (_mode == StockCatalogImportMode.FullReconcile)
+                        {
+                            <div class="col-lg-6">
+                                <label class="form-label" for="stock-import-market">Reconcile market scope</label>
+                                <InputSelect id="stock-import-market" class="form-select" @bind-Value="_reconcileMarketId" @bind-Value:after="RefreshPreviewAsync" disabled="@_isApplying">
+                                    <option value="0">-- Select one market --</option>
+                                    @foreach (var market in _markets)
+                                    {
+                                        <option value="@market.Id">@market.Exchange.Country.CountryCode · @market.Exchange.ExchangeCode · @market.MarketCode</option>
+                                    }
+                                </InputSelect>
+                                <div class="form-text">Only absent active listings in this market will be deactivated.</div>
+                            </div>
+                        }
+                    </div>
+
+                    @if (_mode == StockCatalogImportMode.FullReconcile)
+                    {
+                        <div class="alert alert-warning">
+                            <div class="form-check">
+                                <InputCheckbox id="confirm-full-reconcile" class="form-check-input" @bind-Value="_confirmFullReconcile" />
+                                <label class="form-check-label" for="confirm-full-reconcile">I confirm the CSV is the complete, reviewed listing set for the selected market.</label>
+                            </div>
+                        </div>
+                    }
+
+                    @if (_preview is not null)
+                    {
+                        <section aria-labelledby="stock-import-preview-heading" class="mb-4">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <h3 class="h6 mb-0" id="stock-import-preview-heading">Preview</h3>
+                                <a class="btn btn-sm btn-outline-secondary" href="@ErrorReportHref" download="security-import-preview.csv">Download full CSV report</a>
+                            </div>
+                            <div class="row row-cols-2 row-cols-lg-6 g-2 mb-3">
+                                <div class="col"><div class="border rounded p-2 small">Insert <strong>@_preview.InsertCount</strong></div></div>
+                                <div class="col"><div class="border rounded p-2 small">Update <strong>@_preview.UpdateCount</strong></div></div>
+                                <div class="col"><div class="border rounded p-2 small">Unchanged <strong>@_preview.UnchangedCount</strong></div></div>
+                                <div class="col"><div class="border rounded p-2 small">Successor <strong>@_preview.SuccessorCount</strong></div></div>
+                                <div class="col"><div class="border rounded p-2 small">Deactivate <strong>@_preview.DeactivateCount</strong></div></div>
+                                <div class="col"><div class="border rounded p-2 small">Errors <strong class="@(_preview.ErrorCount > 0 ? "text-danger" : "")">@_preview.ErrorCount</strong></div></div>
+                            </div>
+                            <div class="table-responsive border rounded">
+                                <table class="table table-sm table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>Line</th><th>Symbol</th><th>Action</th><th>Stock ID</th><th>Validation</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in _preview.Rows.Take(250))
+                                        {
+                                            <tr @key="(item.RowNumber, item.Symbol, item.Action)">
+                                                <td>@(item.RowNumber == 0 ? "—" : item.RowNumber)</td>
+                                                <td class="font-monospace">@item.Symbol</td>
+                                                <td>@GetActionLabel(item.Action)</td>
+                                                <td>@(item.StockId?.ToString() ?? item.PredecessorStockId?.ToString() ?? "—")</td>
+                                                <td>
+                                                    @if (item.Errors.Count > 0)
+                                                    {
+                                                        <div class="text-danger small">@string.Join("; ", item.Errors)</div>
+                                                    }
+                                                    @if (item.Warnings.Count > 0)
+                                                    {
+                                                        <div class="text-warning-emphasis small">@string.Join("; ", item.Warnings)</div>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            @if (_preview.Rows.Count > 250)
+                            {
+                                <p class="form-text">Showing first 250 of @_preview.Rows.Count.ToString("N0") preview rows; download the report for the full listing.</p>
+                            }
+                        </section>
+                    }
+
+                    <section aria-labelledby="stock-import-history-heading">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h6 mb-0" id="stock-import-history-heading">Recent import batches</h3>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="LoadRecentBatchesAsync">Refresh history</button>
+                        </div>
+                        <div class="table-responsive border rounded">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light"><tr><th>Imported</th><th>File / source</th><th>Mode</th><th>Changes</th><th>Reversal</th></tr></thead>
+                                <tbody>
+                                    @if (_recentBatches.Count == 0)
+                                    {
+                                        <tr><td colspan="5" class="text-center text-muted py-3">No import batches yet.</td></tr>
+                                    }
+                                    @foreach (var batch in _recentBatches)
+                                    {
+                                        <tr @key="batch.Id">
+                                            <td>@batch.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                            <td><div>@batch.FileName</div><small class="text-muted">@batch.SourceReference · SHA-256 @batch.FileSha256[..12]</small></td>
+                                            <td>@batch.Mode</td>
+                                            <td>+@batch.InsertedCount · ~@batch.UpdatedCount · −@batch.DeactivatedCount · =@batch.UnchangedCount</td>
+                                            <td>
+                                                @if (batch.ReversedAt.HasValue)
+                                                {
+                                                    <span class="badge bg-secondary">Reversed</span>
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="@(() => RollbackBatchAsync(batch))" disabled="@_isApplying">Reverse</button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="HandleClose" disabled="@_isApplying">Close</button>
+                    <button type="button" class="btn btn-danger" @onclick="ApplyAsync" disabled="@(!CanApply)">
+                        @(_isApplying ? "Applying…" : "Apply reviewed import")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const long MaximumFileBytes = 10 * 1024 * 1024;
+    private readonly UTF8Encoding _strictUtf8 = new(false, true);
+
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnImportCompleted { get; set; }
+
+    private IReadOnlyList<Market> _markets = [];
+    private IReadOnlyList<StockCatalogImportBatch> _recentBatches = [];
+    private byte[] _fileBytes = [];
+    private string? _fileName;
+    private string _sourceReference = "Curated provider file";
+    private DateOnly? _asOfDate;
+    private int _reconcileMarketId;
+    private StockCatalogImportMode _mode = StockCatalogImportMode.Append;
+    private StockCatalogCsvParseResult? _parseResult;
+    private StockCatalogImportPreview? _preview;
+    private bool _confirmFullReconcile;
+    private bool _isApplying;
+    private bool _wasOpen;
+    private string? _errorMessage;
+    private string? _successMessage;
+
+    private bool CanApply => _parseResult is not null
+        && _fileBytes.Length > 0
+        && _preview?.CanApply == true
+        && !string.IsNullOrWhiteSpace(_sourceReference)
+        && (_mode != StockCatalogImportMode.FullReconcile || (_reconcileMarketId > 0 && _confirmFullReconcile))
+        && !_isApplying;
+
+    private string ErrorReportHref
+    {
+        get
+        {
+            var csv = BuildPreviewReport();
+            return "data:text/csv;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(csv));
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!IsOpen)
+        {
+            _wasOpen = false;
+            return;
+        }
+
+        if (_wasOpen)
+        {
+            return;
+        }
+
+        _wasOpen = true;
+        _errorMessage = null;
+        _successMessage = null;
+        _fileBytes = [];
+        _fileName = null;
+        _parseResult = null;
+        _preview = null;
+        _sourceReference = "Curated provider file";
+        _asOfDate = null;
+        _reconcileMarketId = 0;
+        _mode = StockCatalogImportMode.Append;
+        _confirmFullReconcile = false;
+        _markets = await ImportService.GetActiveMarketsAsync();
+        await LoadRecentBatchesAsync();
+    }
+
+    private async Task HandleFileSelectedAsync(InputFileChangeEventArgs args)
+    {
+        _errorMessage = null;
+        _successMessage = null;
+        _preview = null;
+        _parseResult = null;
+        _fileBytes = [];
+        var file = args.File;
+        if (file.Size <= 0 || file.Size > MaximumFileBytes)
+        {
+            _errorMessage = "Select a non-empty CSV file no larger than 10 MB.";
+            return;
+        }
+
+        try
+        {
+            await using var stream = file.OpenReadStream(MaximumFileBytes);
+            using var memory = new MemoryStream(checked((int)file.Size));
+            await stream.CopyToAsync(memory);
+            _fileBytes = memory.ToArray();
+            var csv = _strictUtf8.GetString(_fileBytes);
+            _parseResult = StockCatalogCsvParser.Parse(csv);
+            _fileName = Path.GetFileName(file.Name);
+            await RefreshPreviewAsync();
+        }
+        catch (Exception exception) when (exception is IOException or FormatException or DecoderFallbackException or InvalidOperationException)
+        {
+            _errorMessage = $"Unable to read or parse the CSV file: {exception.Message}";
+        }
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        _confirmFullReconcile = false;
+        if (_parseResult is null)
+        {
+            _preview = null;
+            return;
+        }
+
+        try
+        {
+            _preview = await ImportService.PreviewAsync(
+                _parseResult,
+                _mode,
+                _mode == StockCatalogImportMode.FullReconcile ? _reconcileMarketId : null,
+                _asOfDate);
+            _errorMessage = null;
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Unable to build import preview: {exception.Message}";
+            _preview = null;
+        }
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (!CanApply || _preview is null || _parseResult is null || _fileName is null)
+        {
+            return;
+        }
+
+        _isApplying = true;
+        _errorMessage = null;
+        _successMessage = null;
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var userId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var batchId = await ImportService.ApplyAsync(
+                _parseResult,
+                _preview,
+                _fileBytes,
+                _fileName,
+                _sourceReference,
+                _asOfDate,
+                userId);
+            _successMessage = $"Import batch {batchId} applied. Inserted {_preview.InsertCount}, updated {_preview.UpdateCount}, unchanged {_preview.UnchangedCount}, successors {_preview.SuccessorCount}, deactivated {_preview.DeactivateCount}.";
+            await LoadRecentBatchesAsync();
+            await OnImportCompleted.InvokeAsync();
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = exception.Message;
+            if (exception.Message.Contains("catalogue changed after preview", StringComparison.OrdinalIgnoreCase))
+            {
+                await RefreshPreviewAsync();
+            }
+        }
+        finally
+        {
+            _isApplying = false;
+        }
+    }
+
+    private async Task LoadRecentBatchesAsync() => _recentBatches = await ImportService.GetRecentBatchesAsync();
+
+    private async Task RollbackBatchAsync(StockCatalogImportBatch batch)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Reverse import batch from {batch.FileName}? This is blocked if imported listing data changed after the batch.");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        _isApplying = true;
+        _errorMessage = null;
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            await ImportService.RollbackAsync(batch.Id, authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+            _successMessage = $"Import batch {batch.Id} was reversed.";
+            await LoadRecentBatchesAsync();
+            await OnImportCompleted.InvokeAsync();
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Unable to reverse the batch: {exception.Message}";
+        }
+        finally
+        {
+            _isApplying = false;
+        }
+    }
+
+    private string BuildPreviewReport()
+    {
+        var rows = new List<string> { "line,symbol,action,stock_id,errors,warnings" };
+        if (_preview is null)
+        {
+            return string.Join(Environment.NewLine, rows);
+        }
+        rows.AddRange(_preview.Rows.Select(item => string.Join(',', new[]
+        {
+            item.RowNumber.ToString(CultureInfo.InvariantCulture),
+            Csv(item.Symbol),
+            Csv(item.Action.ToString()),
+            item.StockId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            Csv(string.Join("; ", item.Errors)),
+            Csv(string.Join("; ", item.Warnings))
+        })));
+        return string.Join(Environment.NewLine, rows);
+    }
+
+    private static string Csv(string value)
+    {
+        if (value.TrimStart() is { Length: > 0 } trimmed && trimmed[0] is '=' or '+' or '-' or '@')
+        {
+            value = "'" + value;
+        }
+
+        return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    }
+
+    private static string GetActionLabel(StockCatalogImportAction action) => action switch
+    {
+        StockCatalogImportAction.CreateSuccessor => "Successor",
+        StockCatalogImportAction.Deactivate => "Deactivate",
+        StockCatalogImportAction.Unchanged => "Unchanged",
+        StockCatalogImportAction.Error => "Error",
+        _ => action.ToString()
+    };
+
+    private async Task HandleClose()
+    {
+        if (OnClose.HasDelegate)
+        {
+            await OnClose.InvokeAsync();
+        }
+    }
+}

@@ -22,6 +22,8 @@ public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext>
     public DbSet<Institution> Institutions => Set<Institution>();
     public DbSet<Stock> Stocks => Set<Stock>();
     public DbSet<StockAlias> StockAliases => Set<StockAlias>();
+    public DbSet<StockCatalogImportBatch> StockCatalogImportBatches => Set<StockCatalogImportBatch>();
+    public DbSet<StockCatalogImportChange> StockCatalogImportChanges => Set<StockCatalogImportChange>();
     public DbSet<DividendDistribution> DividendDistributions => Set<DividendDistribution>();
     public DbSet<DividendDistributionComponent> DividendDistributionComponents => Set<DividendDistributionComponent>();
     public DbSet<DividendTaxTreatmentRule> DividendTaxTreatmentRules => Set<DividendTaxTreatmentRule>();
@@ -36,6 +38,7 @@ public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        StockCatalogImportModelConfiguration.Configure(modelBuilder);
 
         modelBuilder.Entity<DecisionPathwayRecord>(entity =>
         {

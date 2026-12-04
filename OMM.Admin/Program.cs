@@ -97,6 +97,7 @@ builder.Services.AddSharedSystemSettings();
 
 // Audit logging service
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();
+builder.Services.AddScoped<StockCatalogImportService>();
 
 // User management service (invite, resend, lockout, deactivate)
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();

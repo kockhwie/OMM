@@ -30,6 +30,8 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
     public DbSet<Institution> Institutions => Set<Institution>();
     public DbSet<Stock> Stocks => Set<Stock>();
     public DbSet<StockAlias> StockAliases => Set<StockAlias>();
+    public DbSet<StockCatalogImportBatch> StockCatalogImportBatches => Set<StockCatalogImportBatch>();
+    public DbSet<StockCatalogImportChange> StockCatalogImportChanges => Set<StockCatalogImportChange>();
     public DbSet<DividendDistribution> DividendDistributions => Set<DividendDistribution>();
     public DbSet<DividendDistributionComponent> DividendDistributionComponents => Set<DividendDistributionComponent>();
     public DbSet<DividendTaxTreatmentRule> DividendTaxTreatmentRules => Set<DividendTaxTreatmentRule>();
@@ -63,6 +65,7 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
         SharedFeatureModelConfiguration.Configure(modelBuilder);
         CrystalBallModelConfiguration.ConfigureStockSectorMappings(modelBuilder);
         SecurityFinanceModelConfiguration.Configure(modelBuilder);
+        StockCatalogImportModelConfiguration.Configure(modelBuilder);
 
         modelBuilder.Entity<SignalTemplate>(entity =>
         {

@@ -216,7 +216,16 @@
             </button>
         </div>
 
-        @if (!hasConfiguredSchedule && entryType != StockTradeEntryType.OpeningBalance)
+        @if (!string.IsNullOrWhiteSpace(feeEstimateError))
+        {
+            <div class="alert alert-danger border rounded-3 mb-3" role="alert">
+                <div class="mb-1">
+                    <span class="badge bg-danger-subtle text-danger-emphasis">Fee estimate unavailable</span>
+                </div>
+                <div class="small">@feeEstimateError Manual fee entry remains available below.</div>
+            </div>
+        }
+        else if (!hasConfiguredSchedule && entryType != StockTradeEntryType.OpeningBalance)
         {
             <div class="alert alert-light border rounded-3 mb-3">
                 <div class="mb-1">
@@ -469,6 +478,7 @@
     private readonly List<EditableFeeLine> editableFeeLines = [];
     private ResolvedTradeCostEstimate? currentEstimate;
     private bool hasConfiguredSchedule;
+    private string? feeEstimateError;
 
     private decimal? appliedFxRate;
     private DateOnly fxRateDate = DateOnly.FromDateTime(DateTime.Today);
@@ -655,12 +665,13 @@
         {
             currentEstimate = null;
             hasConfiguredSchedule = false;
+            feeEstimateError = null;
             return;
         }
 
+        var side = entryType == StockTradeEntryType.Sell ? TradeSide.Sell : TradeSide.Buy;
         try
         {
-            var side = entryType == StockTradeEntryType.Sell ? TradeSide.Sell : TradeSide.Buy;
             var estimate = await TradeService.EstimateCostsAsync(new StockTradeEstimateInput(
                 selectedStockId,
                 side,
@@ -671,6 +682,7 @@
 
             currentEstimate = estimate;
             hasConfiguredSchedule = estimate.HasConfiguredSchedule;
+            feeEstimateError = null;
 
             if (hasConfiguredSchedule && feeMode == TradeFeeEntryMode.ManualTotal && manualTotalFee is null)
             {
@@ -681,10 +693,25 @@
                 feeMode = TradeFeeEntryMode.ManualTotal;
             }
         }
-        catch
+        catch (ArgumentException ex)
         {
             currentEstimate = null;
             hasConfiguredSchedule = false;
+            if (feeMode == TradeFeeEntryMode.Estimated)
+            {
+                feeMode = TradeFeeEntryMode.ManualTotal;
+            }
+            feeEstimateError = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            currentEstimate = null;
+            hasConfiguredSchedule = false;
+            if (feeMode == TradeFeeEntryMode.Estimated)
+            {
+                feeMode = TradeFeeEntryMode.ManualTotal;
+            }
+            feeEstimateError = ex.Message;
         }
     }
 

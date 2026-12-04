@@ -2,8 +2,10 @@
 @inject DividendReceiptService DividendReceiptService
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationStateProvider
 @inject IJSRuntime JS
+@inject IDbContextFactory<OMM.Public.Data.ApplicationDbContext> DbContextFactory
 @using OMM.Public.Services
 @using OMM.Public.Models
+@using Microsoft.EntityFrameworkCore
 <!-- Stock Dividend Calculator -->
         <div class="mb-1 mb-md-2 animate-fade-up">
             <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-2">
@@ -476,6 +478,16 @@
                                             </div>
                                             <div class="omm-form-field">
                                                 <label class="omm-form-label" for="qc-receipt-method">Tax treatment used (optional)</label>
+                                                @if (qcTaxRules.Count > 0)
+                                                {
+                                                    <select id="qc-receipt-rule" class="form-select mb-2" @bind="qcSelectedTaxRuleId" @bind:after="ApplySelectedTaxRule">
+                                                        <option value="">Choose an Admin rule or enter manually</option>
+                                                        @foreach (var rule in qcTaxRules)
+                                                        {
+                                                            <option value="@rule.Id">@FormatTaxRule(rule)</option>
+                                                        }
+                                                    </select>
+                                                }
                                                 <input id="qc-receipt-method" class="form-control" maxlength="40" placeholder="e.g. WITHHOLDING" @bind="qcReceiptMethodCode" />
                                             </div>
                                             <div class="omm-form-field">
@@ -1092,6 +1104,8 @@
     private DateOnly qcReceiptPaymentDate = DateOnly.FromDateTime(DateTime.Today);
     private List<DividendComponentDraft> qcDividendComponents = [];
     private List<DividendReceiptSummary> qcReceiptHistory = [];
+    private List<OMM.Shared.Models.Finance.DividendTaxTreatmentRule> qcTaxRules = [];
+    private int? qcSelectedTaxRuleId;
     private decimal qcShares = 0m;
     private decimal qcDividendPerShare = 0m;
     private decimal qcSpecialDividendPerShare = 0m;
@@ -1112,11 +1126,42 @@
         qcMemberSignedIn = principal.Identity?.IsAuthenticated == true;
         if (qcMemberSignedIn)
         {
+            await LoadTaxRulesAsync();
             var userId = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
                 ?? principal.FindFirst("sub")?.Value;
             if (!string.IsNullOrWhiteSpace(userId))
                 qcReceiptHistory = (await DividendReceiptService.GetRecentAsync(userId)).ToList();
         }
+    }
+
+    private async Task LoadTaxRulesAsync()
+    {
+        await using var db = await DbContextFactory.CreateDbContextAsync();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        qcTaxRules = await db.DividendTaxTreatmentRules
+            .AsNoTracking()
+            .Where(rule => rule.IsActive
+                && rule.EffectiveFrom <= today
+                && (rule.EffectiveTo == null || rule.EffectiveTo >= today))
+            .OrderBy(rule => rule.JurisdictionCode)
+            .ThenBy(rule => rule.TaxCategoryCode)
+            .ThenByDescending(rule => rule.EffectiveFrom)
+            .ToListAsync();
+    }
+
+    private void ApplySelectedTaxRule()
+    {
+        var rule = qcSelectedTaxRuleId is int ruleId
+            ? qcTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
+            : null;
+        qcReceiptMethodCode = rule?.CalculationMethodCode;
+        qcReceiptRatePercent = rule?.RatePercent;
+    }
+
+    private static string FormatTaxRule(OMM.Shared.Models.Finance.DividendTaxTreatmentRule rule)
+    {
+        var rate = rule.RatePercent.HasValue ? $" · {rule.RatePercent.Value:0.####}%" : string.Empty;
+        return $"{rule.JurisdictionCode} · {rule.TaxCategoryCode} · {rule.CalculationMethodCode}{rate}";
     }
 
     private static string FormatReceiptAmount(decimal amount, string currencyCode) =>
@@ -1496,7 +1541,8 @@
                     qcReceiptGrossPerShare,
                     qcReceiptWithheld,
                     qcReceiptMethodCode,
-                    qcReceiptRatePercent));
+                    qcReceiptRatePercent,
+                    qcSelectedTaxRuleId));
             }
 
             await DividendReceiptService.RecordAsync(userId, new RecordDividendReceiptInput(
@@ -1517,6 +1563,7 @@
             qcReceiptGrossPerShare = 0m;
             qcReceiptMethodCode = null;
             qcReceiptRatePercent = null;
+            qcSelectedTaxRuleId = null;
             qcReceiptExDate = null;
             qcReceiptRecordDate = null;
             foreach (var component in qcDividendComponents)

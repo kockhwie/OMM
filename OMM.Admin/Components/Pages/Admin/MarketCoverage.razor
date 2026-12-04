@@ -1,0 +1,246 @@
+@page "/admin/market-coverage"
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using OMM.Admin.Data
+@using OMM.Shared.Models.Finance
+@using OMM.Shared.Models.MasterData
+@inject IDbContextFactory<MasterDataDbContext> DbContextFactory
+
+<PageTitle>Market Coverage - OMM Admin</PageTitle>
+
+<main class="container-fluid p-0">
+    <header class="mb-4">
+        <h1 class="h3 fw-bold text-dark mb-1 font-display">Market coverage</h1>
+        <p class="text-muted mb-0">Review readiness of the shared catalogue and supporting reference data by market.</p>
+    </header>
+
+    @if (_loadError is not null)
+    {
+        <div class="alert alert-danger" role="alert">
+            <div class="fw-semibold">Coverage data is unavailable</div>
+            <div>@_loadError</div>
+        </div>
+    }
+    else if (_rows is null)
+    {
+        <div class="text-muted"><span class="spinner-border spinner-border-sm me-2" role="status"></span>Loading coverage...</div>
+    }
+    else
+    {
+        <section class="row g-3 mb-4" aria-label="Coverage summary">
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm h-100 p-3">
+                    <div class="small text-muted">Active listings</div>
+                    <div class="h3 mb-1">@_rows.Sum(row => row.ActiveStockCount)</div>
+                    <div class="small text-muted">Across @_rows.Count markets</div>
+                </div>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm h-100 p-3">
+                    <div class="small text-muted">Listings with price coverage</div>
+                    <div class="h3 mb-1">@_rows.Sum(row => row.PricedStockCount)</div>
+                    <div class="small text-muted">Current or dated observation</div>
+                </div>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm h-100 p-3">
+                    <div class="small text-muted">Active FX pairs</div>
+                    <div class="h3 mb-1">@_activeFxPairCount</div>
+                    <div class="small text-muted">Latest rate: @_latestFxDate</div>
+                </div>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm h-100 p-3">
+                    <div class="small text-muted">CrystalBall mapped listings</div>
+                    <div class="h3 mb-1">@_mappedStockCount</div>
+                    <div class="small text-muted">@_activeMappingCount active mappings</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card border-0 shadow-sm p-4 bg-white" aria-labelledby="coverage-table-title">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 id="coverage-table-title" class="h5 fw-bold mb-1">Coverage by market</h2>
+                    <p class="small text-muted mb-0">Counts use active records and rules effective on @DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd").</p>
+                </div>
+                <span class="badge bg-light text-dark border">@_activeFeeRuleCount rules · @_activeBrokerPlanCount broker plans</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Country</th>
+                            <th>Exchange</th>
+                            <th>Market</th>
+                            <th>Currency</th>
+                            <th class="text-end">Listings</th>
+                            <th class="text-end">Prices</th>
+                            <th class="text-end">Fee rules</th>
+                            <th class="text-end">Broker plans</th>
+                            <th class="text-end">CB mappings</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_rows.Count == 0)
+                        {
+                            <tr><td colspan="10" class="text-center text-muted py-4">No active markets found.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var row in _rows)
+                            {
+                                <tr>
+                                    <td>@row.CountryName</td>
+                                    <td>@row.ExchangeName</td>
+                                    <td><span class="fw-semibold">@row.MarketName</span><div class="small text-muted">@row.MarketCode</div></td>
+                                    <td><span class="badge bg-light text-dark border">@row.CurrencyCode</span></td>
+                                    <td class="text-end">@row.ActiveStockCount</td>
+                                    <td class="text-end">@row.PricedStockCount / @row.ActiveStockCount</td>
+                                    <td class="text-end">@row.ActiveFeeRuleCount</td>
+                                    <td class="text-end">@row.ActiveBrokerPlanCount</td>
+                                    <td class="text-end">@row.ActiveMappingCount</td>
+                                    <td><span class="badge @StatusClass(row)">@StatusText(row)</span></td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="small text-muted mt-3">Use Securities, FX Rates, Trade Fee Schedules, and Company Exposure to maintain the underlying records. This page is an aggregate readiness view and does not create duplicate master data.</div>
+        </section>
+    }
+</main>
+
+@code {
+    private List<CoverageRow>? _rows;
+    private string? _loadError;
+    private int _activeFxPairCount;
+    private string _latestFxDate = "none";
+    private int _activeFeeRuleCount;
+    private int _activeBrokerPlanCount;
+    private int _activeMappingCount;
+    private int _mappedStockCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+            var today = DateOnly.FromDateTime(DateTime.Today);
+
+            var markets = await db.Markets
+                .AsNoTracking()
+                .Where(market => market.IsActive && market.Exchange.IsActive && market.Exchange.Country.IsActive)
+                .Include(market => market.Exchange)
+                    .ThenInclude(exchange => exchange.Country)
+                .OrderBy(market => market.Exchange.Country.CountryName_EN)
+                .ThenBy(market => market.Exchange.ExchangeCode)
+                .ThenBy(market => market.MarketCode)
+                .ToListAsync();
+
+            var stocks = await db.Stocks
+                .AsNoTracking()
+                .Where(stock => stock.IsActive && !stock.IsDeleted)
+                .Select(stock => new StockCoverage(stock.Id, stock.MarketId, stock.Currency, stock.CurrentPrice.HasValue))
+                .ToListAsync();
+
+            var observedStockIds = await db.StockPriceObservations
+                .AsNoTracking()
+                .Where(observation => observation.AsOfDate <= today)
+                .Select(observation => new { observation.StockId, observation.AsOfDate })
+                .GroupBy(observation => observation.StockId)
+                .Select(group => group.Key)
+                .ToListAsync();
+
+            var activeFxRates = await db.FxRates
+                .AsNoTracking()
+                .Where(rate => rate.IsActive && rate.FromCurrencyCode != rate.ToCurrencyCode)
+                .Select(rate => new { rate.FromCurrencyCode, rate.ToCurrencyCode, rate.RateDate })
+                .ToListAsync();
+
+            var activeFeeRules = await db.MarketTradeFeeRules
+                .AsNoTracking()
+                .Where(rule => rule.IsActive && rule.EffectiveFrom <= today && (rule.EffectiveTo == null || rule.EffectiveTo >= today))
+                .Select(rule => new { rule.MarketId })
+                .ToListAsync();
+
+            var activeBrokerPlans = await db.BrokerFeePlans
+                .AsNoTracking()
+                .Where(plan => plan.IsActive && plan.EffectiveFrom <= today && (plan.EffectiveTo == null || plan.EffectiveTo >= today))
+                .Select(plan => new { plan.MarketId })
+                .ToListAsync();
+
+            var activeMappings = await db.CrystalBallStockSectorMappings
+                .AsNoTracking()
+                .Where(mapping => mapping.IsActive && !mapping.IsDeleted)
+                .Select(mapping => new { mapping.StockId })
+                .ToListAsync();
+
+            var observedIds = observedStockIds.ToHashSet();
+            var mappedIds = activeMappings.Select(mapping => mapping.StockId).ToHashSet();
+            _activeFxPairCount = activeFxRates.Select(rate => $"{rate.FromCurrencyCode}>{rate.ToCurrencyCode}").Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            _latestFxDate = activeFxRates.Count == 0 ? "none" : activeFxRates.Max(rate => rate.RateDate).ToString("yyyy-MM-dd");
+            _activeFeeRuleCount = activeFeeRules.Count;
+            _activeBrokerPlanCount = activeBrokerPlans.Count;
+            _activeMappingCount = activeMappings.Count;
+            _mappedStockCount = mappedIds.Count;
+
+            _rows = markets.Select(market =>
+            {
+                var marketStocks = stocks.Where(stock => stock.MarketId == market.Id).ToList();
+                var marketStockIds = marketStocks.Select(stock => stock.StockId).ToHashSet();
+                return new CoverageRow(
+                    market.Exchange.Country.CountryName_EN,
+                    market.Exchange.ExchangeName_EN,
+                    market.MarketName_EN,
+                    market.MarketCode,
+                    market.Exchange.Country.DefaultCurrencyCode,
+                    marketStocks.Count,
+                    marketStocks.Count(stock => stock.HasCurrentPrice || observedIds.Contains(stock.StockId)),
+                    activeFeeRules.Count(rule => rule.MarketId is null || rule.MarketId == market.Id),
+                    activeBrokerPlans.Count(plan => plan.MarketId is null || plan.MarketId == market.Id),
+                    activeMappings.Count(mapping => marketStockIds.Contains(mapping.StockId)));
+            }).ToList();
+        }
+        catch (Exception exception)
+        {
+            _loadError = $"The coverage summary could not be loaded: {exception.Message}";
+        }
+    }
+
+    private static string StatusClass(CoverageRow row)
+        => row.ActiveStockCount == 0
+            ? "bg-secondary-subtle text-secondary-emphasis"
+            : row.PricedStockCount == 0 || row.ActiveFeeRuleCount == 0
+                ? "bg-warning-subtle text-warning-emphasis"
+                : row.ActiveMappingCount == 0
+                    ? "bg-info-subtle text-info-emphasis"
+                    : "bg-success-subtle text-success-emphasis";
+
+    private static string StatusText(CoverageRow row)
+        => row.ActiveStockCount == 0
+            ? "No listings"
+            : row.PricedStockCount == 0
+                ? "Missing prices"
+                : row.ActiveFeeRuleCount == 0
+                    ? "Missing fee rules"
+                    : row.ActiveMappingCount == 0
+                        ? "Missing CB mapping"
+                        : "Ready";
+
+    private sealed record StockCoverage(int StockId, int MarketId, string CurrencyCode, bool HasCurrentPrice);
+
+    private sealed record CoverageRow(
+        string CountryName,
+        string ExchangeName,
+        string MarketName,
+        string MarketCode,
+        string CurrencyCode,
+        int ActiveStockCount,
+        int PricedStockCount,
+        int ActiveFeeRuleCount,
+        int ActiveBrokerPlanCount,
+        int ActiveMappingCount);
+}

@@ -44,6 +44,19 @@
                         </div>
                     }
 
+                    @if (IsCreatingSuccessor)
+                    {
+                        <div class="alert alert-info mb-3" role="status">
+                            This creates a new listing version and preserves the current row as dated history.
+                        </div>
+                    }
+                    else if (!IsNew && OriginalStock?.IsActive == true)
+                    {
+                        <button type="button" class="btn btn-outline-secondary mb-3" @onclick="StartSuccessorCreation" disabled="@_isSaving">
+                            Create successor listing
+                        </button>
+                    }
+
                     <EditForm Model="@Model" OnValidSubmit="HandleValidSubmit">
                         <DataAnnotationsValidator />
 
@@ -72,6 +85,95 @@
                                     <InputText class="form-control rounded-3 font-monospace fw-bold" placeholder="e.g. 1155" @bind-Value="Model.StockCode" />
                                     <ValidationMessage For="@(() => Model.StockCode)" class="text-danger small mt-1" />
                                 </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold text-dark">Security Type <span class="text-danger">*</span></label>
+                                    <InputSelect class="form-select rounded-3" @bind-Value="Model.SecurityType">
+                                        <option value="@StockSecurityType.Unclassified">-- Select type --</option>
+                                        <option value="@StockSecurityType.CommonStock">Common stock</option>
+                                        <option value="@StockSecurityType.Adr">ADR</option>
+                                        <option value="@StockSecurityType.Etf">ETF</option>
+                                        <option value="@StockSecurityType.Reit">REIT</option>
+                                        <option value="@StockSecurityType.BursaListedWarrant">Bursa-listed warrant</option>
+                                        <option value="@StockSecurityType.StapledSecurity">Stapled security</option>
+                                    </InputSelect>
+                                    <ValidationMessage For="@(() => Model.SecurityType)" class="text-danger small mt-1" />
+                                </div>
+
+                                @if (!IsCreatingSuccessor)
+                                {
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold text-dark">Listing Effective From</label>
+                                        <InputDate class="form-control rounded-3" @bind-Value="Model.ListingEffectiveFrom" />
+                                    </div>
+                                }
+
+                                @if (IsCreatingSuccessor)
+                                {
+                                    <div class="col-12">
+                                        <div class="card border rounded-3 p-3 bg-white">
+                                            <h6 class="fw-semibold">Version change</h6>
+                                            <div class="mb-3">
+                                                <label class="form-label small fw-semibold text-dark">Change effective date <span class="text-danger">*</span></label>
+                                                <InputDate class="form-control rounded-3" @bind-Value="Model.VersionChangeDate" />
+                                            </div>
+                                            <div>
+                                                <label class="form-label small fw-semibold text-dark">Reason for the real-world listing change <span class="text-danger">*</span></label>
+                                                <InputTextArea class="form-control rounded-3" rows="2" @bind-Value="Model.VersionChangeNote" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (Model.SecurityType == StockSecurityType.BursaListedWarrant)
+                                {
+                                    <div class="col-12">
+                                        <div class="card border rounded-3 p-3 bg-white">
+                                            <h6 class="fw-semibold">Warrant identification details</h6>
+                                            <div class="row g-3">
+                                                <div class="col-md-6">
+                                                    <label class="form-label small fw-semibold text-dark">Underlying listing <span class="text-danger">*</span></label>
+                                                    <InputSelect class="form-select rounded-3" @bind-Value="Model.WarrantUnderlyingStockId">
+                                                        <option value="">-- Select underlying --</option>
+                                                        @foreach (var stock in _stockOptions.Where(stock => stock.IsActive && stock.Id != Model.Id))
+                                                        {
+                                                            <option value="@stock.Id">@stock.StockCode — @stock.ShortName_EN</option>
+                                                        }
+                                                    </InputSelect>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <label class="form-label small fw-semibold text-dark">Expiry date <span class="text-danger">*</span></label>
+                                                    <InputDate class="form-control rounded-3" @bind-Value="Model.WarrantExpiryDate" />
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <label class="form-label small fw-semibold text-dark">Exercise price <span class="text-danger">*</span></label>
+                                                    <InputNumber class="form-control rounded-3" @bind-Value="Model.WarrantExercisePrice" />
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <label class="form-label small fw-semibold text-dark">Conversion ratio <span class="text-danger">*</span></label>
+                                                    <InputNumber class="form-control rounded-3" @bind-Value="Model.WarrantConversionRatio" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (!Model.IsActive && !IsCreatingSuccessor)
+                                {
+                                    <div class="col-12">
+                                        <div class="card border rounded-3 p-3 bg-white">
+                                            <h6 class="fw-semibold">Listing end details</h6>
+                                            <div class="mb-3">
+                                                <label class="form-label small fw-semibold text-dark">Inactive from</label>
+                                                <InputDate class="form-control rounded-3" @bind-Value="Model.ListingEndedOn" />
+                                            </div>
+                                            <div>
+                                                <label class="form-label small fw-semibold text-dark">Change note</label>
+                                                <InputTextArea class="form-control rounded-3" rows="2" @bind-Value="Model.ListingChangeNote" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
 
                                 <div class="col-12">
                                     <div class="card border rounded-3 p-3 bg-white">
@@ -167,6 +269,11 @@
                                 </div>
 
                                 <div class="col-12">
+                                    <label class="form-label small fw-semibold text-dark">Yahoo Symbol</label>
+                                    <InputText class="form-control rounded-3 font-monospace" @bind-Value="Model.YahooSymbol" />
+                                </div>
+
+                                <div class="col-12">
                                     <label class="form-label small fw-semibold text-dark">ISIN Code</label>
                                     <InputText class="form-control rounded-3 font-monospace" placeholder="e.g. MYL1155OO000" @bind-Value="Model.IsinCode" />
                                 </div>
@@ -186,7 +293,7 @@
 
                                 <div class="col-12">
                                     <div class="form-check">
-                                        <InputCheckbox class="form-check-input" id="isActiveCheck" @bind-Value="Model.IsActive" />
+                                        <InputCheckbox class="form-check-input" id="isActiveCheck" @bind-Value="Model.IsActive" disabled="@IsCreatingSuccessor" />
                                         <label class="form-check-label fw-semibold text-dark" for="isActiveCheck">
                                             Active Listing                                            
                                         </label>
@@ -399,12 +506,14 @@
         [Parameter]
         public EventCallback OnClose { get; set; }
 
-    public bool IsNew => OriginalStock == null || OriginalStock.Id == 0;
+    public bool IsNew => Model.Id == 0;
+    public bool IsCreatingSuccessor => Model.PredecessorStockId.HasValue;
 
     public StockFormModel Model { get; set; } = new();
 
     private List<Market> _markets = [];
     private List<Currency> _currencies = [];
+    private List<Stock> _stockOptions = [];
     private List<Sector> _sectors = [];
     private List<Sector> _filteredSectors = [];
     private List<SubSector> _subSectors = [];
@@ -446,6 +555,10 @@
                 .Where(c => c.IsActive)
                 .OrderBy(c => c.Code)
                 .ToListAsync();
+            _stockOptions = await db.Stocks.AsNoTracking()
+                .Where(stock => stock.IsActive)
+                .OrderBy(stock => stock.StockCode)
+                .ToListAsync();
             _sectors = await db.Sectors.AsNoTracking().Where(s => !s.IsDeleted).OrderBy(s => s.SectorName_EN).ToListAsync();
             _subSectors = await db.SubSectors.AsNoTracking().Where(ss => !ss.IsDeleted).OrderBy(ss => ss.SubSectorName_EN).ToListAsync();
         }
@@ -470,8 +583,18 @@
                 LegalName_ZH_TW = OriginalStock.LegalName_ZH_TW,
                 LegalName_ZH_CN = OriginalStock.LegalName_ZH_CN,
                 RicCode = OriginalStock.RicCode,
+                YahooSymbol = OriginalStock.YahooSymbol,
                 IsinCode = OriginalStock.IsinCode,
                 MarketId = OriginalStock.MarketId,
+                SecurityType = OriginalStock.SecurityType,
+                ListingEffectiveFrom = OriginalStock.ListingEffectiveFrom,
+                ListingEndedOn = OriginalStock.ListingEndedOn,
+                ListingChangeNote = OriginalStock.ListingChangeNote,
+                LastIdentityCorrectionNote = null,
+                WarrantUnderlyingStockId = OriginalStock.WarrantUnderlyingStockId,
+                WarrantExpiryDate = OriginalStock.WarrantExpiryDate,
+                WarrantExercisePrice = OriginalStock.WarrantExercisePrice,
+                WarrantConversionRatio = OriginalStock.WarrantConversionRatio,
                 SectorId = OriginalStock.SectorId,
                 SubSectorId = OriginalStock.SubSectorId,
                 ShariahCompliant = OriginalStock.ShariahCompliant,
@@ -490,6 +613,8 @@
                 Id = 0,
                 StockCode = string.Empty,
                 ShortName_EN = string.Empty,
+                SecurityType = StockSecurityType.Unclassified,
+                ListingEffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow),
                 Currency = GetDefaultCurrency(defaultMarket?.Id ?? 0),
                 IsActive = true,
                 ShariahCompliant = false,
@@ -498,6 +623,23 @@
         }
 
         FilterSubSectors();
+    }
+
+    private void StartSuccessorCreation()
+    {
+        if (OriginalStock is null)
+        {
+            return;
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        Model.Id = 0;
+        Model.PredecessorStockId = OriginalStock.Id;
+        Model.VersionChangeDate = today;
+        Model.VersionChangeNote = string.Empty;
+        Model.ListingEffectiveFrom = today;
+        Model.ListingEndedOn = null;
+        Model.ListingChangeNote = null;
     }
 
     private async Task LoadAliasesAsync()
@@ -608,6 +750,32 @@
 
         try
         {
+            if (Model.SecurityType == StockSecurityType.Unclassified)
+            {
+                throw new InvalidOperationException("Select a security type before saving.");
+            }
+
+            if (Model.SecurityType == StockSecurityType.BursaListedWarrant
+                && (!Model.WarrantUnderlyingStockId.HasValue
+                    || !Model.WarrantExpiryDate.HasValue
+                    || Model.WarrantExercisePrice is not > 0m
+                    || Model.WarrantConversionRatio is not > 0m))
+            {
+                throw new InvalidOperationException("Warrants require an underlying listing, expiry date, positive exercise price, and positive conversion ratio.");
+            }
+
+            if (IsCreatingSuccessor
+                && (!Model.VersionChangeDate.HasValue || string.IsNullOrWhiteSpace(Model.VersionChangeNote)))
+            {
+                throw new InvalidOperationException("A successor listing requires an effective date and a change note.");
+            }
+
+            if (!Model.IsActive && OriginalStock?.IsActive == true && !IsCreatingSuccessor
+                && (!Model.ListingEndedOn.HasValue || string.IsNullOrWhiteSpace(Model.ListingChangeNote)))
+            {
+                throw new InvalidOperationException("Deactivating a listing requires an inactive date and change note.");
+            }
+
             if (OnSave.HasDelegate)
             {
                 await OnSave.InvokeAsync(Model);
@@ -667,12 +835,29 @@
         [StringLength(30, ErrorMessage = "RIC Code cannot exceed 30 characters.")]
         public string? RicCode { get; set; }
 
+        [StringLength(30, ErrorMessage = "Yahoo symbol cannot exceed 30 characters.")]
+        public string? YahooSymbol { get; set; }
+
         [StringLength(30, ErrorMessage = "ISIN Code cannot exceed 30 characters.")]
         public string? IsinCode { get; set; }
 
         [Required(ErrorMessage = "Please select a Market Board.")]
         [Range(1, int.MaxValue, ErrorMessage = "Please select a valid Market Board.")]
         public int MarketId { get; set; }
+
+        public StockSecurityType SecurityType { get; set; }
+        public DateOnly? ListingEffectiveFrom { get; set; }
+        public DateOnly? ListingEndedOn { get; set; }
+        public string? ListingChangeNote { get; set; }
+        public string? LastIdentityCorrectionNote { get; set; }
+        public bool IsIdentityCorrection { get; set; }
+        public int? PredecessorStockId { get; set; }
+        public DateOnly? VersionChangeDate { get; set; }
+        public string? VersionChangeNote { get; set; }
+        public int? WarrantUnderlyingStockId { get; set; }
+        public DateOnly? WarrantExpiryDate { get; set; }
+        public decimal? WarrantExercisePrice { get; set; }
+        public decimal? WarrantConversionRatio { get; set; }
 
         public int? SectorId { get; set; }
         public int? SubSectorId { get; set; }

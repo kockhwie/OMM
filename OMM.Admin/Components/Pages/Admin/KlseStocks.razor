@@ -195,6 +195,22 @@
                 </Template>
             </GridColumn>
 
+            <GridColumn TItem="Stock" Field="@(s => s.SecurityType)" Title="Security type" Sortable="true">
+                <Template Context="stock">
+                    <div class="d-flex flex-column align-items-start gap-1">
+                        <span class="badge bg-light text-dark border">@GetSecurityTypeLabel(stock.SecurityType)</span>
+                        @if (stock.ListingEffectiveFrom.HasValue)
+                        {
+                            <span class="text-muted small">From @stock.ListingEffectiveFrom.Value.ToString("yyyy-MM-dd")</span>
+                        }
+                        @if (stock.SuccessorStockId.HasValue)
+                        {
+                            <span class="text-muted small">Successor #@stock.SuccessorStockId</span>
+                        }
+                    </div>
+                </Template>
+            </GridColumn>
+
             <GridColumn TItem="Stock" Field="@(s => s.ShortName_EN)" Title="Name (EN)" Sortable="true">
                 <Template Context="stock">
                     <div class="d-flex flex-column">
@@ -259,13 +275,13 @@
                 <Template Context="stock">
                     @if (stock.IsActive)
                     {
-                        <span class="badge bg-success-subtle text-success cursor-pointer" @onclick="@(() => ToggleActiveStatus(stock))" title="Click to deactivate">
+                        <span class="badge bg-success-subtle text-success" title="Active listing">
                             Active
                         </span>
                     }
                     else
                     {
-                        <span class="badge bg-secondary-subtle text-secondary cursor-pointer" @onclick="@(() => ToggleActiveStatus(stock))" title="Click to activate">
+                        <span class="badge bg-secondary-subtle text-secondary" title="Inactive listing">
                             Inactive
                         </span>
                     }
@@ -694,16 +710,63 @@
             throw new InvalidOperationException("Each search alias must be 200 characters or fewer.");
         }
 
+        if (model.SecurityType == StockSecurityType.Unclassified)
+        {
+            throw new InvalidOperationException("Select a security type before saving.");
+        }
+
+        if (model.PredecessorStockId.HasValue
+            && (!model.VersionChangeDate.HasValue || string.IsNullOrWhiteSpace(model.VersionChangeNote)))
+        {
+            throw new InvalidOperationException("A successor listing requires an effective date and change note.");
+        }
+        if (model.PredecessorStockId.HasValue && !model.IsActive)
+        {
+            throw new InvalidOperationException("A successor listing must become the active version.");
+        }
+
         await using var db = await DbContextFactory.CreateDbContextAsync();
 
-        var marketCountryId = await db.Markets.AsNoTracking()
+        var selectedMarket = await db.Markets.AsNoTracking()
             .Where(m => m.Id == model.MarketId)
-            .Select(m => (int?)m.Exchange.CountryId)
+            .Select(m => new { m.Exchange.CountryId, m.Exchange.Country.CountryCode })
             .SingleOrDefaultAsync();
 
-        if (!marketCountryId.HasValue)
+        if (selectedMarket is null)
         {
             throw new InvalidOperationException("Select a valid market before saving this security.");
+        }
+
+        if (model.SecurityType == StockSecurityType.BursaListedWarrant)
+        {
+            if (!string.Equals(selectedMarket.CountryCode, "MY", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Bursa-listed warrant classification is only valid for Malaysian listings.");
+            }
+
+            if (!model.WarrantUnderlyingStockId.HasValue
+                || !model.WarrantExpiryDate.HasValue
+                || model.WarrantExercisePrice is not > 0m
+                || model.WarrantConversionRatio is not > 0m)
+            {
+                throw new InvalidOperationException("Warrants require an active underlying listing, expiry date, positive exercise price, and positive conversion ratio.");
+            }
+
+            var underlyingCountryId = await db.Stocks.AsNoTracking()
+                .Where(stock => stock.Id == model.WarrantUnderlyingStockId.Value && stock.IsActive)
+                .Select(stock => (int?)stock.Market.Exchange.CountryId)
+                .SingleOrDefaultAsync();
+            if (model.WarrantUnderlyingStockId == model.Id || underlyingCountryId != selectedMarket.CountryId)
+            {
+                throw new InvalidOperationException("Select an active underlying listing from the same country.");
+            }
+        }
+        else
+        {
+            model.WarrantUnderlyingStockId = null;
+            model.WarrantExpiryDate = null;
+            model.WarrantExercisePrice = null;
+            model.WarrantConversionRatio = null;
         }
 
         var selectedSectorId = model.SectorId > 0 ? model.SectorId : (int?)null;
@@ -728,7 +791,7 @@
         }
 
         var classificationError = SecurityClassificationValidator.Validate(
-            marketCountryId.Value,
+            selectedMarket.CountryId,
             selectedSectorId,
             sectorCountryId,
             selectedSubSectorId,
@@ -747,36 +810,101 @@
             throw new InvalidOperationException($"Select a currency from the active currency master (received '{cleanCurrency}').");
         }
 
-        // Existing data may contain reviewed/unresolved duplicate symbols. Allow
-        // edits that preserve this row's identity, but prevent adding or moving a
-        // listing onto an identity already used by another row.
-        var existingIdentity = model.Id > 0
-            ? await db.Stocks.AsNoTracking()
-                .Where(s => s.Id == model.Id)
-                .Select(s => new { s.StockCode, s.MarketId })
-                .SingleOrDefaultAsync()
+        var existingStock = model.Id > 0
+            ? await db.Stocks.AsNoTracking().SingleOrDefaultAsync(stock => stock.Id == model.Id)
             : null;
-
-        var preservesExistingIdentity = existingIdentity != null
-            && existingIdentity.MarketId == model.MarketId
-            && string.Equals(existingIdentity.StockCode.Trim(), cleanCode, StringComparison.OrdinalIgnoreCase);
-
-        if (!preservesExistingIdentity)
+        if (model.Id > 0 && existingStock is null)
         {
-            var duplicateExists = await db.Stocks
-                .AnyAsync(s => s.StockCode.ToUpper() == cleanCode.ToUpper()
-                    && s.MarketId == model.MarketId
-                    && s.Id != model.Id);
+            throw new InvalidOperationException("The security you are trying to edit could not be found.");
+        }
 
-            if (duplicateExists)
+        if (!model.IsActive && (existingStock is null || existingStock.IsActive)
+            && (!model.ListingEndedOn.HasValue || string.IsNullOrWhiteSpace(model.ListingChangeNote)))
+        {
+            throw new InvalidOperationException("Deactivating a listing requires an end date and change note.");
+        }
+
+        if (!model.IsActive && existingStock?.ListingEffectiveFrom is DateOnly effectiveFrom
+            && model.ListingEndedOn <= effectiveFrom)
+        {
+            throw new InvalidOperationException("The inactive date must be after the listing's effective-from date.");
+        }
+
+        if (!model.IsActive && existingStock is null && model.ListingEffectiveFrom is DateOnly newEffectiveFrom
+            && model.ListingEndedOn <= newEffectiveFrom)
+        {
+            throw new InvalidOperationException("The inactive date must be after the listing's effective-from date.");
+        }
+
+        var identityChanged = existingStock is not null && HasVersionDefiningIdentityChange(existingStock, model);
+        var effectiveDateChanged = existingStock is not null
+            && existingStock.ListingEffectiveFrom != model.ListingEffectiveFrom;
+        var identityOrEffectiveDateChanged = identityChanged || effectiveDateChanged;
+        if (identityOrEffectiveDateChanged && !model.PredecessorStockId.HasValue
+            && (!model.IsIdentityCorrection || string.IsNullOrWhiteSpace(model.LastIdentityCorrectionNote)))
+        {
+            throw new InvalidOperationException("Real listing identity changes must create a successor version. If this only corrects erroneous source data or dates, select the correction option and provide a note.");
+        }
+
+        if (model.IsIdentityCorrection && identityOrEffectiveDateChanged
+            && string.IsNullOrWhiteSpace(model.LastIdentityCorrectionNote))
+        {
+            throw new InvalidOperationException("Provide a note explaining the identity-data correction.");
+        }
+
+        Stock? predecessor = null;
+        if (model.PredecessorStockId.HasValue)
+        {
+            if (model.Id != 0 || existingStock is not null)
             {
-                throw new InvalidOperationException($"A security with code '{cleanCode}' already exists in this market.");
+                throw new InvalidOperationException("A successor listing must be a new catalogue row.");
+            }
+
+            predecessor = await db.Stocks.SingleOrDefaultAsync(stock =>
+                stock.Id == model.PredecessorStockId.Value && stock.IsActive && !stock.IsDeleted);
+            if (predecessor is null || predecessor.SuccessorStockId.HasValue)
+            {
+                throw new InvalidOperationException("The selected predecessor is no longer an active listing version.");
+            }
+
+            if (!HasVersionDefiningIdentityChange(predecessor, model))
+            {
+                throw new InvalidOperationException("A successor version must represent a real listing identity change.");
+            }
+
+            if (predecessor.ListingEffectiveFrom.HasValue
+                && model.VersionChangeDate <= predecessor.ListingEffectiveFrom)
+            {
+                throw new InvalidOperationException("The successor effective date must be after the predecessor listing's effective date.");
+            }
+        }
+
+        var requiresDuplicateCheck = existingStock is null
+            || identityChanged
+            || (existingStock is not null && !existingStock.IsActive && model.IsActive);
+        if (requiresDuplicateCheck)
+        {
+            var duplicateQuery = db.Stocks.Where(stock => stock.IsActive
+                && stock.StockCode.ToUpper() == cleanCode.ToUpper()
+                && stock.MarketId == model.MarketId);
+            if (model.Id > 0)
+            {
+                duplicateQuery = duplicateQuery.Where(stock => stock.Id != model.Id);
+            }
+            if (model.PredecessorStockId.HasValue)
+            {
+                duplicateQuery = duplicateQuery.Where(stock => stock.Id != model.PredecessorStockId.Value);
+            }
+
+            if (await duplicateQuery.AnyAsync())
+            {
+                throw new InvalidOperationException($"An active security with code '{cleanCode}' already exists in this market. Resolve the duplicate before creating a successor.");
             }
         }
 
         if (model.Id == 0)
         {
-            // Create
+            var now = DateTimeOffset.UtcNow;
             var newStock = new Stock
             {
                 StockCode = cleanCode,
@@ -787,24 +915,50 @@
                 LegalName_ZH_TW = model.LegalName_ZH_TW?.Trim(),
                 LegalName_ZH_CN = model.LegalName_ZH_CN?.Trim(),
                 RicCode = model.RicCode?.Trim(),
+                YahooSymbol = model.YahooSymbol?.Trim(),
                 IsinCode = model.IsinCode?.Trim(),
                 MarketId = model.MarketId,
+                SecurityType = model.SecurityType,
+                ListingEffectiveFrom = model.PredecessorStockId.HasValue
+                    ? model.VersionChangeDate
+                    : model.ListingEffectiveFrom,
+                ListingEndedOn = model.IsActive ? null : model.ListingEndedOn,
+                ListingChangeNote = model.IsActive ? null : model.ListingChangeNote?.Trim(),
+                WarrantUnderlyingStockId = model.WarrantUnderlyingStockId,
+                WarrantExpiryDate = model.WarrantExpiryDate,
+                WarrantExercisePrice = model.WarrantExercisePrice,
+                WarrantConversionRatio = model.WarrantConversionRatio,
                 SectorId = selectedSectorId,
                 SubSectorId = selectedSubSectorId,
                 ShariahCompliant = model.ShariahCompliant,
                 Currency = cleanCurrency,
                 IsActive = model.IsActive,
-                CreatedAt = DateTimeOffset.UtcNow,
+                CreatedAt = now,
                 CreatedByUserId = currentUserId,
                 IsDeleted = false
             };
 
+            await using var transaction = await db.Database.BeginTransactionAsync();
             db.Stocks.Add(newStock);
             await db.SaveChangesAsync();
+
+            if (predecessor is not null)
+            {
+                predecessor.IsActive = false;
+                predecessor.ListingEndedOn = model.VersionChangeDate;
+                predecessor.ListingChangeNote = model.VersionChangeNote!.Trim();
+                predecessor.SuccessorStockId = newStock.Id;
+                predecessor.ModifiedAt = now;
+                predecessor.ModifiedByUserId = currentUserId;
+            }
+
             await SyncStockAliasesAsync(db, newStock.Id, aliases, currentUserId);
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
 
-            _statusMessage = $"Successfully created new security: {newStock.StockCode} - {newStock.ShortName_EN}.";
+            _statusMessage = predecessor is null
+                ? $"Successfully created new security: {newStock.StockCode} - {newStock.ShortName_EN}."
+                : $"Created successor listing {newStock.StockCode}; the predecessor is retained as inactive history.";
             _statusMessageClass = "success";
         }
         else
@@ -816,6 +970,11 @@
                 throw new InvalidOperationException("The security you are trying to edit could not be found.");
             }
 
+            if (stockToUpdate.SuccessorStockId.HasValue && (identityOrEffectiveDateChanged || model.IsActive))
+            {
+                throw new InvalidOperationException("A superseded listing is immutable. Create a successor from the current active listing instead.");
+            }
+
             stockToUpdate.StockCode = cleanCode;
             stockToUpdate.ShortName_EN = model.ShortName_EN.Trim();
             stockToUpdate.ShortName_ZH_TW = model.ShortName_ZH_TW?.Trim();
@@ -824,13 +983,26 @@
             stockToUpdate.LegalName_ZH_TW = model.LegalName_ZH_TW?.Trim();
             stockToUpdate.LegalName_ZH_CN = model.LegalName_ZH_CN?.Trim();
             stockToUpdate.RicCode = model.RicCode?.Trim();
+            stockToUpdate.YahooSymbol = model.YahooSymbol?.Trim();
             stockToUpdate.IsinCode = model.IsinCode?.Trim();
             stockToUpdate.MarketId = model.MarketId;
+            stockToUpdate.SecurityType = model.SecurityType;
+            stockToUpdate.ListingEffectiveFrom = model.ListingEffectiveFrom;
+            stockToUpdate.ListingEndedOn = model.IsActive ? null : model.ListingEndedOn;
+            stockToUpdate.ListingChangeNote = model.IsActive ? null : model.ListingChangeNote?.Trim();
+            stockToUpdate.WarrantUnderlyingStockId = model.WarrantUnderlyingStockId;
+            stockToUpdate.WarrantExpiryDate = model.WarrantExpiryDate;
+            stockToUpdate.WarrantExercisePrice = model.WarrantExercisePrice;
+            stockToUpdate.WarrantConversionRatio = model.WarrantConversionRatio;
             stockToUpdate.SectorId = selectedSectorId;
             stockToUpdate.SubSectorId = selectedSubSectorId;
             stockToUpdate.ShariahCompliant = model.ShariahCompliant;
             stockToUpdate.Currency = cleanCurrency;
             stockToUpdate.IsActive = model.IsActive;
+            if (identityOrEffectiveDateChanged && model.IsIdentityCorrection)
+            {
+                stockToUpdate.LastIdentityCorrectionNote = model.LastIdentityCorrectionNote!.Trim();
+            }
             stockToUpdate.ModifiedAt = DateTimeOffset.UtcNow;
             stockToUpdate.ModifiedByUserId = currentUserId;
 
@@ -894,6 +1066,35 @@
         }
     }
 
+    private static bool HasVersionDefiningIdentityChange(Stock existing, StockEditModal.StockFormModel submitted) =>
+        existing.MarketId != submitted.MarketId
+        || existing.SecurityType != submitted.SecurityType
+        || !SameIdentityText(existing.StockCode, submitted.StockCode)
+        || !SameIdentityText(existing.LegalName_EN, submitted.LegalName_EN)
+        || !SameIdentityText(existing.LegalName_ZH_TW, submitted.LegalName_ZH_TW)
+        || !SameIdentityText(existing.LegalName_ZH_CN, submitted.LegalName_ZH_CN)
+        || !SameIdentityText(existing.IsinCode, submitted.IsinCode)
+        || !SameIdentityText(existing.RicCode, submitted.RicCode)
+        || !SameIdentityText(existing.YahooSymbol, submitted.YahooSymbol)
+        || existing.WarrantUnderlyingStockId != submitted.WarrantUnderlyingStockId
+        || existing.WarrantExpiryDate != submitted.WarrantExpiryDate
+        || existing.WarrantExercisePrice != submitted.WarrantExercisePrice
+        || existing.WarrantConversionRatio != submitted.WarrantConversionRatio;
+
+    private static bool SameIdentityText(string? left, string? right) =>
+        string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static string GetSecurityTypeLabel(StockSecurityType type) => type switch
+    {
+        StockSecurityType.CommonStock => "Common stock",
+        StockSecurityType.Adr => "ADR",
+        StockSecurityType.Etf => "ETF",
+        StockSecurityType.Reit => "REIT",
+        StockSecurityType.BursaListedWarrant => "Bursa-listed warrant",
+        StockSecurityType.StapledSecurity => "Stapled security",
+        _ => "Unclassified"
+    };
+
     private async Task HandleDeleteStockAsync(Stock stock)
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
@@ -919,26 +1120,4 @@
         await LoadData();
     }
 
-    private async Task ToggleActiveStatus(Stock stock)
-    {
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
-        var currentUserId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-
-        await using var db = await DbContextFactory.CreateDbContextAsync();
-        var entity = await db.Stocks.FindAsync(stock.Id);
-        if (entity != null)
-        {
-            entity.IsActive = !entity.IsActive;
-            entity.ModifiedAt = DateTimeOffset.UtcNow;
-            entity.ModifiedByUserId = currentUserId;
-
-            await db.SaveChangesAsync();
-
-            _statusMessage = $"Listing status for '{stock.StockCode}' changed to {(entity.IsActive ? "Active" : "Inactive")}.";
-            _statusMessageClass = "info";
-
-            await LoadSummaryCounts();
-            await LoadData();
-        }
-    }
 }

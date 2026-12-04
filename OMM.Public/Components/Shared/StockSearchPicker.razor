@@ -44,10 +44,11 @@
                         @if (!string.IsNullOrWhiteSpace(s.CountryCode)
                             || !string.IsNullOrWhiteSpace(s.ExchangeCode)
                             || !string.IsNullOrWhiteSpace(s.Market)
-                            || !string.IsNullOrWhiteSpace(s.Currency))
+                            || !string.IsNullOrWhiteSpace(s.Currency)
+                            || !string.IsNullOrWhiteSpace(s.SecurityType))
                         {
                             <span class="ms-auto badge bg-light text-dark border fw-normal">
-                                @(string.Join(" · ", new[] { s.CountryCode, s.ExchangeCode, s.Market, s.Currency }.Where(v => !string.IsNullOrWhiteSpace(v))))
+                                @(string.Join(" · ", new[] { s.CountryCode, s.ExchangeCode, s.Market, s.SecurityTypeLabel, s.Currency }.Where(v => !string.IsNullOrWhiteSpace(v))))
                             </span>
                         }
                     </button>

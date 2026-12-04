@@ -173,10 +173,17 @@ public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext>
             entity.Property(e => e.StockCode).IsRequired();
             entity.Property(e => e.ShortName_EN).IsRequired();
             entity.Property(e => e.Currency).HasMaxLength(3).IsRequired();
+            entity.Property(e => e.SecurityType).HasConversion<string>().HasMaxLength(40).HasDefaultValue(StockSecurityType.Unclassified);
+            entity.Property(e => e.ListingChangeNote).HasMaxLength(500);
+            entity.Property(e => e.LastIdentityCorrectionNote).HasMaxLength(500);
+            entity.Property(e => e.WarrantExercisePrice).HasPrecision(18, 6);
+            entity.Property(e => e.WarrantConversionRatio).HasPrecision(18, 8);
             entity.HasQueryFilter(e => !e.IsDeleted);
             entity.HasOne(e => e.Market).WithMany(e => e.Stocks).HasForeignKey(e => e.MarketId);
             entity.HasOne(e => e.Sector).WithMany(e => e.Stocks).HasForeignKey(e => e.SectorId).OnDelete(DeleteBehavior.NoAction);
             entity.HasOne(e => e.SubSector).WithMany(e => e.Stocks).HasForeignKey(e => e.SubSectorId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.SuccessorStock).WithMany().HasForeignKey(e => e.SuccessorStockId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.WarrantUnderlyingStock).WithMany().HasForeignKey(e => e.WarrantUnderlyingStockId).OnDelete(DeleteBehavior.NoAction);
             // Specify precision for decimal properties to avoid silent truncation on SQL Server
             entity.Property(e => e.CurrentPrice).HasPrecision(18, 4);
             entity.Property(e => e.MarketCap).HasPrecision(18, 4);

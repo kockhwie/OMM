@@ -64,6 +64,17 @@ public class KlseStock
     public string? Market { get; set; }                         // "Main Market", "ACE Market", "LEAP Market"
     public string? ExchangeCode { get; set; }                   // "BURSA", "NASDAQ", "NYSE", etc.
     public string? CountryCode { get; set; }                    // "MY", "US", etc.
+    public string SecurityType { get; set; } = "Unclassified";
+    public string SecurityTypeLabel => SecurityType switch
+    {
+        "CommonStock" => "Common stock",
+        "Adr" => "ADR",
+        "Etf" => "ETF",
+        "Reit" => "REIT",
+        "BursaListedWarrant" => "Warrant",
+        "StapledSecurity" => "Stapled security",
+        _ => "Unclassified"
+    };
     public string? Sector { get; set; }                         // "Financial Services"
     public string? SubSector { get; set; }                      // "Banking"
     public bool ShariahCompliant { get; set; } = false;

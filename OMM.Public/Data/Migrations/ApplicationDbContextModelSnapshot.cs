@@ -4164,6 +4164,10 @@ namespace OMM.Public.Data.Migrations
                     b.Property<DateTimeOffset?>("LastCalculatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("LastIdentityCorrectionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<DateTimeOffset?>("LastScrapedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -4175,6 +4179,16 @@ namespace OMM.Public.Data.Migrations
 
                     b.Property<string>("LegalName_ZH_TW")
                         .HasColumnType("text");
+
+                    b.Property<string>("ListingChangeNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly?>("ListingEffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ListingEndedOn")
+                        .HasColumnType("date");
 
                     b.Property<decimal?>("MarketCap")
                         .HasPrecision(18, 4)
@@ -4215,6 +4229,13 @@ namespace OMM.Public.Data.Migrations
                     b.Property<int?>("SectorId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("SecurityType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("Unclassified");
+
                     b.Property<bool>("ShariahCompliant")
                         .HasColumnType("boolean");
 
@@ -4235,6 +4256,23 @@ namespace OMM.Public.Data.Migrations
                     b.Property<int?>("SubSectorId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("SuccessorStockId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("WarrantConversionRatio")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)");
+
+                    b.Property<decimal?>("WarrantExercisePrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<DateOnly?>("WarrantExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("WarrantUnderlyingStockId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("YahooSymbol")
                         .HasColumnType("text");
 
@@ -4245,6 +4283,10 @@ namespace OMM.Public.Data.Migrations
                     b.HasIndex("SectorId");
 
                     b.HasIndex("SubSectorId");
+
+                    b.HasIndex("SuccessorStockId");
+
+                    b.HasIndex("WarrantUnderlyingStockId");
 
                     b.ToTable("Stock", (string)null);
                 });
@@ -6823,11 +6865,25 @@ namespace OMM.Public.Data.Migrations
                         .HasForeignKey("SubSectorId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", "SuccessorStock")
+                        .WithMany()
+                        .HasForeignKey("SuccessorStockId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", "WarrantUnderlyingStock")
+                        .WithMany()
+                        .HasForeignKey("WarrantUnderlyingStockId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.Navigation("Market");
 
                     b.Navigation("Sector");
 
                     b.Navigation("SubSector");
+
+                    b.Navigation("SuccessorStock");
+
+                    b.Navigation("WarrantUnderlyingStock");
                 });
 
             modelBuilder.Entity("OMM.Shared.Models.MasterData.StockAlias", b =>

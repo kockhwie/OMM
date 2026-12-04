@@ -89,6 +89,7 @@ public sealed class KlseStockLookupService(
                    s."ShortName_EN" AS "Name",
                    s."Currency" AS "Currency",
                    s."CurrentPrice" AS "CurrentPrice",
+                   s."SecurityType" AS "SecurityType",
                    m."MarketName_EN" AS "Market",
                    e."ExchangeCode" AS "ExchangeCode",
                    c."CountryCode" AS "CountryCode",
@@ -109,7 +110,7 @@ public sealed class KlseStockLookupService(
               AND e."IsActive" = TRUE
               AND c."IsDeleted" = FALSE
               AND c."IsActive" = TRUE
-            GROUP BY s."Id", s."StockCode", s."ShortName_EN", s."Currency", s."CurrentPrice", m."MarketName_EN", e."ExchangeCode", c."CountryCode"
+            GROUP BY s."Id", s."StockCode", s."ShortName_EN", s."Currency", s."CurrentPrice", s."SecurityType", m."MarketName_EN", e."ExchangeCode", c."CountryCode"
             ORDER BY s."StockCode";
             """;
 

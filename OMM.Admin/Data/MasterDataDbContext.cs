@@ -151,6 +151,13 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
         {
             entity.ToTable("Stock", "public");
             entity.HasQueryFilter(e => !e.IsDeleted);
+            entity.Property(e => e.SecurityType).HasConversion<string>().HasMaxLength(40).HasDefaultValue(StockSecurityType.Unclassified);
+            entity.Property(e => e.ListingChangeNote).HasMaxLength(500);
+            entity.Property(e => e.LastIdentityCorrectionNote).HasMaxLength(500);
+            entity.Property(e => e.WarrantExercisePrice).HasPrecision(18, 6);
+            entity.Property(e => e.WarrantConversionRatio).HasPrecision(18, 8);
+            entity.HasOne(e => e.SuccessorStock).WithMany().HasForeignKey(e => e.SuccessorStockId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(e => e.WarrantUnderlyingStock).WithMany().HasForeignKey(e => e.WarrantUnderlyingStockId).OnDelete(DeleteBehavior.NoAction);
 
             // Audit userId columns are plain strings — no FK to AspNetUsers.
             // Identity lives in the 'admin' schema (ApplicationDbContext) and

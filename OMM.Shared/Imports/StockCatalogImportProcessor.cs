@@ -14,6 +14,7 @@ public static class StockCatalogImportProcessor
     {
         var previewRows = new List<StockCatalogImportPreviewItem>();
         var presentStockIds = new HashSet<int>();
+        var claimedStockIds = new HashSet<int>();
         var duplicateInputKeys = parseResult.Rows
             .GroupBy(row => InputIdentity(row), StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
@@ -54,6 +55,10 @@ public static class StockCatalogImportProcessor
             {
                 previewRows.Add(CreateError(row, errors, warnings));
                 continue;
+            }
+            if (prepared.PricePerShare.HasValue)
+            {
+                warnings.Add($"A shared price observation of {prepared.PricePerShare.Value.ToString(CultureInfo.InvariantCulture)} {prepared.CurrencyCode} will be added for {prepared.PriceAsOfDate:yyyy-MM-dd}.");
             }
 
             if (mode == StockCatalogImportMode.FullReconcile && prepared.MarketId != reconcileMarketId)
@@ -117,6 +122,12 @@ public static class StockCatalogImportProcessor
                     continue;
                 }
 
+                if (!claimedStockIds.Add(predecessorId.Value))
+                {
+                    previewRows.Add(ErrorRow(row.RowNumber, prepared.StockCode, "More than one CSV row resolves to the same catalogue listing.", predecessorId.Value, prepared));
+                    continue;
+                }
+
                 presentStockIds.Add(predecessorId.Value);
                 previewRows.Add(new StockCatalogImportPreviewItem(
                     row.RowNumber,
@@ -154,7 +165,7 @@ public static class StockCatalogImportProcessor
             presentStockIds.Add(matchedStock.Id);
             if (mode == StockCatalogImportMode.Append)
             {
-                warnings.Add("Append mode leaves this existing listing unchanged.");
+                warnings.Add("Append mode leaves existing listing fields unchanged.");
                 previewRows.Add(new StockCatalogImportPreviewItem(
                     row.RowNumber,
                     prepared.StockCode,
@@ -318,6 +329,19 @@ public static class StockCatalogImportProcessor
         var warrantExpiryDate = ParseDate(row.WarrantExpiryDate, "WarrantExpiryDate", errors);
         var warrantExercisePrice = ParseDecimal(row.WarrantExercisePrice, "WarrantExercisePrice", errors);
         var warrantConversionRatio = ParseDecimal(row.WarrantConversionRatio, "WarrantConversionRatio", errors);
+        var priceAsOfDate = ParseDate(row.PriceAsOfDate, "PriceAsOfDate", errors);
+        var pricePerShare = ParseDecimal(row.Price, "Price", errors);
+        if (priceAsOfDate.HasValue != pricePerShare.HasValue)
+        {
+            errors.Add("PriceAsOfDate and Price must be supplied together.");
+        }
+        if (pricePerShare.HasValue
+            && (pricePerShare <= 0m
+                || pricePerShare > 999999999999.999999m
+                || decimal.Round(pricePerShare.Value, 6) != pricePerShare.Value))
+        {
+            errors.Add("Price must be greater than zero and have no more than 12 integer digits and 6 decimal places.");
+        }
         int? underlyingStockId = null;
 
         if (securityType == StockSecurityType.BursaListedWarrant)
@@ -387,6 +411,14 @@ public static class StockCatalogImportProcessor
         {
             errors.Add("ListingEndedOn must be after ListingEffectiveFrom.");
         }
+        if (priceAsOfDate.HasValue && listingEffectiveFrom.HasValue && priceAsOfDate < listingEffectiveFrom)
+        {
+            errors.Add("PriceAsOfDate cannot be before ListingEffectiveFrom.");
+        }
+        if (priceAsOfDate.HasValue && listingEndedOn.HasValue && priceAsOfDate > listingEndedOn)
+        {
+            errors.Add("PriceAsOfDate cannot be after ListingEndedOn.");
+        }
         if (isinCode is null)
         {
             warnings.Add("ISIN is blank; verify that the listing identity is still unambiguous.");
@@ -419,7 +451,9 @@ public static class StockCatalogImportProcessor
             underlyingStockId,
             warrantExpiryDate,
             warrantExercisePrice,
-            warrantConversionRatio);
+            warrantConversionRatio,
+            priceAsOfDate,
+            pricePerShare);
     }
 
     private static Stock? ResolveExisting(
@@ -510,6 +544,7 @@ public static class StockCatalogImportProcessor
 
     private static bool HasVersionDefiningChange(Stock existing, PreparedStockCatalogListing listing) =>
         existing.MarketId != listing.MarketId
+        || !Equal(existing.Currency, listing.CurrencyCode)
         || existing.SecurityType != listing.SecurityType
         || !Equal(existing.StockCode, listing.StockCode)
         || !Equal(existing.LegalName_EN, listing.LegalNameEn)

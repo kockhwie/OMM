@@ -25,6 +25,7 @@ public partial class ApplicationDbContext
     public DbSet<DividendReceiptComponentEntity> DividendReceiptComponents => Set<DividendReceiptComponentEntity>();
     public DbSet<StockTradeEntity> StockTrades => Set<StockTradeEntity>();
     public DbSet<StockTradeFeeLineEntity> StockTradeFeeLines => Set<StockTradeFeeLineEntity>();
+    public DbSet<StockHoldingValuationEntity> StockHoldingValuations => Set<StockHoldingValuationEntity>();
 
     partial void ConfigureMemberData(ModelBuilder modelBuilder)
     {
@@ -44,6 +45,7 @@ public partial class ApplicationDbContext
         ConfigureDividendReceiptComponent(modelBuilder);
         ConfigureStockTrade(modelBuilder);
         ConfigureStockTradeFeeLine(modelBuilder);
+        ConfigureStockHoldingValuation(modelBuilder);
     }
 
     private static void ConfigureCurrency(ModelBuilder modelBuilder)
@@ -84,6 +86,29 @@ public partial class ApplicationDbContext
             entity.HasOne(e => e.User).WithOne().HasForeignKey<MinerProfileEntity>(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(e => e.Country).WithMany().HasForeignKey(e => e.CountryId).OnDelete(DeleteBehavior.SetNull);
             entity.HasOne(e => e.Currency).WithMany().HasForeignKey(e => e.CurrencyId).OnDelete(DeleteBehavior.SetNull);
+        });
+    }
+
+    private static void ConfigureStockHoldingValuation(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<StockHoldingValuationEntity>(entity =>
+        {
+            ConfigureUserOwnedEntity(entity, "StockHoldingValuation");
+            entity.ToTable("StockHoldingValuation", table =>
+            {
+                table.HasCheckConstraint("CK_StockHoldingValuation_Action", "\"Action\" IN ('PriceOverride','ResetToSharedReference')");
+                table.HasCheckConstraint("CK_StockHoldingValuation_Price", "(\"Action\" = 'PriceOverride' AND \"PricePerShare\" > 0) OR (\"Action\" = 'ResetToSharedReference' AND \"PricePerShare\" IS NULL)");
+            });
+            entity.Property(e => e.Action).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(e => e.PricePerShare).HasPrecision(18, 6);
+            entity.Property(e => e.NativeCurrencyCode).HasMaxLength(3).IsRequired();
+            entity.Property(e => e.SourceReference).HasMaxLength(300);
+            entity.Property(e => e.VoidReason).HasMaxLength(300);
+            entity.HasIndex(e => new { e.UserId, e.MineId, e.ValuationDate, e.CreatedAt });
+            entity.HasOne<MineEntity>().WithMany()
+                .HasForeignKey(e => new { e.UserId, e.MineId })
+                .HasPrincipalKey(e => new { e.UserId, e.Id })
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 

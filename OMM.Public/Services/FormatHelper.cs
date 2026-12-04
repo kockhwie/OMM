@@ -219,7 +219,8 @@ public static class FormatHelper
     }
 
     public static bool HasCurrentValuation(Mine mine) =>
-        mine.Type != MineType.ForeignCurrency || mine.Metadata?.CurrentSellRate is > 0;
+        mine.HasCurrentValuation
+        && (mine.Type != MineType.ForeignCurrency || mine.Metadata?.CurrentSellRate is > 0);
 
     public static GrowthState GetGrowthState(Mine mine)
     {

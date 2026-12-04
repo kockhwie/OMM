@@ -1,4 +1,4 @@
-# Crystal Ball implementation plan
+f304# Crystal Ball implementation plan
 
 The finance integration can use ticker resolution, quotes, company profiles/financials, macro data, and historical prices as pluggable data sources.
 Crystal Ball v1 is one integrated release. It must include scenario analysis, sector/subsector impacts, portfolio matching, exposure priority, professional guidance, loans/income/property context, historical references, correction/follow-up, zero-impact state, and partial-failure state before member launch.

@@ -4,6 +4,7 @@ using OMM.Public.Data;
 using OMM.Public.Data.Entities;
 using OMM.Public.Models;
 using OMM.Public.Validation;
+using OMM.Shared.Models.MasterData;
 using OMM.Shared.Models.Finance;
 
 namespace OMM.Public.Services;
@@ -12,20 +13,187 @@ public sealed class DatabaseMineService(
     IMineRepository repository,
     IDbContextFactory<ApplicationDbContext> dbContextFactory,
     IMinerProfileService profileService,
+    StockHoldingValuationService? valuationService = null,
     StockTradeService? stockTradeService = null)
 {
     public async Task<List<Mine>> GetMinesAsync(CancellationToken cancellationToken = default)
     {
         var entities = await repository.GetMinesAsync(cancellationToken);
-        return [.. entities.Select(MapMine)];
+        var mines = entities.Select(MapMine).ToList();
+        await ApplyCurrentStockValuationsAsync(entities, mines, cancellationToken);
+        return mines;
     }
 
     public async Task<Mine?> GetMineByIdAsync(string id, CancellationToken cancellationToken = default)
     {
-        return Guid.TryParse(id, out var mineId)
-            ? (await repository.GetMineAsync(mineId, cancellationToken)) is { } entity
-                ? MapMine(entity)
-                : null
+        if (!Guid.TryParse(id, out var mineId)
+            || await repository.GetMineAsync(mineId, cancellationToken) is not { } entity)
+        {
+            return null;
+        }
+
+        var mine = MapMine(entity);
+        await ApplyCurrentStockValuationsAsync([entity], [mine], cancellationToken);
+        return mine;
+    }
+
+    private async Task ApplyCurrentStockValuationsAsync(
+        IReadOnlyList<MineEntity> entities,
+        List<Mine> mines,
+        CancellationToken cancellationToken)
+    {
+        var stockMineIndexes = entities
+            .Select((entity, index) => (entity, index))
+            .Where(item => mines[item.index].Type is MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf)
+            .Select(item =>
+            {
+                var ids = item.entity.Positions
+                    .Where(position => position.StockId.HasValue)
+                    .Select(position => position.StockId!.Value)
+                    .Distinct()
+                    .ToArray();
+                return (item.entity, item.index, StockId: ids.Length == 1 ? (int?)ids[0] : null, IsAmbiguous: ids.Length > 1);
+            })
+            .Where(item => !item.IsAmbiguous)
+            .ToArray();
+        if (stockMineIndexes.Length == 0)
+        {
+            return;
+        }
+
+        var profile = await profileService.GetCurrentAsync(cancellationToken);
+        if (profile is null)
+        {
+            return;
+        }
+
+        var stockIds = stockMineIndexes
+            .Where(item => item.StockId.HasValue)
+            .Select(item => item.StockId!.Value)
+            .Distinct()
+            .ToArray();
+        var mineIds = stockMineIndexes
+            .Select(item => Guid.TryParse(mines[item.index].Id, out var mineId) ? mineId : (Guid?)null)
+            .Where(mineId => mineId.HasValue)
+            .Select(mineId => mineId!.Value)
+            .ToArray();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var memberValuations = valuationService is null
+            ? new Dictionary<Guid, ResolvedStockHoldingValuation>()
+            : await valuationService.ResolveManyAsync(profile.UserId, mineIds, today, cancellationToken);
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var observations = await db.StockPriceObservations.AsNoTracking()
+            .Where(observation => stockIds.Contains(observation.StockId) && observation.AsOfDate <= today)
+            .OrderByDescending(observation => observation.AsOfDate)
+            .ThenByDescending(observation => observation.CreatedAt)
+            .ThenByDescending(observation => observation.Id)
+            .ToListAsync(cancellationToken);
+        var latestObservations = observations
+            .GroupBy(observation => observation.StockId)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        foreach (var item in stockMineIndexes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var mine = mines[item.index];
+            var entity = item.entity;
+            var sharedPrice = item.StockId.HasValue
+                ? latestObservations.GetValueOrDefault(item.StockId.Value)
+                : null;
+            if (sharedPrice is not null
+                && !string.Equals(sharedPrice.CurrencyCode, mine.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                sharedPrice = null;
+            }
+            var memberValuation = Guid.TryParse(mine.Id, out var mineId)
+                ? memberValuations.GetValueOrDefault(mineId)
+                : null;
+
+            var metadata = mine.Metadata ?? new MineMetadata();
+            var legacyPrice = metadata.CurrentSharePrice;
+            decimal? currentPrice;
+            DateOnly? priceDate;
+            string? source;
+            bool isOverride;
+            var resetToShared = memberValuation?.Action == StockHoldingValuationAction.ResetToSharedReference;
+            if (memberValuation?.Action == StockHoldingValuationAction.PriceOverride)
+            {
+                currentPrice = memberValuation.PricePerShare;
+                priceDate = memberValuation.ValuationDate;
+                source = memberValuation.SourceReference;
+                isOverride = true;
+            }
+            else if (sharedPrice is not null)
+            {
+                currentPrice = sharedPrice.PricePerShare;
+                priceDate = sharedPrice.AsOfDate;
+                source = sharedPrice.SourceReference;
+                isOverride = false;
+            }
+            else if (!resetToShared && legacyPrice.HasValue)
+            {
+                currentPrice = legacyPrice;
+                priceDate = null;
+                source = "Legacy member-entered value";
+                isOverride = true;
+            }
+            else
+            {
+                currentPrice = null;
+                priceDate = memberValuation?.ValuationDate;
+                source = resetToShared ? "No shared reference available" : null;
+                isOverride = false;
+            }
+
+            mine.CurrentSharePrice = currentPrice;
+            mine.CurrentSharePriceAsOfDate = priceDate;
+            mine.CurrentSharePriceSource = source;
+            mine.IsMemberPriceOverride = isOverride;
+            mine.HasCurrentValuation = currentPrice.HasValue || (!resetToShared && mine.CurrentValue > 0m);
+
+            if (!currentPrice.HasValue && resetToShared)
+            {
+                mine.CurrentValue = 0m;
+                mine.Growth = 0m;
+                mine.GrowthPct = 0m;
+                continue;
+            }
+
+            if (!currentPrice.HasValue)
+            {
+                continue;
+            }
+
+            var positionSummary = stockTradeService is not null && Guid.TryParse(mine.Id, out mineId)
+                ? (await stockTradeService.GetPositionLedgerAsync(profile.UserId, mineId: mineId, cancellationToken: cancellationToken)).Summary
+                : null;
+            var quantity = positionSummary is not null
+                && positionSummary.ActiveTradeCount + positionSummary.VoidedTradeCount > 0
+                ? positionSummary.SharesHeld
+                : ResolveLegacyShareQuantity(metadata, entity.Positions);
+            if (quantity is null)
+            {
+                continue;
+            }
+
+            mine.CurrentValue = decimal.Round(currentPrice.Value * quantity.Value, 2, MidpointRounding.AwayFromZero);
+            mine.Growth = mine.CurrentValue - mine.PurchaseCost;
+            mine.GrowthPct = mine.PurchaseCost > 0m
+                ? Math.Round(mine.Growth / mine.PurchaseCost * 100m, 4, MidpointRounding.AwayFromZero)
+                : 0m;
+        }
+    }
+
+    private static decimal? ResolveLegacyShareQuantity(MineMetadata metadata, IEnumerable<MinePositionEntity> positions)
+    {
+        if (metadata.SharesOwned is > 0)
+        {
+            return metadata.SharesOwned.Value;
+        }
+
+        var quantity = positions.FirstOrDefault(position => position.StockId.HasValue)?.Quantity;
+        return decimal.TryParse(quantity, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) && parsed > 0m
+            ? parsed
             : null;
     }
 
@@ -52,6 +220,13 @@ public sealed class DatabaseMineService(
         if (requiresCatalogueStock != mine.StockId.HasValue)
         {
             throw new ArgumentException("Select an active catalogue security for this stock holding.", nameof(mine));
+        }
+
+        if (mine.StockId.HasValue && mine.Metadata?.CurrentSharePrice is <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(mine),
+                "Enter a current share price greater than zero, or leave it blank.");
         }
 
         var currencyCode = string.IsNullOrWhiteSpace(mine.Currency) ? profile.CurrencyCode : mine.Currency;
@@ -137,7 +312,9 @@ public sealed class DatabaseMineService(
             GrowthPct = growthPct,
             MonthlyIncome = mine.MonthlyIncome,
             Holdings = string.IsNullOrWhiteSpace(mine.Holdings) ? null : mine.Holdings.Trim(),
-            MetadataJson = mine.Metadata is not null ? System.Text.Json.JsonSerializer.Serialize(mine.Metadata) : null,
+            MetadataJson = SerializeMineMetadata(
+                mine.Metadata,
+                clearLegacyStockPrice: mine.StockId.HasValue && mine.Metadata?.CurrentSharePrice is > 0m),
             LinkedBurdenId = linkedBurdenGuid,
             Status = string.IsNullOrWhiteSpace(mine.Status) ? "active" : mine.Status,
             UpdatedOn = DateOnly.FromDateTime(DateTime.UtcNow)
@@ -196,6 +373,24 @@ public sealed class DatabaseMineService(
                 new TradeFeeSnapshotInput(TradeFeeEntryMode.None),
                 FxSnapshot: fxSnapshot,
                 Notes: "Opening balance recorded when adding this Mine."), cancellationToken);
+            if (mine.Metadata?.CurrentSharePrice is decimal currentSharePrice && currentSharePrice > 0m)
+            {
+                db.StockHoldingValuations.Add(new StockHoldingValuationEntity
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = userId,
+                    MineId = mineEntity.Id,
+                    Action = StockHoldingValuationAction.PriceOverride,
+                    ValuationDate = tradeDate,
+                    PricePerShare = currentSharePrice,
+                    NativeCurrencyCode = currencyCode,
+                    SourceReference = "Price entered during holding setup",
+                    CreatedAt = now,
+                    IsDeleted = false
+                });
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             addedEntity = mineEntity;
         }
@@ -211,6 +406,25 @@ public sealed class DatabaseMineService(
         }
 
         return addedEntity.Id.ToString();
+    }
+
+    private static string? SerializeMineMetadata(MineMetadata? metadata, bool clearLegacyStockPrice)
+    {
+        if (metadata is null)
+        {
+            return null;
+        }
+
+        if (!clearLegacyStockPrice)
+        {
+            return System.Text.Json.JsonSerializer.Serialize(metadata);
+        }
+
+        var metadataCopy = System.Text.Json.JsonSerializer.Deserialize<MineMetadata>(
+            System.Text.Json.JsonSerializer.Serialize(metadata))
+            ?? throw new InvalidOperationException("Mine metadata could not be copied for persistence.");
+        metadataCopy.CurrentSharePrice = null;
+        return System.Text.Json.JsonSerializer.Serialize(metadataCopy);
     }
 
     public async Task<bool> UpdateMineAsync(
@@ -419,32 +633,37 @@ public sealed class DatabaseMineService(
     private static bool IsCatalogueSecurityType(MineType type) =>
         type is MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf;
 
-    private static Mine MapMine(MineEntity entity) => new()
+    private static Mine MapMine(MineEntity entity)
     {
-        Id = entity.Id.ToString(),
-        Name = entity.Name,
-        Category = entity.Category,
-        Type = entity.Type,
-        Institution = entity.Institution?.InstitutionName_EN,
-        StockId = entity.Positions.FirstOrDefault(position => position.StockId.HasValue)?.StockId,
-        Currency = entity.Currency?.Code ?? string.Empty,
-        CurrentValue = entity.CurrentValue,
-        PurchaseCost = entity.PurchaseCost,
-        Growth = entity.Growth,
-        GrowthPct = entity.GrowthPct,
-        MonthlyIncome = entity.MonthlyIncome,
-        Holdings = entity.Holdings,
-        SubMines = [.. entity.Positions.Select(MapPosition)],
-        ForeignCurrencyTransactions = [.. entity.ForeignCurrencyTransactions.Select(MapForeignCurrencyTransaction)],
-        LinkedBurdenId = entity.LinkedBurdenId?.ToString(),
-        Metadata = string.IsNullOrWhiteSpace(entity.MetadataJson)
+        var metadata = string.IsNullOrWhiteSpace(entity.MetadataJson)
             ? null
-            : System.Text.Json.JsonSerializer.Deserialize<MineMetadata>(entity.MetadataJson),
-        Status = entity.Status,
-        CreatedAt = entity.CreatedAt.ToString("O"),
-        ModifiedAt = entity.ModifiedAt?.ToString("O"),
-        UpdatedAt = entity.UpdatedOn.ToString("yyyy-MM-dd")
-    };
+            : System.Text.Json.JsonSerializer.Deserialize<MineMetadata>(entity.MetadataJson);
+        return new Mine
+        {
+            Id = entity.Id.ToString(),
+            Name = entity.Name,
+            Category = entity.Category,
+            Type = entity.Type,
+            Institution = entity.Institution?.InstitutionName_EN,
+            StockId = entity.Positions.FirstOrDefault(position => position.StockId.HasValue)?.StockId,
+            Currency = entity.Currency?.Code ?? string.Empty,
+            CurrentValue = entity.CurrentValue,
+            CurrentSharePrice = metadata?.CurrentSharePrice,
+            PurchaseCost = entity.PurchaseCost,
+            Growth = entity.Growth,
+            GrowthPct = entity.GrowthPct,
+            MonthlyIncome = entity.MonthlyIncome,
+            Holdings = entity.Holdings,
+            SubMines = [.. entity.Positions.Select(MapPosition)],
+            ForeignCurrencyTransactions = [.. entity.ForeignCurrencyTransactions.Select(MapForeignCurrencyTransaction)],
+            LinkedBurdenId = entity.LinkedBurdenId?.ToString(),
+            Metadata = metadata,
+            Status = entity.Status,
+            CreatedAt = entity.CreatedAt.ToString("O"),
+            ModifiedAt = entity.ModifiedAt?.ToString("O"),
+            UpdatedAt = entity.UpdatedOn.ToString("yyyy-MM-dd")
+        };
+    }
 
     private static ForeignCurrencyTransaction MapForeignCurrencyTransaction(ForeignCurrencyTransactionEntity entity) => new()
     {

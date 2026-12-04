@@ -442,12 +442,24 @@
                                                 }
                                             </div>
                                             <div class="omm-form-field">
-                                                 <label class="omm-form-label" for="stock-price">Current Share Price <span class="text-muted fw-normal">(optional)</span></label>
+                                                 <label class="omm-form-label" for="stock-price">Current Share Price <span class="text-muted fw-normal">@(IsEditMode ? "(managed in Valuations)" : "(optional)")</span></label>
                                                 <div class="dc-currency-group">
                                                     <span class="dc-currency-addon">@stockCurrencySymbol</span>
-                                                    <input id="stock-price" type="number" class="form-control" min="0" step="0.001" disabled="@SecurityFieldsDisabled"
-                                                           placeholder="0.000" @bind="metadata.CurrentSharePrice" @bind:event="oninput" @bind:after="RecalculateStock" />
+                                                     @if (IsEditMode)
+                                                     {
+                                                         <input id="stock-price" type="number" class="form-control" value="@workingMine.CurrentSharePrice?.ToString(CultureInfo.InvariantCulture)" disabled />
+                                                     }
+                                                     else
+                                                     {
+                                                         <input id="stock-price" type="number" class="form-control" min="0.001" step="0.001" disabled="@SecurityFieldsDisabled"
+                                                                placeholder="0.000" @bind="metadata.CurrentSharePrice" @bind:event="oninput" @bind:after="RecalculateStock" />
+                                                     }
                                                 </div>
+                                                 <div class="omm-form-help">
+                                                     @(IsEditMode
+                                                         ? "Use this Mine's Valuations tab to record, correct, or reset dated prices."
+                                                         : "If entered, this is saved as today's dated member valuation. Later changes are managed in Valuations.")
+                                                 </div>
                                             </div>
                                         </div>
 

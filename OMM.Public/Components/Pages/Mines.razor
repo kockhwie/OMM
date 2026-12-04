@@ -114,7 +114,7 @@
                     <div class="row g-2 pt-2 text-center text-sm-start">
                         <div class="col-4 min-w-0">
                             <span class="text-uppercase text-muted fw-semibold d-block mine-metric-label">@FormatHelper.CurrentValueLabel(mine.Type)</span>
-                            <div class="fw-bold text-dark mine-metric-value @(valuationPending ? "text-muted" : "")" title="@(hasValuation ? FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileCurrentValue) : "Current sell rate not entered")">
+                            <div class="fw-bold text-dark mine-metric-value @(valuationPending ? "text-muted" : "")" title="@(hasValuation ? FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileCurrentValue) : mine.Type == MineType.ForeignCurrency ? "Current sell rate not entered" : "No current valuation available")">
                                 @(hasValuation ? FormatHelper.FormatCurrencyDisplay(mine.ProfileCurrentValue, compact: true) : "Pending")
                             </div>
                             @if (hasValuation)

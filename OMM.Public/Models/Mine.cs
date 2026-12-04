@@ -163,6 +163,11 @@ public class Mine
     public int? StockId { get; set; }
     public string Currency { get; set; } = "MYR";
     public decimal CurrentValue { get; set; }
+    public decimal? CurrentSharePrice { get; set; }
+    public bool HasCurrentValuation { get; set; } = true;
+    public DateOnly? CurrentSharePriceAsOfDate { get; set; }
+    public string? CurrentSharePriceSource { get; set; }
+    public bool IsMemberPriceOverride { get; set; }
     public decimal PurchaseCost { get; set; }
     public decimal Growth { get; set; }
     public decimal GrowthPct { get; set; }

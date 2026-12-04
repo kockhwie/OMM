@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using OMM.Admin.Data;
 using OMM.Shared.Imports;
@@ -97,7 +98,8 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
         db.StockCatalogImportBatches.Add(batch);
         await db.SaveChangesAsync(cancellationToken);
 
-        foreach (var item in currentPreview.Rows.Where(row => row.Action is not StockCatalogImportAction.Unchanged and not StockCatalogImportAction.Error))
+        foreach (var item in currentPreview.Rows.Where(row => row.Action != StockCatalogImportAction.Error
+            && (row.Action != StockCatalogImportAction.Unchanged || row.Listing?.PricePerShare is not null)))
         {
             switch (item.Action)
             {
@@ -112,6 +114,9 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
                     break;
                 case StockCatalogImportAction.Deactivate:
                     await DeactivateAsync(db, batch, item, userId, now, currentPreview.AsOfDate, cancellationToken);
+                    break;
+                case StockCatalogImportAction.Unchanged:
+                    await RecordPriceObservationOnlyAsync(db, batch, item, userId, now, cancellationToken);
                     break;
                 default:
                     throw new InvalidOperationException($"Unsupported import action '{item.Action}'.");
@@ -162,7 +167,29 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
             .Where(change => change.BatchId == batchId)
             .OrderBy(change => change.Id)
             .ToListAsync(cancellationToken);
+        var priceObservations = await db.StockPriceObservations.IgnoreQueryFilters()
+            .Where(observation => observation.CatalogImportBatchId == batchId)
+            .ToListAsync(cancellationToken);
+        if (priceObservations.Any(observation => observation.IsDeleted))
+        {
+            throw new InvalidOperationException("At least one imported price observation is already deleted; the batch cannot be safely reversed.");
+        }
+
         var stockIds = changes.Select(change => change.StockId).Distinct().ToArray();
+        var insertedStockIds = changes
+            .Where(change => change.BeforeSnapshotJson is null)
+            .Select(change => change.StockId)
+            .Distinct()
+            .ToArray();
+        if (insertedStockIds.Length > 0
+            && await db.StockPriceObservations.IgnoreQueryFilters()
+                .AnyAsync(observation => insertedStockIds.Contains(observation.StockId)
+                    && observation.CatalogImportBatchId != batchId
+                    && !observation.IsDeleted, cancellationToken))
+        {
+            throw new InvalidOperationException("A listing created by this batch has price observations from another batch; the batch cannot be safely reversed.");
+        }
+
         var stocks = await db.Stocks.IgnoreQueryFilters()
             .Where(stock => stockIds.Contains(stock.Id))
             .ToDictionaryAsync(stock => stock.Id, cancellationToken);
@@ -174,7 +201,7 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
         foreach (var change in changes)
         {
             var current = await CaptureSnapshotAsync(db, stocks[change.StockId], cancellationToken);
-            if (!string.Equals(SerializeSnapshot(current), change.AfterSnapshotJson, StringComparison.Ordinal))
+            if (!SnapshotsMatch(change.AfterSnapshotJson, current))
             {
                 throw new InvalidOperationException($"Listing {stocks[change.StockId].StockCode} changed after this import. The batch cannot be safely reversed.");
             }
@@ -191,17 +218,25 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
                 stock.IsActive = false;
                 stock.ListingEndedOn = inactiveDate;
                 stock.ListingChangeNote = $"Import batch {batchId} was reversed.";
+                stock.CurrentPrice = null;
                 await SyncAliasesAsync(db, stock.Id, [], userId, now, cancellationToken);
             }
             else
             {
                 var before = JsonSerializer.Deserialize<StockCatalogListingSnapshot>(change.BeforeSnapshotJson, SnapshotJsonOptions)
                     ?? throw new InvalidOperationException("The import history contains an invalid before snapshot.");
-                ApplySnapshot(stock, before);
+                ApplySnapshot(stock, before, HasCurrentPriceSnapshot(change.BeforeSnapshotJson));
                 await SyncAliasesAsync(db, stock.Id, before.Aliases, userId, now, cancellationToken);
             }
             stock.ModifiedAt = now;
             stock.ModifiedByUserId = userId;
+        }
+
+        foreach (var observation in priceObservations)
+        {
+            observation.IsDeleted = true;
+            observation.DeletedAt = now;
+            observation.DeletedByUserId = userId;
         }
 
         batch.ReversedAt = now;
@@ -259,6 +294,8 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
         var stock = CreateStock(listing, userId, now);
         db.Stocks.Add(stock);
         await db.SaveChangesAsync(cancellationToken);
+        await AddPriceObservationAsync(db, batch, stock, listing, userId, now, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
         await SyncAliasesAsync(db, stock.Id, listing.Aliases, userId, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await AddChangeAsync(db, batch, stock, "Insert", null, cancellationToken);
@@ -277,6 +314,7 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
             ?? throw new InvalidOperationException($"Listing {item.StockId} disappeared after preview.");
         var before = await CaptureSnapshotAsync(db, stock, cancellationToken);
         ApplyListing(stock, listing);
+        await AddPriceObservationAsync(db, batch, stock, listing, userId, now, cancellationToken);
         stock.ModifiedAt = now;
         stock.ModifiedByUserId = userId;
         await SyncAliasesAsync(db, stock.Id, listing.Aliases, userId, now, cancellationToken);
@@ -299,6 +337,7 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
         var successor = CreateStock(listing, userId, now);
         db.Stocks.Add(successor);
         await db.SaveChangesAsync(cancellationToken);
+        await AddPriceObservationAsync(db, batch, successor, listing, userId, now, cancellationToken);
 
         predecessor.IsActive = false;
         predecessor.ListingEndedOn = listing.ListingEffectiveFrom;
@@ -311,6 +350,71 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
 
         await AddChangeAsync(db, batch, predecessor, "Supersede", before, cancellationToken);
         await AddChangeAsync(db, batch, successor, "InsertSuccessor", null, cancellationToken);
+    }
+
+    private static async Task RecordPriceObservationOnlyAsync(
+        MasterDataDbContext db,
+        StockCatalogImportBatch batch,
+        StockCatalogImportPreviewItem item,
+        string? userId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var listing = item.Listing ?? throw new InvalidOperationException("The import preview is missing the prepared listing.");
+        var stock = await db.Stocks.SingleOrDefaultAsync(candidate => candidate.Id == item.StockId, cancellationToken)
+            ?? throw new InvalidOperationException($"Listing {item.StockId} disappeared after preview.");
+        var before = await CaptureSnapshotAsync(db, stock, cancellationToken);
+        if (!await AddPriceObservationAsync(db, batch, stock, listing, userId, now, cancellationToken))
+        {
+            return;
+        }
+
+        stock.ModifiedAt = now;
+        stock.ModifiedByUserId = userId;
+        await db.SaveChangesAsync(cancellationToken);
+        await AddChangeAsync(db, batch, stock, "PriceObservation", before, cancellationToken);
+    }
+
+    private static async Task<bool> AddPriceObservationAsync(
+        MasterDataDbContext db,
+        StockCatalogImportBatch batch,
+        Stock stock,
+        PreparedStockCatalogListing listing,
+        string? userId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (listing.PriceAsOfDate is not DateOnly asOfDate || listing.PricePerShare is not decimal price)
+        {
+            return false;
+        }
+
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var latestObservation = await db.StockPriceObservations
+            .Where(observation => observation.StockId == stock.Id && observation.AsOfDate <= today)
+            .OrderByDescending(observation => observation.AsOfDate)
+            .ThenByDescending(observation => observation.CreatedAt)
+            .ThenByDescending(observation => observation.Id)
+            .Select(observation => new { observation.AsOfDate })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (asOfDate <= today && (latestObservation is null || asOfDate >= latestObservation.AsOfDate))
+        {
+            stock.CurrentPrice = decimal.Round(price, 4, MidpointRounding.AwayFromZero);
+        }
+
+        db.StockPriceObservations.Add(new StockPriceObservation
+        {
+            StockId = stock.Id,
+            AsOfDate = asOfDate,
+            PricePerShare = price,
+            CurrencyCode = listing.CurrencyCode,
+            SourceReference = batch.SourceReference,
+            CatalogImportBatchId = batch.Id,
+            CreatedAt = now,
+            CreatedByUserId = userId,
+            IsDeleted = false
+        });
+        return true;
     }
 
     private static async Task DeactivateAsync(
@@ -444,10 +548,11 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
             stock.WarrantExpiryDate,
             stock.WarrantExercisePrice,
             stock.WarrantConversionRatio,
-            aliases);
+            aliases,
+            stock.CurrentPrice);
     }
 
-    private static void ApplySnapshot(Stock stock, StockCatalogListingSnapshot snapshot)
+    private static void ApplySnapshot(Stock stock, StockCatalogListingSnapshot snapshot, bool hasCurrentPrice)
     {
         stock.StockCode = snapshot.StockCode;
         stock.ShortName_EN = snapshot.ShortNameEn;
@@ -471,6 +576,10 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
         stock.WarrantExpiryDate = snapshot.WarrantExpiryDate;
         stock.WarrantExercisePrice = snapshot.WarrantExercisePrice;
         stock.WarrantConversionRatio = snapshot.WarrantConversionRatio;
+        if (hasCurrentPrice)
+        {
+            stock.CurrentPrice = snapshot.CurrentPrice;
+        }
     }
 
     private static async Task SyncAliasesAsync(
@@ -525,6 +634,32 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
     private static string SerializePreview(StockCatalogImportPreview preview) => JsonSerializer.Serialize(preview, SnapshotJsonOptions);
     private static string SerializeSnapshot(StockCatalogListingSnapshot snapshot) => JsonSerializer.Serialize(snapshot, SnapshotJsonOptions);
 
+    private static bool SnapshotsMatch(string expectedJson, StockCatalogListingSnapshot current)
+    {
+        var expected = JsonNode.Parse(expectedJson);
+        var actual = JsonNode.Parse(SerializeSnapshot(current));
+        if (expected is JsonObject expectedObject
+            && !expectedObject.Any(property => string.Equals(property.Key, "currentPrice", StringComparison.OrdinalIgnoreCase))
+            && actual is JsonObject actualObject)
+        {
+            foreach (var property in actualObject.Select(property => property.Key)
+                .Where(name => string.Equals(name, "currentPrice", StringComparison.OrdinalIgnoreCase))
+                .ToArray())
+            {
+                actualObject.Remove(property);
+            }
+        }
+
+        return JsonNode.DeepEquals(expected, actual);
+    }
+
+    private static bool HasCurrentPriceSnapshot(string snapshotJson)
+    {
+        using var document = JsonDocument.Parse(snapshotJson);
+        return document.RootElement.EnumerateObject()
+            .Any(property => string.Equals(property.Name, "currentPrice", StringComparison.OrdinalIgnoreCase));
+    }
+
     private sealed record StockCatalogListingSnapshot(
         string StockCode,
         string ShortNameEn,
@@ -548,5 +683,6 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
         DateOnly? WarrantExpiryDate,
         decimal? WarrantExercisePrice,
         decimal? WarrantConversionRatio,
-        IReadOnlyList<string> Aliases);
+        IReadOnlyList<string> Aliases,
+        decimal? CurrentPrice = null);
 }

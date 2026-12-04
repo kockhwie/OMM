@@ -42,6 +42,7 @@ builder.Services.AddDbTradeCostScheduleSource<ApplicationDbContext>();
 builder.Services.AddDbEffectiveDatedFxRateSource<ApplicationDbContext>();
 builder.Services.AddSharedTradeCostServices();
 builder.Services.AddScoped<StockTradeService>();
+builder.Services.AddScoped<StockHoldingValuationService>();
 builder.Services.AddScoped<MemberRecordService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<DashboardQueryService>();

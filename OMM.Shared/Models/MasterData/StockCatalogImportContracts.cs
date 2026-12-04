@@ -46,6 +46,8 @@ public sealed record StockCatalogImportRow(
     string? WarrantExpiryDate,
     string? WarrantExercisePrice,
     string? WarrantConversionRatio,
+    string? PriceAsOfDate,
+    string? Price,
     IReadOnlyList<string>? ParseErrors = null);
 
 public sealed record PreparedStockCatalogListing(
@@ -70,7 +72,9 @@ public sealed record PreparedStockCatalogListing(
     int? WarrantUnderlyingStockId,
     DateOnly? WarrantExpiryDate,
     decimal? WarrantExercisePrice,
-    decimal? WarrantConversionRatio);
+    decimal? WarrantConversionRatio,
+    DateOnly? PriceAsOfDate,
+    decimal? PricePerShare);
 
 public sealed record StockCatalogImportReferenceData(
     IReadOnlyList<Country> Countries,

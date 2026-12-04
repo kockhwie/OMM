@@ -11,6 +11,7 @@
 @inject DatabaseMineService MineService
 @inject MemberRecordService RecordService
 @inject StockTradeService TradeService
+@inject StockHoldingValuationService ValuationService
 @inject IKlseStockLookupService StockLookup
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager Navigation
@@ -164,6 +165,10 @@ else
         </button>
         @if (IsStockMine)
         {
+            <button type="button" class="mine-detail-tab btn btn-sm rounded-3 px-3 py-2 fw-semibold @(activeTab == "valuations" ? "btn-dark text-white" : "btn-light text-dark")"
+                    @onclick="@(() => activeTab = "valuations")">
+                <i class="ti ti-chart-line me-1"></i> Valuations @(stockValuations.Count > 0 ? $"({stockValuations.Count})" : "")
+            </button>
             <button type="button" class="mine-detail-tab btn btn-sm rounded-3 px-3 py-2 fw-semibold @(activeTab == "trades" ? "btn-dark text-white" : "btn-light text-dark")"
                     @onclick="@(() => activeTab = "trades")">
                 <i class="ti ti-arrows-exchange me-1"></i> Trade Ledger @(stockTradeLedger?.Trades.Count > 0 ? $"({stockTradeLedger.Trades.Count})" : "")
@@ -280,11 +285,11 @@ else
                                     <span class="fw-semibold text-dark">@meta.AccountType</span>
                                 </div>
                             }
-                             @if (meta.CurrentSharePrice.HasValue)
+                             @if (currentMine.CurrentSharePrice.HasValue)
                              {
                                  <div class="d-flex justify-content-between py-1 border-bottom border-light-subtle small">
                                      <span class="text-muted">Current Share Price</span>
-                                     <span class="fw-semibold text-dark">@FormatHelper.FormatCurrencyPrecise(meta.CurrentSharePrice.Value, currentMine.Currency)</span>
+                                     <span class="fw-semibold text-dark">@FormatHelper.FormatCurrencyPrecise(currentMine.CurrentSharePrice.Value, currentMine.Currency)</span>
                                  </div>
                              }
                              @if (meta.PurchasePricePerShare.HasValue)
@@ -568,6 +573,141 @@ else
                         </div>
                     </div>
                 }
+            </div>
+        }
+        else if (activeTab == "valuations" && IsStockMine)
+        {
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white animate-fade-up">
+                    <div class="d-flex flex-column flex-md-row align-items-md-start justify-content-between gap-3 mb-4">
+                        <div>
+                            <h3 class="h6 fw-bold text-dark font-display mb-1">Holding Valuation History</h3>
+                            <p class="text-muted small mb-0">Your dated price records affect only this holding. Reset returns to the latest shared reference.</p>
+                        </div>
+                        <div class="text-md-end small">
+                            <div class="fw-semibold text-dark">
+                                @if (currentMine.CurrentSharePrice is decimal currentPrice)
+                                {
+                                    @FormatHelper.FormatCurrencyPrecise(currentPrice, currentMine.Currency)
+                                }
+                                else
+                                {
+                                    <span>No current reference</span>
+                                }
+                            </div>
+                            <div class="text-muted">
+                                @(currentMine.IsMemberPriceOverride ? "Member override" : "Shared / legacy reference")
+                                @if (currentMine.CurrentSharePriceAsOfDate is DateOnly currentPriceDate)
+                                {
+                                    <span> · @currentPriceDate.ToString("yyyy-MM-dd")</span>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(currentMine.CurrentSharePriceSource))
+                            {
+                                <div class="text-muted">@currentMine.CurrentSharePriceSource</div>
+                            }
+                        </div>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(valuationMessage))
+                    {
+                        <div class="alert @(valuationMessageIsError ? "alert-danger" : "alert-success") py-2 small" role="status">@valuationMessage</div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(valuationError))
+                    {
+                        <div class="alert alert-danger py-2 small" role="alert">@valuationError</div>
+                    }
+
+                    <div class="row g-3 align-items-end mb-4">
+                        <div class="col-sm-6 col-lg-2">
+                            <label class="form-label small" for="holding-valuation-date">Valuation date</label>
+                            <InputDate id="holding-valuation-date" class="form-control" @bind-Value="valuationDateInput" disabled="@isSavingValuation" />
+                        </div>
+                        <div class="col-sm-6 col-lg-2">
+                            <label class="form-label small" for="holding-valuation-price">Price per share (@currentMine.Currency)</label>
+                            <InputNumber id="holding-valuation-price" class="form-control" @bind-Value="valuationPriceInput" step="0.000001" min="0.000001" disabled="@isSavingValuation" />
+                        </div>
+                        <div class="col-lg-4">
+                            <label class="form-label small" for="holding-valuation-source">Source / note</label>
+                            <InputText id="holding-valuation-source" class="form-control" @bind-Value="valuationSourceInput" maxlength="300" placeholder="Member-entered reference" disabled="@isSavingValuation" />
+                        </div>
+                        <div class="col-lg-4 d-flex flex-wrap gap-2">
+                            @if (correctionValuationId.HasValue)
+                            {
+                                <button type="button" class="btn btn-primary btn-sm" @onclick="SaveValuationAsync" disabled="@isSavingValuation">Save correction</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CancelValuationCorrection" disabled="@isSavingValuation">Cancel</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-primary btn-sm" @onclick="SaveValuationAsync" disabled="@isSavingValuation">Add price record</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="ResetValuationToSharedAsync" disabled="@isSavingValuation">Reset to shared</button>
+                            }
+                        </div>
+                    </div>
+
+                    @if (voidCandidateValuationId.HasValue)
+                    {
+                        <div class="border rounded-3 p-3 mb-3 bg-light">
+                            <div class="fw-semibold text-dark small mb-2">Void valuation record (history is preserved)</div>
+                            <div class="d-flex flex-column flex-md-row gap-2">
+                                <InputText class="form-control form-control-sm" maxlength="300" placeholder="Optional reason" @bind-Value="valuationVoidReason" />
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmVoidValuationAsync" disabled="@isSavingValuation">Confirm void</button>
+                                    <button type="button" class="btn btn-light border btn-sm" @onclick="CancelVoidValuation" disabled="@isSavingValuation">Cancel</button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (stockValuations.Count == 0)
+                    {
+                        <p class="text-center text-muted small mb-0 py-3">No member valuation records. The shared listing price, when available, is used by default.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead><tr><th>Date</th><th>Action</th><th>Price</th><th>Source</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+                                <tbody>
+                                    @foreach (var valuation in stockValuations)
+                                    {
+                                        <tr class="@(valuation.VoidedAt.HasValue ? "text-muted opacity-75" : "")">
+                                            <td>@valuation.ValuationDate.ToString("yyyy-MM-dd")</td>
+                                            <td>@(valuation.Action == StockHoldingValuationAction.PriceOverride ? "Member price" : "Reset to shared")</td>
+                                            <td>@(valuation.PricePerShare.HasValue ? FormatHelper.FormatCurrencyPrecise(valuation.PricePerShare.Value, valuation.NativeCurrencyCode) : "—")</td>
+                                            <td>@(valuation.SourceReference ?? "—")</td>
+                                            <td>
+                                                @if (valuation.VoidedAt.HasValue)
+                                                {
+                                                    <span class="badge bg-secondary-subtle text-secondary-emphasis">Voided</span>
+                                                    @if (!string.IsNullOrWhiteSpace(valuation.VoidReason))
+                                                    {
+                                                        <small class="d-block">@valuation.VoidReason</small>
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-success-subtle text-success-emphasis">Active</span>
+                                                }
+                                            </td>
+                                            <td class="text-end">
+                                                @if (!valuation.VoidedAt.HasValue && valuation.Action == StockHoldingValuationAction.PriceOverride)
+                                                {
+                                                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => BeginValuationCorrection(valuation)">Correct</button>
+                                                }
+                                                @if (!valuation.VoidedAt.HasValue)
+                                                {
+                                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => BeginVoidValuation(valuation.Id)">Void</button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
             </div>
         }
         else if (activeTab == "trades" && IsStockMine)
@@ -1343,6 +1483,17 @@ else
     private string? voidReasonInput;
     private string? tradeLedgerError;
     private bool isVoidingTrade;
+    private IReadOnlyList<StockHoldingValuationSummary> stockValuations = [];
+    private DateTime valuationDateInput = DateTime.UtcNow.Date;
+    private decimal? valuationPriceInput;
+    private string? valuationSourceInput;
+    private Guid? correctionValuationId;
+    private Guid? voidCandidateValuationId;
+    private string? valuationVoidReason;
+    private string? valuationError;
+    private string? valuationMessage;
+    private bool valuationMessageIsError;
+    private bool isSavingValuation;
 
     private bool IsStockMine => currentMine?.Type is MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf;
 
@@ -1371,13 +1522,30 @@ else
                 .ToList();
 
             await LoadStockTradeLedgerAsync();
+            await LoadStockValuationHistoryAsync();
         }
         else
         {
             mineIncomeRecords = [];
             stockTradeLedger = null;
             linkedStock = null;
+            stockValuations = [];
         }
+    }
+
+    private async Task LoadStockValuationHistoryAsync()
+    {
+        if (currentMine is null || !IsStockMine || !Guid.TryParse(currentMine.Id, out var mineId))
+        {
+            stockValuations = [];
+            return;
+        }
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        stockValuations = string.IsNullOrWhiteSpace(userId)
+            ? []
+            : await ValuationService.GetHistoryAsync(userId, mineId);
     }
 
     private async Task LoadStockTradeLedgerAsync()
@@ -1417,6 +1585,178 @@ else
         showStockTradeModal = false;
         activeTab = "trades";
         await LoadStockTradeLedgerAsync();
+        currentMine = await MineService.GetMineByIdAsync(Id);
+        await LoadStockValuationHistoryAsync();
+    }
+
+    private void BeginValuationCorrection(StockHoldingValuationSummary valuation)
+    {
+        correctionValuationId = valuation.Id;
+        valuationDateInput = valuation.ValuationDate.ToDateTime(TimeOnly.MinValue);
+        valuationPriceInput = valuation.PricePerShare;
+        valuationSourceInput = valuation.SourceReference;
+        valuationError = null;
+        valuationMessage = null;
+    }
+
+    private void CancelValuationCorrection()
+    {
+        correctionValuationId = null;
+        valuationDateInput = DateTime.UtcNow.Date;
+        valuationPriceInput = null;
+        valuationSourceInput = null;
+    }
+
+    private async Task SaveValuationAsync()
+    {
+        if (currentMine is null
+            || !Guid.TryParse(currentMine.Id, out var mineId)
+            || valuationPriceInput is not decimal price)
+        {
+            valuationError = "Enter a valid valuation date and positive share price.";
+            return;
+        }
+
+        isSavingValuation = true;
+        valuationError = null;
+        valuationMessage = null;
+        try
+        {
+            var userId = await GetCurrentMemberIdAsync();
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                throw new InvalidOperationException("A signed-in member is required to manage a stock valuation.");
+            }
+
+            var valuationDate = DateOnly.FromDateTime(valuationDateInput);
+            if (correctionValuationId is Guid valuationId)
+            {
+                await ValuationService.ReplaceOverrideAsync(
+                    userId,
+                    valuationId,
+                    valuationDate,
+                    price,
+                    valuationSourceInput,
+                    "Corrected by member");
+                correctionValuationId = null;
+                valuationMessage = "The previous valuation was voided and the corrected record was saved.";
+            }
+            else
+            {
+                await ValuationService.AddOverrideAsync(userId, mineId, valuationDate, price, valuationSourceInput);
+                valuationMessage = "Your dated price override was saved for this holding.";
+            }
+
+            valuationMessageIsError = false;
+            valuationPriceInput = null;
+            valuationSourceInput = null;
+            valuationDateInput = DateTime.UtcNow.Date;
+            await RefreshMineValuationAsync();
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException)
+        {
+            valuationError = exception.Message;
+        }
+        finally
+        {
+            isSavingValuation = false;
+        }
+    }
+
+    private async Task ResetValuationToSharedAsync()
+    {
+        if (currentMine is null || !Guid.TryParse(currentMine.Id, out var mineId))
+        {
+            return;
+        }
+
+        isSavingValuation = true;
+        valuationError = null;
+        valuationMessage = null;
+        try
+        {
+            var userId = await GetCurrentMemberIdAsync();
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                throw new InvalidOperationException("A signed-in member is required to manage a stock valuation.");
+            }
+
+            await ValuationService.ResetToSharedReferenceAsync(userId, mineId, DateOnly.FromDateTime(valuationDateInput));
+            valuationMessage = "This holding now uses the shared reference price from the selected date onward.";
+            valuationMessageIsError = false;
+            await RefreshMineValuationAsync();
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException)
+        {
+            valuationError = exception.Message;
+        }
+        finally
+        {
+            isSavingValuation = false;
+        }
+    }
+
+    private void BeginVoidValuation(Guid valuationId)
+    {
+        voidCandidateValuationId = valuationId;
+        valuationVoidReason = null;
+        valuationError = null;
+    }
+
+    private void CancelVoidValuation()
+    {
+        voidCandidateValuationId = null;
+        valuationVoidReason = null;
+    }
+
+    private async Task ConfirmVoidValuationAsync()
+    {
+        if (voidCandidateValuationId is not Guid valuationId)
+        {
+            return;
+        }
+
+        isSavingValuation = true;
+        valuationError = null;
+        try
+        {
+            var userId = await GetCurrentMemberIdAsync();
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                throw new InvalidOperationException("A signed-in member is required to manage a stock valuation.");
+            }
+
+            if (!await ValuationService.VoidAsync(userId, valuationId, valuationVoidReason))
+            {
+                throw new InvalidOperationException("The valuation record was already voided or could not be found.");
+            }
+
+            voidCandidateValuationId = null;
+            valuationVoidReason = null;
+            valuationMessage = "The valuation record was voided; its history remains available.";
+            valuationMessageIsError = false;
+            await RefreshMineValuationAsync();
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or KeyNotFoundException)
+        {
+            valuationError = exception.Message;
+        }
+        finally
+        {
+            isSavingValuation = false;
+        }
+    }
+
+    private async Task RefreshMineValuationAsync()
+    {
+        currentMine = await MineService.GetMineByIdAsync(Id);
+        await LoadStockValuationHistoryAsync();
+    }
+
+    private async Task<string?> GetCurrentMemberIdAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        return authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     }
 
     private void BeginVoidTrade(Guid tradeId)
@@ -1451,6 +1791,7 @@ else
                 voidCandidateTradeId = null;
                 voidReasonInput = null;
                 await LoadStockTradeLedgerAsync();
+                await RefreshMineValuationAsync();
             }
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException)

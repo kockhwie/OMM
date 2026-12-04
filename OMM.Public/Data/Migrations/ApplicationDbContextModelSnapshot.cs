@@ -1161,6 +1161,79 @@ namespace OMM.Public.Data.Migrations
                     b.ToTable("Notification", (string)null);
                 });
 
+            modelBuilder.Entity("OMM.Public.Data.Entities.StockHoldingValuationEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("MineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NativeCurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<decimal?>("PricePerShare")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<Guid?>("ReplacesValuationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("ValuationDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "IsDeleted");
+
+                    b.HasIndex("UserId", "MineId", "ValuationDate", "CreatedAt");
+
+                    b.ToTable("StockHoldingValuation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockHoldingValuation_Action", "\"Action\" IN ('PriceOverride','ResetToSharedReference')");
+
+                            t.HasCheckConstraint("CK_StockHoldingValuation_Price", "(\"Action\" = 'PriceOverride' AND \"PricePerShare\" > 0) OR (\"Action\" = 'ResetToSharedReference' AND \"PricePerShare\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("OMM.Public.Data.Entities.StockTradeEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6656,6 +6729,24 @@ namespace OMM.Public.Data.Migrations
                     b.HasOne("OMM.Public.Data.ApplicationUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("OMM.Public.Data.Entities.StockHoldingValuationEntity", b =>
+                {
+                    b.HasOne("OMM.Public.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OMM.Public.Data.Entities.MineEntity", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "MineId")
+                        .HasPrincipalKey("UserId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

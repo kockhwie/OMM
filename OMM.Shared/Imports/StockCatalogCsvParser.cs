@@ -98,7 +98,9 @@ public static class StockCatalogCsvParser
                 Get("warrant_underlying_market_code"),
                 Get("warrant_expiry_date"),
                 Get("warrant_exercise_price"),
-                Get("warrant_conversion_ratio")));
+                Get("warrant_conversion_ratio"),
+                Get("price_as_of_date"),
+                Get("price")));
         }
 
         if (rows.Count == 0 && errors.Count == 0)

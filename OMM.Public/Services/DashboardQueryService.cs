@@ -221,7 +221,8 @@ public sealed class DashboardQueryService(
     }
 
     private static bool HasCurrentValuation(Mine mine) =>
-        mine.Type != MineType.ForeignCurrency || mine.Metadata?.CurrentSellRate is > 0;
+        mine.HasCurrentValuation
+        && (mine.Type != MineType.ForeignCurrency || mine.Metadata?.CurrentSellRate is > 0);
 
     private static RecordFrequency ParseFrequency(string frequency) => frequency.ToLowerInvariant() switch
     {

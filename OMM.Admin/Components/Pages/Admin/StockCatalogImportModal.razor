@@ -33,7 +33,7 @@
                     }
 
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                        <p class="small text-muted mb-0">CSV uses UTF-8. Maximum file size: 10 MB. Blank optional fields in Upsert replace existing values. A supplied as-of date also dates full-reconcile deactivations.</p>
+                        <p class="small text-muted mb-0">CSV uses UTF-8. Maximum file size: 10 MB. Blank optional fields in Upsert replace existing values. The data as-of date also dates full-reconcile deactivations. Add both <code>price_as_of_date</code> and <code>price</code> to append a shared price observation in the listing currency.</p>
                         <a class="btn btn-sm btn-outline-secondary" href="/templates/security-catalog-import.csv" download>
                             <i class="ti ti-download me-1"></i>Download template
                         </a>
@@ -108,7 +108,7 @@
                             <div class="table-responsive border rounded">
                                 <table class="table table-sm table-hover align-middle mb-0">
                                     <thead class="table-light">
-                                        <tr><th>Line</th><th>Symbol</th><th>Action</th><th>Stock ID</th><th>Validation</th></tr>
+                                        <tr><th>Line</th><th>Symbol</th><th>Action</th><th>Stock ID</th><th>Dated price</th><th>Validation</th></tr>
                                     </thead>
                                     <tbody>
                                         @foreach (var item in _preview.Rows.Take(250))
@@ -118,6 +118,17 @@
                                                 <td class="font-monospace">@item.Symbol</td>
                                                 <td>@GetActionLabel(item.Action)</td>
                                                 <td>@(item.StockId?.ToString() ?? item.PredecessorStockId?.ToString() ?? "—")</td>
+                                                <td>
+                                                    @if (item.Listing is { PricePerShare: decimal price, PriceAsOfDate: DateOnly priceDate } listing)
+                                                    {
+                                                        <span>@price.ToString("0.######", CultureInfo.InvariantCulture) @listing.CurrencyCode</span>
+                                                        <small class="d-block text-muted">@priceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</small>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted">—</span>
+                                                    }
+                                                </td>
                                                 <td>
                                                     @if (item.Errors.Count > 0)
                                                     {
@@ -335,7 +346,8 @@
                 _sourceReference,
                 _asOfDate,
                 userId);
-            _successMessage = $"Import batch {batchId} applied. Inserted {_preview.InsertCount}, updated {_preview.UpdateCount}, unchanged {_preview.UnchangedCount}, successors {_preview.SuccessorCount}, deactivated {_preview.DeactivateCount}.";
+            var priceCount = _preview.Rows.Count(item => item.Listing?.PricePerShare is not null);
+            _successMessage = $"Import batch {batchId} applied. Inserted {_preview.InsertCount}, updated {_preview.UpdateCount}, unchanged {_preview.UnchangedCount}, successors {_preview.SuccessorCount}, deactivated {_preview.DeactivateCount}, dated prices added {priceCount}.";
             await LoadRecentBatchesAsync();
             await OnImportCompleted.InvokeAsync();
         }

@@ -165,6 +165,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapInquiryEndpoints();
+app.MapDataDiagnosticsEndpoints();
 app.MapDatabaseHealthCheck();
 
 // Add additional endpoints required by the Identity /Account Razor components.

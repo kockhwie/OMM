@@ -13,10 +13,9 @@
 
 @if (IsOpen)
 {
-    <div class="modal fade show d-block omm-modal-backdrop" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="add-mine-modal-title">
-        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
-                <!-- Modal Header -->
+    <div class="omm-add-mine-inline">
+        <div class="omm-add-mine-page">
+                <!-- Add Mine Header -->
                 <div class="modal-header bg-dark text-white px-4 py-3 border-0">
                     <div class="d-flex align-items-center gap-2">
                         <i class="ti @(IsEditMode ? "ti-edit" : "ti-pick") text-gold fs-4"></i>
@@ -25,14 +24,14 @@
                                 @(IsEditMode ? $"Edit Mine: {workingMine.Name}" : "Add New Mine")
                             </h2>
                             <small class="text-white-50" style="font-size: 0.75rem;">
-                                Step @step of 3 &bull; @GetStepTitle(step)
+                                Choose the asset, enter its details, and review everything before saving.
                             </small>
                         </div>
                     </div>
                     <button type="button" class="btn-close btn-close-white" aria-label="Close" @onclick="HandleClose"></button>
                 </div>
 
-                <!-- Modal Body -->
+                <!-- Add Mine Body -->
                 <div class="modal-body p-4 bg-light">
                     @if (!string.IsNullOrEmpty(inputError))
                     {
@@ -42,28 +41,8 @@
                         </div>
                     }
 
-                    <!-- Progress Stepper -->
-                    <div class="stepper-nav d-flex justify-content-between align-items-center mb-4 px-2">
-                        <div class="step-indicator @(step >= 1 ? "active" : "") @(step > 1 ? "completed" : "")">
-                            <div class="step-number">1</div>
-                            <span class="step-label">Category & Type</span>
-                        </div>
-                        <div class="step-connector @(step >= 2 ? "active" : "")"></div>
-                        <div class="step-indicator @(step >= 2 ? "active" : "") @(step > 2 ? "completed" : "")">
-                            <div class="step-number">2</div>
-                            <span class="step-label">Financial Details</span>
-                        </div>
-                        <div class="step-connector @(step >= 3 ? "active" : "")"></div>
-                        <div class="step-indicator @(step == 3 ? "active" : "")">
-                            <div class="step-number">3</div>
-                            <span class="step-label">Review & Confirm</span>
-                        </div>
-                    </div>
-
-                    @if (step == 1)
-                    {
-                        <!-- Step 1: Category & Type Selection -->
-                        <div class="card border-0 rounded-4 shadow-sm p-4 bg-white">
+                    <!-- Asset identity -->
+                        <div class="card border-0 rounded-4 shadow-sm p-4 bg-white mb-4">
                             <div class="omm-form-section">
                                 <div>
                                     <label class="omm-form-label mb-2">1. Choose Asset Category <span class="text-danger">*</span></label>
@@ -131,11 +110,8 @@
                                 </div>
                             </div>
                         </div>
-                    }
-                    else if (step == 2)
-                    {
-                        <!-- Step 2: Adaptive Tailored Sub-Forms -->
-                        <div class="card border-0 rounded-4 shadow-sm p-4 bg-white">
+                    <!-- Asset details -->
+                        <div class="card border-0 rounded-4 shadow-sm p-4 bg-white mb-4">
                             <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
                                 <i class="ti @FormatHelper.MineTypeToIcon(workingMine.Type) text-warning fs-4"></i>
                                 <div>
@@ -205,7 +181,7 @@
                                                 <label class="omm-form-label" for="epf-dividend">Expected Dividend Rate (% p.a.)</label>
                                                 <div class="input-group">
                                                     <input id="epf-dividend" type="number" class="form-control rounded-start-3" min="0" max="15" step="0.05"
-                                                           placeholder="5.50" @bind="metadata.ExpectedDividendRate" @bind:event="oninput" @bind:after="RecalculateEpf" />
+                                                            @bind="metadata.ExpectedDividendRate" @bind:event="oninput" @bind:after="RecalculateEpf" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
                                                 <div class="omm-form-help">Historical average is ~5.3% - 6.0%.</div>
@@ -269,7 +245,7 @@
                                                 <label class="omm-form-label" for="asb-dividend">Expected Dividend Rate (% p.a.)</label>
                                                 <div class="input-group">
                                                     <input id="asb-dividend" type="number" class="form-control rounded-start-3" min="0" max="15" step="0.05"
-                                                           placeholder="5.25" @bind="metadata.ExpectedDividendRate" @bind:event="oninput" @bind:after="RecalculateAsb" />
+                                                            @bind="metadata.ExpectedDividendRate" @bind:event="oninput" @bind:after="RecalculateAsb" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
                                                  <div class="omm-form-help">Used only to estimate dividend income. Recent ASB/ASM dividends range from 4.75% to 5.50%.</div>
@@ -309,7 +285,7 @@
                                                 <label class="omm-form-label" for="fd-rate">Interest Rate (% p.a.) <span class="text-danger">*</span></label>
                                                 <div class="input-group">
                                                     <input id="fd-rate" type="number" class="form-control rounded-start-3 @(HasFieldError("fd-rate") ? "is-invalid" : "")" min="0" max="15" step="0.05"
-                                                           placeholder="3.85" @bind="metadata.InterestRatePct" @bind:event="oninput" @bind:after="RecalculateFd" />
+                                                            @bind="metadata.InterestRatePct" @bind:event="oninput" @bind:after="RecalculateFd" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
                                                 @if (HasFieldError("fd-rate"))
@@ -402,8 +378,8 @@
                                              }
                                             </div>
                                             <div class="omm-form-field">
-                                                <label class="omm-form-label" for="stock-exchange">Exchange <span class="text-danger">*</span></label>
-                                                <input id="stock-exchange" type="text" class="form-control rounded-3" readonly value="Bursa Malaysia (KLSE)" />
+                                                <div class="omm-form-label">Exchange <span class="text-muted fw-normal">(from listing)</span></div>
+                                                <div id="stock-exchange" class="omm-form-readonly-field" aria-live="polite">Bursa Malaysia (KLSE)</div>
                                             </div>
                                         </div>
 
@@ -422,7 +398,7 @@
                                                 <label class="omm-form-label" for="stock-dividend">Estimated Dividend Yield (% p.a.)</label>
                                                 <div class="input-group">
                                                     <input id="stock-dividend" type="number" class="form-control rounded-start-3" min="0" max="30" step="0.1" disabled="@SecurityFieldsDisabled"
-                                                           placeholder="5.50" @bind="metadata.DividendYieldPct" @bind:event="oninput" @bind:after="RecalculateStock" />
+                                                            @bind="metadata.DividendYieldPct" @bind:event="oninput" @bind:after="RecalculateStock" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
                                             </div>
@@ -502,9 +478,11 @@
 
                                         <div class="omm-form-grid">
                                             <div class="omm-form-field">
-                                                <label class="omm-form-label" for="us-exchange">Exchange <span class="text-danger">*</span></label>
-                                                <input id="us-exchange" type="text" class="form-control rounded-3" readonly value="@selectedStockExchange" />
-                                                <div class="omm-form-help">Exchange and currency come from the selected catalogue listing.</div>
+                                                <div class="omm-form-label">Exchange <span class="text-muted fw-normal">(from listing)</span></div>
+                                                <div id="us-exchange" class="omm-form-readonly-field @(string.IsNullOrWhiteSpace(selectedStockExchange) ? "is-empty" : "")" aria-live="polite">
+                                                    @(string.IsNullOrWhiteSpace(selectedStockExchange) ? "Select a security above" : selectedStockExchange)
+                                                </div>
+                                                <div class="omm-form-help">Exchange and currency are filled automatically from the selected catalogue listing.</div>
                                             </div>
                                         </div>
 
@@ -523,7 +501,7 @@
                                                 <label class="omm-form-label" for="us-dividend">Dividend Yield (% p.a.)</label>
                                                 <div class="input-group">
                                                     <input id="us-dividend" type="number" class="form-control rounded-start-3" min="0" max="25" step="0.1" disabled="@SecurityFieldsDisabled"
-                                                           placeholder="1.50" @bind="metadata.DividendYieldPct" @bind:event="oninput" @bind:after="RecalculateUsStock" />
+                                                            @bind="metadata.DividendYieldPct" @bind:event="oninput" @bind:after="RecalculateUsStock" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
                                             </div>
@@ -579,7 +557,7 @@
                                                 <label class="omm-form-label" for="fund-yield">Distribution Yield (% p.a.)</label>
                                                 <div class="input-group">
                                                     <input id="fund-yield" type="number" class="form-control rounded-start-3" min="0" max="25" step="0.1"
-                                                           placeholder="4.00" @bind="metadata.DividendYieldPct" @bind:event="oninput" @bind:after="RecalculateFund" />
+                                                            @bind="metadata.DividendYieldPct" @bind:event="oninput" @bind:after="RecalculateFund" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
                                             </div>
@@ -805,7 +783,7 @@
                                                 <label class="omm-form-label" for="crypto-staking">Staking / Earn Yield (% p.a.)</label>
                                                 <div class="input-group">
                                                     <input id="crypto-staking" type="number" class="form-control rounded-start-3" min="0" max="50" step="0.1"
-                                                           placeholder="0.00" @bind="metadata.StakingYieldPct" @bind:event="oninput" @bind:after="RecalculateCrypto" />
+                                                            @bind="metadata.StakingYieldPct" @bind:event="oninput" @bind:after="RecalculateCrypto" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
                                             </div>
@@ -946,7 +924,7 @@
                                                 <label class="omm-form-label" for="savings-rate">Interest / APY Rate (% p.a.)</label>
                                                 <div class="input-group">
                                                     <input id="savings-rate" type="number" class="form-control rounded-start-3" min="0" max="10" step="0.05"
-                                                           placeholder="3.00" @bind="metadata.InterestRatePct" @bind:event="oninput" @bind:after="RecalculateSavings" />
+                                                            @bind="metadata.InterestRatePct" @bind:event="oninput" @bind:after="RecalculateSavings" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
                                                 <div class="omm-form-help">e.g. GXBank 3.0%, Versa 3.7%.</div>
@@ -1019,26 +997,20 @@
                                 }
                             </div>
                         </div>
-                    }
-                    else
-                    {
-                        <!-- Step 3: Review & Confirmation Panel -->
+                    <!-- Review & confirmation -->
                         <div class="card border-0 rounded-4 shadow-sm p-4 bg-white">
                             <!-- Mine Header Snapshot -->
                             <div class="d-flex align-items-center gap-3 mb-4 pb-3 border-bottom">
-                                <div class="rounded-4 bg-dark text-warning p-3 fs-3 d-flex align-items-center justify-content-center shadow-sm" style="width: 56px; height: 56px;">
+                                <div class="mine-review-icon" aria-hidden="true">
                                     <i class="ti @FormatHelper.MineTypeToIcon(workingMine.Type)"></i>
                                 </div>
-                                <div>
-                                    <h4 class="h5 fw-bold mb-1 font-display text-dark">@workingMine.Name</h4>
-                                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                                        <span class="badge bg-dark px-2 py-1">@FormatHelper.CategoryLabel(workingMine.Category)</span>
-                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning px-2 py-1">
-                                            @FormatHelper.MineTypeLabel(workingMine.Type)
-                                        </span>
+                                <div class="min-w-0">
+                                    <h3 class="h5 fw-bold mb-1 font-display text-dark text-break">@workingMine.Name</h3>
+                                    <div class="text-muted small">
+                                        @FormatHelper.CategoryLabel(workingMine.Category) / @FormatHelper.MineTypeLabel(workingMine.Type)
                                         @if (!string.IsNullOrWhiteSpace(workingMine.Institution))
                                         {
-                                            <span class="text-muted small">&bull; @workingMine.Institution</span>
+                                            <span> / @workingMine.Institution</span>
                                         }
                                     </div>
                                 </div>
@@ -1090,85 +1062,6 @@
                                 </div>
                             }
 
-                            <!-- Asset Attribute Summary Chips -->
-                            <div class="bg-light p-3 rounded-3 mb-3">
-                                <small class="text-muted d-block text-uppercase fw-semibold mb-2" style="font-size: 0.68rem;">Asset Metadata Attributes</small>
-                                <div class="d-flex flex-wrap gap-2">
-                                    @if (!string.IsNullOrWhiteSpace(workingMine.Holdings))
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-info-circle text-muted me-1"></i> @workingMine.Holdings
-                                        </span>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(metadata.AccountType))
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-certificate text-muted me-1"></i> Scheme: @metadata.AccountType
-                                        </span>
-                                    }
-                                    @if (metadata.InterestRatePct.HasValue && metadata.InterestRatePct > 0)
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-percentage text-muted me-1"></i> Rate: @metadata.InterestRatePct% p.a.
-                                        </span>
-                                    }
-                                    @if (metadata.ExpectedDividendRate.HasValue && metadata.ExpectedDividendRate > 0)
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-trending-up text-muted me-1"></i> Exp. Yield: @metadata.ExpectedDividendRate% p.a.
-                                        </span>
-                                    }
-                                    @if (metadata.DividendYieldPct.HasValue && metadata.DividendYieldPct > 0)
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-chart-arrows text-muted me-1"></i> Div Yield: @metadata.DividendYieldPct% p.a.
-                                        </span>
-                                    }
-                                    @if (metadata.TenureMonths.HasValue)
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-clock text-muted me-1"></i> Tenure: @metadata.TenureMonths mos
-                                        </span>
-                                    }
-                                    @if (metadata.MaturityDate.HasValue)
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-calendar text-muted me-1"></i> Matures: @metadata.MaturityDate.Value.ToString("dd MMM yyyy")
-                                        </span>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(metadata.RolloverBehavior))
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-refresh text-muted me-1"></i> @metadata.RolloverBehavior
-                                        </span>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(metadata.StockCode))
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-tag text-muted me-1"></i> Ticker: @metadata.StockCode
-                                        </span>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(metadata.GoldForm))
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-coin text-muted me-1"></i> Form: @metadata.GoldForm
-                                        </span>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(metadata.CoinSymbol))
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-currency-bitcoin text-muted me-1"></i> Crypto: @metadata.CoinSymbol
-                                        </span>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(workingMine.LinkedBurdenId))
-                                    {
-                                        <span class="badge bg-white text-dark border px-2 py-1">
-                                            <i class="ti ti-link text-muted me-1"></i> Mortgage Connected
-                                        </span>
-                                    }
-                                </div>
-                            </div>
-
                             <!-- Yield History Archiving (Edit Mode feature) -->
                             @if (IsEditMode)
                             {
@@ -1185,110 +1078,31 @@
                                 </div>
                             }
                         </div>
-                    }
                 </div>
 
-                <!-- Modal Footer -->
-                <div class="modal-footer bg-light px-4 py-3 border-0 d-flex justify-content-between">
-                    <div>
-                        @if (step > 1)
-                        {
-                            <button type="button" class="btn btn-outline-secondary rounded-3 px-3 py-2 fw-semibold" @onclick="GoPrevious">
-                                <i class="ti ti-arrow-left me-1"></i> Back
-                            </button>
-                        }
-                    </div>
+                <!-- Add Mine Footer -->
+                <div class="modal-footer bg-light px-4 py-3 border-0 d-flex justify-content-end">
                     <div class="d-flex gap-2">
                         <button type="button" class="btn-omm-secondary" @onclick="HandleClose">Cancel</button>
-                        @if (step < 3)
-                        {
-                            <button type="button" class="btn btn-dark rounded-3 px-4 py-2 fw-semibold" @onclick="GoNext">
-                                Next <i class="ti ti-arrow-right ms-1"></i>
-                            </button>
-                        }
-                        else
-                        {
-                            <button type="button" class="btn-omm-accent" @onclick="SaveMineAsync" disabled="@isSaving">
-                                @if (isSaving)
-                                {
-                                    <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-                                    <span>Saving...</span>
-                                }
-                                else
-                                {
-                                    <i class="ti ti-device-floppy"></i>
-                                    <span>@(IsEditMode ? "Update Mine" : "Save Mine")</span>
-                                }
-                            </button>
-                        }
+                        <button type="button" class="btn-omm-accent" @onclick="SaveMineAsync" disabled="@isSaving">
+                            @if (isSaving)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                                <span>Saving...</span>
+                            }
+                            else
+                            {
+                                <i class="ti ti-device-floppy"></i>
+                                <span>@(IsEditMode ? "Update Mine" : "Save Mine")</span>
+                            }
+                        </button>
                     </div>
                 </div>
-            </div>
         </div>
     </div>
 }
 
 <style>
-    .stepper-nav {
-        max-width: 500px;
-        margin-left: auto;
-        margin-right: auto;
-    }
-
-    .step-indicator {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.25rem;
-    }
-
-    .step-number {
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        background-color: #e9ecef;
-        color: #6c757d;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 700;
-        font-size: 0.8rem;
-        transition: all 0.2s ease;
-    }
-
-    .step-indicator.active .step-number {
-        background-color: #212529;
-        color: #f59e0b;
-        box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
-    }
-
-    .step-indicator.completed .step-number {
-        background-color: #10b981;
-        color: #ffffff;
-    }
-
-    .step-label {
-        font-size: 0.72rem;
-        font-weight: 600;
-        color: #6c757d;
-    }
-
-    .step-indicator.active .step-label {
-        color: #212529;
-    }
-
-    .step-connector {
-        flex: 1;
-        height: 2px;
-        background-color: #e9ecef;
-        margin: 0 0.5rem 1rem 0.5rem;
-        transition: background-color 0.2s ease;
-    }
-
-    .step-connector.active {
-        background-color: #212529;
-    }
-
     .category-card {
         position: relative;
         border: 2px solid #e9ecef;
@@ -1407,16 +1221,6 @@
     }
 
     @@media (max-width: 991.98px) {
-        .modal-dialog {
-            width: calc(100% - 1rem);
-            max-width: none;
-            margin: 0.5rem auto;
-        }
-
-        .modal-content {
-            max-height: calc(100vh - 1rem);
-        }
-
         .modal-header,
         .modal-body,
         .modal-footer {
@@ -1424,26 +1228,11 @@
             padding-right: 1rem !important;
         }
 
-        .stepper-nav {
-            padding-left: 0 !important;
-            padding-right: 0 !important;
-        }
     }
 
     @@media (max-width: 575.98px) {
         .category-grid {
             grid-template-columns: 1fr;
-        }
-
-        .step-label {
-            max-width: 6.5rem;
-            text-align: center;
-            line-height: 1.2;
-        }
-
-        .step-connector {
-            margin-left: 0.25rem;
-            margin-right: 0.25rem;
         }
 
         .modal-footer {
@@ -1499,7 +1288,6 @@
     private int? selectedStockId;
     private string selectedStockCode = string.Empty;
     private string selectedStockExchange = string.Empty;
-    private int step = 1;
     private bool isSaving = false;
 
     // Temporary reactive state holders
@@ -1567,7 +1355,6 @@
         if (!IsOpen) return;
 
         inputError = null;
-        step = 1;
         archiveYieldHistory = false;
 
         if (ExistingMine != null)
@@ -1814,6 +1601,7 @@
     }
 
     private bool IsGenericName(string name) =>
+        string.Equals(name.Trim(), "Others", StringComparison.OrdinalIgnoreCase) ||
         name.Contains("EPF") || name.Contains("Fixed Deposit") || name.Contains("Shares") ||
         name.Contains("Property") || name.Contains("Gold") || name.Contains("Savings") ||
         name.Contains("Crypto") || name.Contains("ASB") || name.Contains("Unit Trust");
@@ -2135,14 +1923,6 @@
         }
     }
 
-    private string GetStepTitle(int s) => s switch
-    {
-        1 => "Asset Type & Identity",
-        2 => "Details & Financials",
-        3 => "Review & Confirm",
-        _ => string.Empty
-    };
-
     private bool HasCurrentValuation => workingMine.CurrentValue > 0;
 
     private bool HasGrowth => HasCurrentValuation && workingMine.PurchaseCost > 0;
@@ -2152,48 +1932,6 @@
     private bool OpeningBalanceFieldsDisabled => SecurityFieldsDisabled || (IsEditMode && workingMine.StockId.HasValue);
 
     private string MineCurrencySymbol => GetListingCountryCode(workingMine.Type) is null ? currencySymbol : stockCurrencySymbol;
-
-    private void GoNext()
-    {
-        ClearValidation();
-
-        if (step == 1)
-        {
-            var nameError = PublicInputValidator.GetDisplayTextError("Mine name", workingMine.Name);
-            if (nameError != null)
-            {
-                SetValidationError("mine-name", nameError);
-                _ = FocusInvalidFieldAsync();
-                return;
-            }
-            step = 2;
-        }
-        else if (step == 2)
-        {
-            if (!ValidateStepTwo())
-            {
-                _ = FocusInvalidFieldAsync();
-                return;
-            }
-            if (workingMine.PurchaseCost < 0 || workingMine.MonthlyIncome < 0)
-            {
-                SetFieldError(null, "Purchase cost and monthly income cannot be negative.");
-                _ = FocusInvalidFieldAsync();
-                return;
-            }
-
-            var holdingsError = PublicInputValidator.GetDisplayTextError("Holdings / details", workingMine.Holdings, optional: true);
-            if (holdingsError is not null)
-            {
-                SetValidationError("mine-holdings-text", "The 'Holdings / Notes' field contains unsupported characters. Use standard letters, numbers, spaces, and basic punctuation.");
-                _ = FocusInvalidFieldAsync();
-                return;
-            }
-
-            ComputeGrowth();
-            step = 3;
-        }
-    }
 
     private bool ValidateStepTwo()
     {
@@ -2266,12 +2004,6 @@
         return false;
     }
 
-    private void GoPrevious()
-    {
-        ClearValidation();
-        if (step > 1) step--;
-    }
-
     private bool HasFieldError(string fieldId) => validationFieldId == fieldId;
 
     private void SetFieldError(string? fieldId, string message)
@@ -2306,6 +2038,38 @@
     private async Task SaveMineAsync()
     {
         if (isSaving) return;
+
+        ClearValidation();
+        var nameError = PublicInputValidator.GetDisplayTextError("Mine name", workingMine.Name);
+        if (nameError is not null)
+        {
+            SetValidationError("mine-name", nameError);
+            await FocusInvalidFieldAsync();
+            return;
+        }
+
+        if (!ValidateStepTwo()
+            || workingMine.PurchaseCost < 0
+            || workingMine.MonthlyIncome < 0)
+        {
+            if (workingMine.PurchaseCost < 0 || workingMine.MonthlyIncome < 0)
+            {
+                SetFieldError(null, "Purchase cost and monthly income cannot be negative.");
+            }
+
+            await FocusInvalidFieldAsync();
+            return;
+        }
+
+        var holdingsError = PublicInputValidator.GetDisplayTextError("Holdings / details", workingMine.Holdings, optional: true);
+        if (holdingsError is not null)
+        {
+            SetValidationError("mine-holdings-text", "The 'Holdings / Notes' field contains unsupported characters. Use standard letters, numbers, spaces, and basic punctuation.");
+            await FocusInvalidFieldAsync();
+            return;
+        }
+
+        ComputeGrowth();
         isSaving = true;
         inputError = null;
 

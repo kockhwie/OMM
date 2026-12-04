@@ -359,40 +359,45 @@ public sealed class DatabaseMineService(
                 fxQuote?.RateDate,
                 fxQuote?.SourceKind,
                 fxQuote?.SourceReference);
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            db.Mines.Add(mineEntity);
-            await db.SaveChangesAsync(cancellationToken);
-            await stockTradeService.RecordTradeAsync(db, userId, new RecordStockTradeInput(
-                mineEntity.Id,
-                selectedStockId,
-                StockTradeEntryType.OpeningBalance,
-                tradeDate,
-                quantity,
-                unitPrice,
-                currencyCode,
-                new TradeFeeSnapshotInput(TradeFeeEntryMode.None),
-                FxSnapshot: fxSnapshot,
-                Notes: "Opening balance recorded when adding this Mine."), cancellationToken);
-            if (mine.Metadata?.CurrentSharePrice is decimal currentSharePrice && currentSharePrice > 0m)
+            var strategy = db.Database.CreateExecutionStrategy();
+            addedEntity = await strategy.ExecuteAsync(async () =>
             {
-                db.StockHoldingValuations.Add(new StockHoldingValuationEntity
+                await using var transactionDb = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+                await using var transaction = await transactionDb.Database.BeginTransactionAsync(cancellationToken);
+                transactionDb.Mines.Add(mineEntity);
+                await transactionDb.SaveChangesAsync(cancellationToken);
+                await stockTradeService.RecordTradeAsync(transactionDb, userId, new RecordStockTradeInput(
+                    mineEntity.Id,
+                    selectedStockId,
+                    StockTradeEntryType.OpeningBalance,
+                    tradeDate,
+                    quantity,
+                    unitPrice,
+                    currencyCode,
+                    new TradeFeeSnapshotInput(TradeFeeEntryMode.None),
+                    FxSnapshot: fxSnapshot,
+                    Notes: "Opening balance recorded when adding this Mine."), cancellationToken);
+                if (mine.Metadata?.CurrentSharePrice is decimal currentSharePrice && currentSharePrice > 0m)
                 {
-                    Id = Guid.NewGuid(),
-                    UserId = userId,
-                    MineId = mineEntity.Id,
-                    Action = StockHoldingValuationAction.PriceOverride,
-                    ValuationDate = tradeDate,
-                    PricePerShare = currentSharePrice,
-                    NativeCurrencyCode = currencyCode,
-                    SourceReference = "Price entered during holding setup",
-                    CreatedAt = now,
-                    IsDeleted = false
-                });
-            }
+                    transactionDb.StockHoldingValuations.Add(new StockHoldingValuationEntity
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = userId,
+                        MineId = mineEntity.Id,
+                        Action = StockHoldingValuationAction.PriceOverride,
+                        ValuationDate = tradeDate,
+                        PricePerShare = currentSharePrice,
+                        NativeCurrencyCode = currencyCode,
+                        SourceReference = "Price entered during holding setup",
+                        CreatedAt = now,
+                        IsDeleted = false
+                    });
+                }
 
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            addedEntity = mineEntity;
+                await transactionDb.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return mineEntity;
+            });
         }
         else
         {

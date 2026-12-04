@@ -4484,6 +4484,65 @@ namespace OMM.Public.Data.Migrations
                     b.ToTable("StockCatalogImportChange", "public");
                 });
 
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockPriceObservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("AsOfDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("CatalogImportBatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModifiedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("PricePerShare")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("StockId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CatalogImportBatchId");
+
+                    b.HasIndex("StockId", "AsOfDate");
+
+                    b.ToTable("StockPriceObservation", "public");
+                });
+
             modelBuilder.Entity("OMM.Shared.Models.MasterData.SubSector", b =>
                 {
                     b.Property<int>("Id")
@@ -7044,6 +7103,20 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("Batch");
 
                     b.Navigation("Stock");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockPriceObservation", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.StockCatalogImportBatch", null)
+                        .WithMany()
+                        .HasForeignKey("CatalogImportBatchId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", null)
+                        .WithMany()
+                        .HasForeignKey("StockId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("OMM.Shared.Models.MasterData.SubSector", b =>

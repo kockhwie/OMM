@@ -63,11 +63,11 @@ else
         </div>
 
         <div class="d-flex align-items-center gap-2">
-            @if (IsStockMine)
+            @if (IsLedgerMine)
             {
                 <button class="btn btn-outline-primary btn-sm rounded-3 px-3 d-inline-flex align-items-center gap-1" @onclick="OpenStockTradeModal">
                     <i class="ti ti-arrows-exchange"></i>
-                    <span>Record Trade</span>
+                    <span>Record @(IsStockMine ? "Trade" : "Investment Activity")</span>
                 </button>
             }
             <button class="btn btn-success btn-sm rounded-3 px-3 d-inline-flex align-items-center gap-1" @onclick="OpenIncomeEventModal">
@@ -172,6 +172,13 @@ else
             <button type="button" class="mine-detail-tab btn btn-sm rounded-3 px-3 py-2 fw-semibold @(activeTab == "trades" ? "btn-dark text-white" : "btn-light text-dark")"
                     @onclick="@(() => activeTab = "trades")">
                 <i class="ti ti-arrows-exchange me-1"></i> Trade Ledger @(stockTradeLedger?.Trades.Count > 0 ? $"({stockTradeLedger.Trades.Count})" : "")
+            </button>
+        }
+        else if (IsLedgerMine)
+        {
+            <button type="button" class="mine-detail-tab btn btn-sm rounded-3 px-3 py-2 fw-semibold @(activeTab == "trades" ? "btn-dark text-white" : "btn-light text-dark")"
+                    @onclick="@(() => activeTab = "trades")">
+                <i class="ti ti-arrows-exchange me-1"></i> Investment Ledger @(stockTradeLedger?.Trades.Count > 0 ? $"({stockTradeLedger.Trades.Count})" : "")
             </button>
         }
     </nav>
@@ -710,7 +717,7 @@ else
                 </div>
             </div>
         }
-        else if (activeTab == "trades" && IsStockMine)
+        else if (activeTab == "trades" && IsLedgerMine)
         {
             var ledger = stockTradeLedger ?? new StockTradeLedgerView([], StockTradeWacCalculator.Calculate([]));
             var summary = ledger.Summary;
@@ -719,11 +726,11 @@ else
                 <div class="card border-0 shadow-sm rounded-4 p-4 bg-white animate-fade-up">
                     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
                         <div>
-                            <h3 class="h6 fw-bold text-dark font-display mb-1">Trade Ledger &amp; Weighted-Average Cost</h3>
+                            <h3 class="h6 fw-bold text-dark font-display mb-1">@(IsStockMine ? "Trade Ledger & Weighted-Average Cost" : "Manual Investment Ledger")</h3>
                             <p class="text-muted small mb-0">Record buys, sells, and opening balances with immutable fee and FX snapshots.</p>
                         </div>
                         <button type="button" class="btn btn-primary btn-sm rounded-3" @onclick="OpenStockTradeModal">
-                            <i class="ti ti-plus me-1"></i> Record Trade
+                            <i class="ti ti-plus me-1"></i> Record @(IsStockMine ? "Trade" : "Investment Activity")
                         </button>
                     </div>
 
@@ -1404,7 +1411,7 @@ else
                 <div class="modal-content border-0 shadow-lg rounded-4">
                     <div class="modal-header border-0 pb-0 px-4 pt-4">
                         <div>
-                            <h3 id="stock-trade-modal-title" class="h5 fw-bold text-dark font-display mb-0">Record Stock Trade</h3>
+                            <h3 id="stock-trade-modal-title" class="h5 fw-bold text-dark font-display mb-0">Record @(IsStockMine ? "Stock Trade" : "Manual Investment Activity")</h3>
                             <p class="text-muted small mb-0">@currentMine.Name</p>
                         </div>
                         <button type="button" class="btn-close" aria-label="Close" @onclick="CloseStockTradeModal"></button>
@@ -1413,10 +1420,11 @@ else
                         <StockTradeForm MineId="@currentMineGuid"
                                         InitialStockId="@(linkedStock?.Id > 0 ? linkedStock.Id : null)"
                                         InitialStockCode="@(linkedStock?.Code ?? currentMine.Metadata?.StockCode)"
-                                        InitialStockName="@linkedStock?.Name"
+                                         InitialStockName="@(linkedStock?.Name ?? (!IsStockMine ? currentMine.Name : null))"
                                         InitialNativeCurrency="@(linkedStock?.Currency ?? currentMine.Currency)"
                                         InitialExchangeCode="@linkedStock?.ExchangeCode"
                                         InitialCountryCode="@linkedStock?.CountryCode"
+                                         AllowManualPosition="@(!IsStockMine)"
                                         AllowSecurityChange="@(linkedStock == null)"
                                         OnTradeSaved="OnStockTradeSavedAsync"
                                         OnCancel="CloseStockTradeModal" />
@@ -1496,6 +1504,7 @@ else
     private bool isSavingValuation;
 
     private bool IsStockMine => currentMine?.Type is MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf;
+    private bool IsLedgerMine => IsStockMine || currentMine?.Type == MineType.Others;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -1550,7 +1559,7 @@ else
 
     private async Task LoadStockTradeLedgerAsync()
     {
-        if (currentMine is null || !IsStockMine || !Guid.TryParse(currentMine.Id, out var mineGuid))
+        if (currentMine is null || !IsLedgerMine || !Guid.TryParse(currentMine.Id, out var mineGuid))
         {
             stockTradeLedger = null;
             linkedStock = null;

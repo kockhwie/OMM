@@ -21,7 +21,26 @@
             }
         </div>
 
-        @if (AllowSecurityChange)
+        @if (AllowManualPosition)
+        {
+            <div class="omm-form-field">
+                <label class="omm-form-label" for="trade-manual-position">
+                    Investment / Position <span class="text-danger">*</span>
+                </label>
+                <input id="trade-manual-position"
+                       type="text"
+                       class="form-control @(HasFieldError("security") ? "is-invalid" : "")"
+                       maxlength="200"
+                       placeholder="e.g. Private equity stake or collectible"
+                       @bind="selectedStockName" />
+                @if (HasFieldError("security"))
+                {
+                    <div class="invalid-feedback d-block">@fieldError</div>
+                }
+                <div class="omm-form-help">Manual positions stay member-owned and do not create a shared catalogue security.</div>
+            </div>
+        }
+        else if (AllowSecurityChange)
         {
             <div class="omm-form-field">
                 <label class="omm-form-label" for="trade-stock-picker">
@@ -42,7 +61,7 @@
         else if (!string.IsNullOrWhiteSpace(selectedStockCode) || !string.IsNullOrWhiteSpace(selectedStockName))
         {
             <div class="omm-form-field">
-                <label class="omm-form-label">Security</label>
+                    <label class="omm-form-label">Stock / Security</label>
                 <div class="form-control bg-light text-dark fw-semibold">
                     @selectedStockCode @(string.IsNullOrWhiteSpace(selectedStockName) ? "" : $"— {selectedStockName}")
                 </div>
@@ -108,7 +127,7 @@
         <div class="omm-form-grid">
             <div class="omm-form-field">
                 <label class="omm-form-label" for="trade-quantity">
-                    Shares <span class="text-danger">*</span>
+                    @(AllowManualPosition ? "Units" : "Shares") <span class="text-danger">*</span>
                 </label>
                 <input id="trade-quantity"
                        type="number"
@@ -126,13 +145,15 @@
                 <div class="omm-form-help">
                     @(IsBursaWholeShare
                         ? "Enter whole shares for Bursa-listed securities."
-                        : "Enter whole or fractional shares.")
+                        : AllowManualPosition
+                            ? "Enter the number of units represented by this manual position."
+                            : "Enter whole or fractional shares.")
                 </div>
             </div>
 
             <div class="omm-form-field">
                 <label class="omm-form-label" for="trade-price">
-                    Price per Share <span class="text-danger">*</span>
+                    Price per @(AllowManualPosition ? "Unit" : "Share") <span class="text-danger">*</span>
                 </label>
                 <div class="dc-currency-group">
                     <span class="dc-currency-addon">@nativeCurrencyCode</span>
@@ -423,6 +444,7 @@
     [Parameter] public string? InitialNativeCurrency { get; set; }
     [Parameter] public string? InitialExchangeCode { get; set; }
     [Parameter] public string? InitialCountryCode { get; set; }
+    [Parameter] public bool AllowManualPosition { get; set; }
     [Parameter] public bool AllowSecurityChange { get; set; } = true;
     [Parameter] public EventCallback<StockTradeRecordResult> OnTradeSaved { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
@@ -459,7 +481,7 @@
     private string? submitError;
     private bool isSaving;
 
-    private bool IsBursaWholeShare => string.Equals(selectedExchangeCode, "BURSA", StringComparison.OrdinalIgnoreCase);
+    private bool IsBursaWholeShare => !AllowManualPosition && string.Equals(selectedExchangeCode, "BURSA", StringComparison.OrdinalIgnoreCase);
 
     private bool NeedsFxSnapshot =>
         !string.IsNullOrWhiteSpace(profileCurrencyCode)
@@ -670,7 +692,13 @@
     {
         ClearValidation();
 
-        if (selectedStockId is null && MineId is null)
+        if (AllowManualPosition && string.IsNullOrWhiteSpace(selectedStockName))
+        {
+            SetFieldError("security", "Enter a name for this manual investment position.");
+            return;
+        }
+
+        if (!AllowManualPosition && selectedStockId is null && MineId is null)
         {
             SetFieldError("security", "Select a security before saving the trade.");
             return;
@@ -678,7 +706,7 @@
 
         if (quantity is null or <= 0m)
         {
-            SetFieldError("quantity", "Enter a share quantity greater than zero.");
+            SetFieldError("quantity", $"Enter a {(AllowManualPosition ? "unit" : "share")} quantity greater than zero.");
             return;
         }
 
@@ -690,7 +718,7 @@
 
         if (unitPrice is null or < 0m)
         {
-            SetFieldError("unit-price", "Enter a non-negative price per share.");
+            SetFieldError("unit-price", $"Enter a non-negative price per {(AllowManualPosition ? "unit" : "share")}.");
             return;
         }
 

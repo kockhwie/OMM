@@ -1,11 +1,11 @@
 @namespace OMM.Public.Components.Shared.Mines
-@using Microsoft.EntityFrameworkCore
 @using OMM.Public.Data
 @using OMM.Public.Data.Entities
 @using OMM.Public.Models
 @using OMM.Public.Services
 @using OMM.Public.Validation
 @using OMM.Shared.Models.MasterData
+@using Microsoft.EntityFrameworkCore
 @using System.Globalization
 @inject IJSRuntime JS
 @inject DatabaseMineService MineService
@@ -389,11 +389,14 @@
                                             <div class="omm-form-field">
                                                 <label class="omm-form-label" for="stock-code">Stock / REIT Symbol <span class="text-danger">*</span></label>
                                              <StockSearchPicker @bind-Code="metadata.StockCode"
+                                                                   @bind-Code:after="OnStockCodeChanged"
                                                                    @bind-Name="stockName"
                                                                    OnStockSelected="OnStockPicked"
                                                                     IsInvalid="@HasFieldError("stock-code")"
                                                                     InputId="stock-code"
-                                                                   Placeholder="Search by stock code or name" />
+                                                                   CountryCode="MY"
+                                                                   IsDisabled="@IsEditMode"
+                                                                   Placeholder="Search Bursa securities by code, name, or alias" />
                                              @if (HasFieldError("stock-code"))
                                              {
                                                  <div class="invalid-feedback d-block">@fieldError</div>
@@ -408,7 +411,7 @@
                                         <div class="field-stack">
                                             <div class="omm-form-field">
                                                 <label class="omm-form-label" for="stock-shares">Shares Owned (Units) <span class="text-danger">*</span></label>
-                                                 <input id="stock-shares" type="number" class="form-control rounded-3 @(HasFieldError("stock-shares") ? "is-invalid" : "")" min="1" step="1"
+                                                 <input id="stock-shares" type="number" class="form-control rounded-3 @(HasFieldError("stock-shares") ? "is-invalid" : "")" min="1" step="1" disabled="@OpeningBalanceFieldsDisabled"
                                                        placeholder="e.g. 1000 (10 lots)" @bind="metadata.SharesOwned" @bind:event="oninput" @bind:after="RecalculateStock" />
                                                  @if (HasFieldError("stock-shares"))
                                                  {
@@ -419,7 +422,7 @@
                                             <div class="omm-form-field">
                                                 <label class="omm-form-label" for="stock-dividend">Estimated Dividend Yield (% p.a.)</label>
                                                 <div class="input-group">
-                                                    <input id="stock-dividend" type="number" class="form-control rounded-start-3" min="0" max="30" step="0.1"
+                                                    <input id="stock-dividend" type="number" class="form-control rounded-start-3" min="0" max="30" step="0.1" disabled="@SecurityFieldsDisabled"
                                                            placeholder="5.50" @bind="metadata.DividendYieldPct" @bind:event="oninput" @bind:after="RecalculateStock" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
@@ -428,18 +431,22 @@
 
                                         <div class="omm-form-grid">
                                             <div class="omm-form-field">
-                                                <label class="omm-form-label" for="stock-cost">Avg Cost per Share</label>
+                                                <label class="omm-form-label" for="stock-cost">Average Purchase Price per Share <span class="text-danger">*</span></label>
                                                 <div class="dc-currency-group">
-                                                    <span class="dc-currency-addon">@currencySymbol</span>
-                                                    <input id="stock-cost" type="number" class="form-control" min="0" step="0.001"
+                                                    <span class="dc-currency-addon">@stockCurrencySymbol</span>
+                                                    <input id="stock-cost" type="number" class="form-control @(HasFieldError("stock-cost") ? "is-invalid" : "")" min="0" step="0.001" disabled="@OpeningBalanceFieldsDisabled"
                                                            placeholder="0.000" @bind="metadata.PurchasePricePerShare" @bind:event="oninput" @bind:after="RecalculateStock" />
                                                 </div>
+                                                @if (HasFieldError("stock-cost"))
+                                                {
+                                                    <div class="invalid-feedback d-block">@fieldError</div>
+                                                }
                                             </div>
                                             <div class="omm-form-field">
                                                  <label class="omm-form-label" for="stock-price">Current Share Price <span class="text-muted fw-normal">(optional)</span></label>
                                                 <div class="dc-currency-group">
-                                                    <span class="dc-currency-addon">@currencySymbol</span>
-                                                    <input id="stock-price" type="number" class="form-control" min="0" step="0.001"
+                                                    <span class="dc-currency-addon">@stockCurrencySymbol</span>
+                                                    <input id="stock-price" type="number" class="form-control" min="0" step="0.001" disabled="@SecurityFieldsDisabled"
                                                            placeholder="0.000" @bind="metadata.CurrentSharePrice" @bind:event="oninput" @bind:after="RecalculateStock" />
                                                 </div>
                                             </div>
@@ -448,47 +455,52 @@
                                         <div class="alert alert-light border rounded-3 p-3 row g-2 m-0 mt-2">
                                             <div class="col-4">
                                                 <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.65rem;">Total Value</small>
-                                                <div class="fw-bold text-dark">@FormatHelper.FormatCurrency(workingMine.CurrentValue, currencySymbol)</div>
+                                                <div class="fw-bold text-dark">@FormatHelper.FormatCurrency(workingMine.CurrentValue, stockCurrencySymbol)</div>
                                             </div>
                                             <div class="col-4">
                                                 <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.65rem;">Total Cost</small>
-                                                <div class="fw-bold text-muted">@FormatHelper.FormatCurrency(workingMine.PurchaseCost, currencySymbol)</div>
+                                                <div class="fw-bold text-muted">@FormatHelper.FormatCurrency(workingMine.PurchaseCost, stockCurrencySymbol)</div>
                                             </div>
                                             <div class="col-4 text-end">
                                                 <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.65rem;">Unrealized P&L</small>
                                                 <div class="fw-bold @(workingMine.Growth >= 0 ? "text-success" : "text-danger")">
-                                                    @(workingMine.Growth >= 0 ? "+" : "")@FormatHelper.FormatCurrency(workingMine.Growth, currencySymbol) (@workingMine.GrowthPct%)
+                                                    @(workingMine.Growth >= 0 ? "+" : "")@FormatHelper.FormatCurrency(workingMine.Growth, stockCurrencySymbol) (@workingMine.GrowthPct%)
                                                 </div>
                                             </div>
                                         </div>
                                         break;
 
                                     case MineType.StocksUs:
-                                        <!-- US Stocks (Manual MYR Tracking) -->
+                                        <!-- US listed securities use the shared market catalogue and native listing currency. -->
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="us-symbol">US Stock / Fund <span class="text-danger">*</span></label>
+                                            <StockSearchPicker @bind-Code="metadata.StockCode"
+                                                               @bind-Code:after="OnStockCodeChanged"
+                                                               @bind-Name="stockName"
+                                                               OnStockSelected="OnStockPicked"
+                                                               IsInvalid="@HasFieldError("us-symbol")"
+                                                               InputId="us-symbol"
+                                                               CountryCode="US"
+                                                               IsDisabled="@IsEditMode"
+                                                               Placeholder="Search US securities by ticker, name, or alias" />
+                                            @if (HasFieldError("us-symbol"))
+                                            {
+                                                <div class="invalid-feedback d-block">@fieldError</div>
+                                            }
+                                        </div>
+
                                         <div class="omm-form-grid">
                                             <div class="omm-form-field">
-                                                <label class="omm-form-label" for="us-symbol">Stock Ticker <span class="text-danger">*</span></label>
-                                                 <input id="us-symbol" type="text" class="form-control rounded-3 text-uppercase @(HasFieldError("us-symbol") ? "is-invalid" : "")" maxlength="15"
-                                                       placeholder="e.g. AAPL, NVDA, VOO" @bind="metadata.StockCode" @bind:after="OnStockCodeChanged" />
-                                                 @if (HasFieldError("us-symbol"))
-                                                 {
-                                                     <div class="invalid-feedback d-block">@fieldError</div>
-                                                 }
-                                            </div>
-                                            <div class="omm-form-field">
                                                 <label class="omm-form-label" for="us-exchange">Exchange <span class="text-danger">*</span></label>
-                                                <select id="us-exchange" class="form-select rounded-3" @bind="metadata.Exchange">
-                                                    <option value="NASDAQ">NASDAQ</option>
-                                                    <option value="NYSE">NYSE</option>
-                                                    <option value="AMEX">AMEX</option>
-                                                </select>
+                                                <input id="us-exchange" type="text" class="form-control rounded-3" readonly value="@selectedStockExchange" />
+                                                <div class="omm-form-help">Exchange and currency come from the selected catalogue listing.</div>
                                             </div>
                                         </div>
 
                                         <div class="omm-form-grid">
                                             <div class="omm-form-field">
                                                  <label class="omm-form-label" for="us-shares">Shares Owned <span class="text-danger">*</span></label>
-                                                 <input id="us-shares" type="number" class="form-control rounded-3 @(HasFieldError("us-shares") ? "is-invalid" : "")" min="0" step="0.0001"
+                                                 <input id="us-shares" type="number" class="form-control rounded-3 @(HasFieldError("us-shares") ? "is-invalid" : "")" min="0" step="0.0001" disabled="@OpeningBalanceFieldsDisabled"
                                                        placeholder="e.g. 15.5" @bind="metadata.SharesOwned" />
                                                  @if (HasFieldError("us-shares"))
                                                  {
@@ -499,7 +511,7 @@
                                             <div class="omm-form-field">
                                                 <label class="omm-form-label" for="us-dividend">Dividend Yield (% p.a.)</label>
                                                 <div class="input-group">
-                                                    <input id="us-dividend" type="number" class="form-control rounded-start-3" min="0" max="25" step="0.1"
+                                                    <input id="us-dividend" type="number" class="form-control rounded-start-3" min="0" max="25" step="0.1" disabled="@SecurityFieldsDisabled"
                                                            placeholder="1.50" @bind="metadata.DividendYieldPct" @bind:event="oninput" @bind:after="RecalculateUsStock" />
                                                     <span class="input-group-text rounded-end-3">%</span>
                                                 </div>
@@ -508,18 +520,22 @@
 
                                         <div class="omm-form-grid">
                                             <div class="omm-form-field">
-                                                <label class="omm-form-label" for="us-cost">Total Invested Cost</label>
+                                                <label class="omm-form-label" for="us-cost">Total Invested Cost <span class="text-danger">*</span></label>
                                                 <div class="dc-currency-group">
-                                                    <span class="dc-currency-addon">@currencySymbol</span>
-                                                    <input id="us-cost" type="number" class="form-control" min="0" step="0.01"
+                                                    <span class="dc-currency-addon">@stockCurrencySymbol</span>
+                                                    <input id="us-cost" type="number" class="form-control @(HasFieldError("us-cost") ? "is-invalid" : "")" min="0" step="0.01" disabled="@OpeningBalanceFieldsDisabled"
                                                            placeholder="0.00" @bind="workingMine.PurchaseCost" @bind:event="oninput" @bind:after="RecalculateUsStock" />
                                                 </div>
+                                                @if (HasFieldError("us-cost"))
+                                                {
+                                                    <div class="invalid-feedback d-block">@fieldError</div>
+                                                }
                                             </div>
                                             <div class="omm-form-field">
                                                  <label class="omm-form-label" for="us-val">Current Portfolio Value <span class="text-muted fw-normal">(optional)</span></label>
                                                 <div class="dc-currency-group">
-                                                    <span class="dc-currency-addon">@currencySymbol</span>
-                                                    <input id="us-val" type="number" class="form-control" min="0" step="0.01"
+                                                    <span class="dc-currency-addon">@stockCurrencySymbol</span>
+                                                    <input id="us-val" type="number" class="form-control" min="0" step="0.01" disabled="@SecurityFieldsDisabled"
                                                            placeholder="0.00" @bind="workingMine.CurrentValue" @bind:event="oninput" @bind:after="RecalculateUsStock" />
                                                 </div>
                                             </div>
@@ -1023,7 +1039,7 @@
                                     <div class="p-3 bg-light rounded-3 text-center h-100 mine-review-metric">
                                         <small class="text-muted d-block text-uppercase fw-semibold mine-review-metric-label">@FormatHelper.CurrentValueLabel(workingMine.Type)</small>
                                         <div class="fs-5 fw-bold text-dark mt-1 mine-review-metric-value">
-                                            @(HasCurrentValuation ? FormatHelper.FormatCurrency(workingMine.CurrentValue, currencySymbol) : "Not entered")
+                                            @(HasCurrentValuation ? FormatHelper.FormatCurrency(workingMine.CurrentValue, MineCurrencySymbol) : "Not entered")
                                         </div>
                                         @if (FormatHelper.SourceValueLabel(workingMine) is { } sourceValue)
                                         {
@@ -1034,14 +1050,14 @@
                                 <div class="col-6 col-md-3">
                                     <div class="p-3 bg-light rounded-3 text-center h-100 mine-review-metric">
                                         <small class="text-muted d-block text-uppercase fw-semibold mine-review-metric-label">Cost Basis</small>
-                                        <div class="fs-5 fw-bold text-muted mt-1 mine-review-metric-value">@FormatHelper.FormatCurrency(workingMine.PurchaseCost, currencySymbol)</div>
+                                        <div class="fs-5 fw-bold text-muted mt-1 mine-review-metric-value">@FormatHelper.FormatCurrency(workingMine.PurchaseCost, MineCurrencySymbol)</div>
                                     </div>
                                 </div>
                                 <div class="col-6 col-md-3">
                                     <div class="p-3 bg-light rounded-3 text-center h-100 mine-review-metric">
                                         <small class="text-muted d-block text-uppercase fw-semibold mine-review-metric-label">Unrealized P&amp;L</small>
                                         <div class="fs-5 fw-bold @(HasGrowth ? (workingMine.Growth >= 0 ? "text-success" : "text-danger") : "text-muted") mt-1 mine-review-metric-value">
-                                            @(HasGrowth ? $"{(workingMine.Growth >= 0 ? "+" : "")}{FormatHelper.FormatCurrency(workingMine.Growth, currencySymbol)}" : "Not available")
+                                            @(HasGrowth ? $"{(workingMine.Growth >= 0 ? "+" : "")}{FormatHelper.FormatCurrency(workingMine.Growth, MineCurrencySymbol)}" : "Not available")
                                         </div>
                                     </div>
                                 </div>
@@ -1049,7 +1065,7 @@
                                     <div class="p-3 bg-light rounded-3 text-center h-100 mine-review-metric">
                                         <small class="text-muted d-block text-uppercase fw-semibold mine-review-metric-label">Est. Monthly Income</small>
                                         <div class="fs-5 fw-bold text-success mt-1 mine-review-metric-value">
-                                            @(workingMine.MonthlyIncome > 0 ? FormatHelper.FormatCurrency(workingMine.MonthlyIncome, currencySymbol) : "—")
+                                            @(workingMine.MonthlyIncome > 0 ? FormatHelper.FormatCurrency(workingMine.MonthlyIncome, MineCurrencySymbol) : "—")
                                         </div>
                                     </div>
                                 </div>
@@ -1467,6 +1483,11 @@
     private string? fieldError;
     private string? validationFieldId;
     private string currencySymbol = "RM";
+    private string stockCurrencySymbol = "RM";
+    private string profileCurrencyCode = "MYR";
+    private int? selectedStockId;
+    private string selectedStockCode = string.Empty;
+    private string selectedStockExchange = string.Empty;
     private int step = 1;
     private bool isSaving = false;
 
@@ -1488,7 +1509,12 @@
         var profile = await ProfileService.GetCurrentAsync();
         if (!string.IsNullOrWhiteSpace(profile?.CurrencyCode))
         {
+            profileCurrencyCode = profile.CurrencyCode;
             currencySymbol = FormatHelper.GetCurrencySymbol(profile.CurrencyCode);
+            if (!selectedStockId.HasValue)
+            {
+                stockCurrencySymbol = currencySymbol;
+            }
         }
 
         await LoadDataAsync();
@@ -1499,6 +1525,30 @@
         metadata.StockCode = stock.Code;
         stockName = stock.Name;
         OnStockCodeChanged();
+        selectedStockId = stock.Id > 0 ? stock.Id : null;
+        selectedStockCode = stock.Code;
+        selectedStockExchange = stock.ExchangeCode ?? string.Empty;
+        workingMine.StockId = selectedStockId;
+        workingMine.Currency = stock.Currency;
+        stockCurrencySymbol = FormatHelper.GetCurrencySymbol(stock.Currency);
+        metadata.Exchange = stock.ExchangeCode ?? string.Empty;
+
+        if (!IsEditMode
+            && (IsGenericName(workingMine.Name)
+                || string.Equals(workingMine.Name, "US Tech Portfolio", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(workingMine.Name, metadata.StockCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            workingMine.Name = stock.Name;
+        }
+
+        if (workingMine.Type is MineType.Stocks or MineType.Reit or MineType.Etf)
+        {
+            RecalculateStock();
+        }
+        else
+        {
+            RecalculateUsStock();
+        }
     }
 
     protected override void OnParametersSet()
@@ -1518,6 +1568,7 @@
                 Category = ExistingMine.Category,
                 Type = ExistingMine.Type,
                 Institution = ExistingMine.Institution,
+                StockId = ExistingMine.StockId,
                 Currency = ExistingMine.Currency,
                 CurrentValue = ExistingMine.CurrentValue,
                 PurchaseCost = ExistingMine.PurchaseCost,
@@ -1538,6 +1589,11 @@
                 : new MineMetadata();
 
             currentNavTemp = metadata.NavPerUnit;
+            selectedStockId = workingMine.StockId;
+            selectedStockCode = metadata.StockCode ?? string.Empty;
+            selectedStockExchange = metadata.Exchange ?? string.Empty;
+            stockName = string.Empty;
+            stockCurrencySymbol = FormatHelper.GetCurrencySymbol(workingMine.Currency);
         }
         else
         {
@@ -1546,11 +1602,17 @@
             {
                 Category = defaultCategory,
                 Type = FormatHelper.GetTypesForCategory(defaultCategory)[0],
+                StockId = null,
                 Currency = string.Empty,
                 Status = "active"
             };
             metadata = new MineMetadata();
             currentNavTemp = null;
+            selectedStockId = null;
+            selectedStockCode = string.Empty;
+            selectedStockExchange = string.Empty;
+            stockName = string.Empty;
+            stockCurrencySymbol = currencySymbol;
         }
 
         InitializeForeignCurrencyState();
@@ -1656,8 +1718,7 @@
     {
         workingMine.Category = category;
         var types = FormatHelper.GetTypesForCategory(category);
-        workingMine.Type = types[0];
-        AutoSuggestMineName();
+        SelectType(types[0]);
     }
 
     private void HandleCategoryKeyDown(KeyboardEventArgs e, MineCategory category)
@@ -1670,9 +1731,49 @@
 
     private void SelectType(MineType type)
     {
+        if (!string.Equals(GetListingCountryCode(workingMine.Type), GetListingCountryCode(type), StringComparison.OrdinalIgnoreCase))
+        {
+            ClearSelectedStock();
+        }
+
         workingMine.Type = type;
         AutoSuggestMineName();
     }
+
+    private void ClearSelectedStock()
+    {
+        selectedStockId = null;
+        selectedStockCode = string.Empty;
+        selectedStockExchange = string.Empty;
+        workingMine.StockId = null;
+        workingMine.Currency = profileCurrencyCode;
+        stockCurrencySymbol = currencySymbol;
+        metadata.StockCode = string.Empty;
+        metadata.Exchange = string.Empty;
+        stockName = string.Empty;
+        ResetStockFinancials();
+    }
+
+    private void ResetStockFinancials()
+    {
+        metadata.SharesOwned = null;
+        metadata.PurchasePricePerShare = null;
+        metadata.CurrentSharePrice = null;
+        metadata.DividendYieldPct = null;
+        workingMine.PurchaseCost = 0m;
+        workingMine.CurrentValue = 0m;
+        workingMine.Growth = 0m;
+        workingMine.GrowthPct = 0m;
+        workingMine.MonthlyIncome = 0m;
+        workingMine.Holdings = null;
+    }
+
+    private static string? GetListingCountryCode(MineType type) => type switch
+    {
+        MineType.StocksUs => "US",
+        MineType.Stocks or MineType.Reit or MineType.Etf => "MY",
+        _ => null
+    };
 
     private void AutoSuggestMineName()
     {
@@ -1821,6 +1922,22 @@
 
     private void OnStockCodeChanged()
     {
+        if (!string.Equals(metadata.StockCode, selectedStockCode, StringComparison.OrdinalIgnoreCase))
+        {
+            if (selectedStockId.HasValue)
+            {
+                ResetStockFinancials();
+                metadata.Exchange = string.Empty;
+            }
+
+            selectedStockId = null;
+            selectedStockCode = string.Empty;
+            selectedStockExchange = string.Empty;
+            workingMine.StockId = null;
+            workingMine.Currency = profileCurrencyCode;
+            stockCurrencySymbol = currencySymbol;
+        }
+
         if (!IsEditMode && !string.IsNullOrWhiteSpace(metadata.StockCode))
         {
             workingMine.Name = metadata.StockCode.ToUpperInvariant();
@@ -2019,6 +2136,12 @@
 
     private bool HasGrowth => HasCurrentValuation && workingMine.PurchaseCost > 0;
 
+    private bool SecurityFieldsDisabled => !IsEditMode && !selectedStockId.HasValue;
+
+    private bool OpeningBalanceFieldsDisabled => SecurityFieldsDisabled || (IsEditMode && workingMine.StockId.HasValue);
+
+    private string MineCurrencySymbol => GetListingCountryCode(workingMine.Type) is null ? currencySymbol : stockCurrencySymbol;
+
     private void GoNext()
     {
         ClearValidation();
@@ -2097,10 +2220,14 @@
                 return SetValidationError("fund-name", "Enter the fund name or code.");
             case MineType.UnitTrustGeneral when (metadata.UnitsHeld ?? 0) <= 0:
                 return SetValidationError("fund-units", "Enter units held greater than zero.");
+            case MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf when !IsEditMode && workingMine.StockId is not > 0:
+                return SetValidationError(workingMine.Type == MineType.StocksUs ? "us-symbol" : "stock-code", "Select an active listing from the catalogue.");
             case MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf when string.IsNullOrWhiteSpace(metadata.StockCode):
                 return SetValidationError(workingMine.Type == MineType.StocksUs ? "us-symbol" : "stock-code", "Enter a stock or fund code.");
             case MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf when (metadata.SharesOwned ?? 0) <= 0:
                 return SetValidationError(workingMine.Type == MineType.StocksUs ? "us-shares" : "stock-shares", "Enter shares owned greater than zero.");
+            case MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf when !IsEditMode && workingMine.PurchaseCost <= 0m:
+                return SetValidationError(workingMine.Type == MineType.StocksUs ? "us-cost" : "stock-cost", "Enter a positive purchase cost to record the opening balance.");
             case MineType.PropertyResidential or MineType.PropertyCommercial when string.IsNullOrWhiteSpace(metadata.Address):
                 return SetValidationError("prop-address", "Enter the property address or unit.");
             case MineType.PropertyResidential or MineType.PropertyCommercial when string.IsNullOrWhiteSpace(metadata.PropertyType):

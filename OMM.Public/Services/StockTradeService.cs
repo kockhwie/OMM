@@ -136,6 +136,15 @@ public sealed class StockTradeService(
         CancellationToken cancellationToken = default)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await RecordTradeAsync(db, userId, input, cancellationToken);
+    }
+
+    internal async Task<StockTradeRecordResult> RecordTradeAsync(
+        ApplicationDbContext db,
+        string userId,
+        RecordStockTradeInput input,
+        CancellationToken cancellationToken = default)
+    {
         var trade = await BuildAndStageTradeAsync(db, userId, input, excludedTradeIdForPositionCheck: null, replacesTradeId: null, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         var summary = await CalculateSummaryInternalAsync(db, userId, trade.StockId, trade.MineId, cancellationToken);

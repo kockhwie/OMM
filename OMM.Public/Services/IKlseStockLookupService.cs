@@ -8,7 +8,7 @@ namespace OMM.Public.Services;
 
 public interface IKlseStockLookupService
 {
-    /// <summary>Returns the full KLSE code/name list. Implementations should cache it —
+    /// <summary>Returns active catalogue listings across supported markets. Implementations should cache it —
     /// this gets called once per StockAutosuggest instance, and the list rarely changes
     /// within a session.</summary>
     Task<IReadOnlyList<KlseStock>> GetAllAsync();
@@ -18,7 +18,7 @@ public interface IKlseStockLookupService
 }
 
 /// <summary>
-/// Default implementation: reads the active stock lookup fields from PostgreSQL once
+/// Default implementation: reads active multi-market stock lookup fields from PostgreSQL once
 /// and caches them in memory. The UI contract remains independent of the data provider.
 /// </summary>
 public sealed class KlseStockLookupService(
@@ -88,6 +88,7 @@ public sealed class KlseStockLookupService(
                    s."StockCode" AS "Code",
                    s."ShortName_EN" AS "Name",
                    s."Currency" AS "Currency",
+                   s."CurrentPrice" AS "CurrentPrice",
                    m."MarketName_EN" AS "Market",
                    e."ExchangeCode" AS "ExchangeCode",
                    c."CountryCode" AS "CountryCode",
@@ -102,13 +103,19 @@ public sealed class KlseStockLookupService(
              AND a."IsDeleted" = FALSE
             WHERE s."IsDeleted" = FALSE
               AND s."IsActive" = TRUE
-            GROUP BY s."Id", s."StockCode", s."ShortName_EN", s."Currency", m."MarketName_EN", e."ExchangeCode", c."CountryCode"
+              AND m."IsDeleted" = FALSE
+              AND m."IsActive" = TRUE
+              AND e."IsDeleted" = FALSE
+              AND e."IsActive" = TRUE
+              AND c."IsDeleted" = FALSE
+              AND c."IsActive" = TRUE
+            GROUP BY s."Id", s."StockCode", s."ShortName_EN", s."Currency", s."CurrentPrice", m."MarketName_EN", e."ExchangeCode", c."CountryCode"
             ORDER BY s."StockCode";
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync();
         var stocks = await connection.QueryAsync<KlseStock>(sql);
-        return stocks.ToList();
+        return [.. stocks];
     }
 
     private async Task<List<KlseStock>> LoadFromJsonAsync()

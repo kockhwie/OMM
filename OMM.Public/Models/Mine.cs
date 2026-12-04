@@ -160,6 +160,7 @@ public class Mine
     public MineCategory Category { get; set; }
     public MineType Type { get; set; }
     public string? Institution { get; set; }
+    public int? StockId { get; set; }
     public string Currency { get; set; } = "MYR";
     public decimal CurrentValue { get; set; }
     public decimal PurchaseCost { get; set; }

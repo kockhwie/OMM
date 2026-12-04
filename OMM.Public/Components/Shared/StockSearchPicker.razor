@@ -9,11 +9,12 @@
         <input id="@InputId" type="text" autocomplete="off" class="form-control @(IsInvalid ? "is-invalid" : "")"
                placeholder="@Placeholder"
                value="@searchText"
+               disabled="@IsDisabled"
                @oninput="@(e => OnInput(e.Value?.ToString()))"
                @onfocus="OnFocus"
                @onkeydown="OnKeyDown"
                @onfocusout="OnFocusOut" />
-        @if (HasSelection)
+        @if (HasSelection && !IsDisabled)
         {
             <button type="button" class="btn-clear btn btn-sm text-muted p-0"
                     @onmousedown:preventDefault="true" @onmousedown="Clear" aria-label="Clear selected stock">
@@ -40,10 +41,13 @@
                             @onmousedown="@(() => Select(s))">
                         <span class="stk-suggest-code">@s.Code</span>
                         <span class="stk-suggest-name">@s.Name</span>
-                        @if (!string.IsNullOrWhiteSpace(s.ExchangeCode) || !string.IsNullOrWhiteSpace(s.Currency))
+                        @if (!string.IsNullOrWhiteSpace(s.CountryCode)
+                            || !string.IsNullOrWhiteSpace(s.ExchangeCode)
+                            || !string.IsNullOrWhiteSpace(s.Market)
+                            || !string.IsNullOrWhiteSpace(s.Currency))
                         {
                             <span class="ms-auto badge bg-light text-dark border fw-normal">
-                                @(string.Join(" · ", new[] { s.ExchangeCode, s.Currency }.Where(v => !string.IsNullOrWhiteSpace(v))))
+                                @(string.Join(" · ", new[] { s.CountryCode, s.ExchangeCode, s.Market, s.Currency }.Where(v => !string.IsNullOrWhiteSpace(v))))
                             </span>
                         }
                     </button>
@@ -64,9 +68,11 @@
     /// use this later to auto-populate Current Share Price, sector, etc.</summary>
     [Parameter] public EventCallback<KlseStock> OnStockSelected { get; set; }
 
-    [Parameter] public string Placeholder { get; set; } = "Search by stock code or name, e.g. 1155 or Maybank";
+    [Parameter] public string Placeholder { get; set; } = "Search by ticker, code, name, or alias";
+    [Parameter] public string? CountryCode { get; set; }
     [Parameter] public bool IsInvalid { get; set; }
     [Parameter] public string? InputId { get; set; }
+    [Parameter] public bool IsDisabled { get; set; }
 
     private List<KlseStock> allStocks = [];
     private List<KlseStock> filtered = [];
@@ -127,9 +133,11 @@
         }
 
         filtered = allStocks
-            .Where(s => s.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
-                     || s.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                     || s.SearchAliases.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Where(s => (string.IsNullOrWhiteSpace(CountryCode)
+                         || string.Equals(s.CountryCode, CountryCode, StringComparison.OrdinalIgnoreCase))
+                     && (s.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
+                         || s.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                         || s.SearchAliases.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .Take(8)
             .ToList();
 

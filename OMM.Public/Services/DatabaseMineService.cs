@@ -1,15 +1,18 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using OMM.Public.Data;
 using OMM.Public.Data.Entities;
 using OMM.Public.Models;
 using OMM.Public.Validation;
+using OMM.Shared.Models.Finance;
 
 namespace OMM.Public.Services;
 
 public sealed class DatabaseMineService(
     IMineRepository repository,
     IDbContextFactory<ApplicationDbContext> dbContextFactory,
-    IMinerProfileService profileService) 
+    IMinerProfileService profileService,
+    StockTradeService? stockTradeService = null)
 {
     public async Task<List<Mine>> GetMinesAsync(CancellationToken cancellationToken = default)
     {
@@ -45,6 +48,12 @@ public sealed class DatabaseMineService(
             throw new InvalidOperationException("Choose a base currency in Settings before adding a Mine.");
         }
 
+        var requiresCatalogueStock = IsCatalogueSecurityType(mine.Type);
+        if (requiresCatalogueStock != mine.StockId.HasValue)
+        {
+            throw new ArgumentException("Select an active catalogue security for this stock holding.", nameof(mine));
+        }
+
         var currencyCode = string.IsNullOrWhiteSpace(mine.Currency) ? profile.CurrencyCode : mine.Currency;
         if (string.IsNullOrWhiteSpace(currencyCode))
         {
@@ -52,13 +61,52 @@ public sealed class DatabaseMineService(
         }
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        if (mine.StockId is int stockId)
+        {
+            var selectedStock = await db.Stocks
+                .AsNoTracking()
+                .Where(stock => stock.Id == stockId
+                    && stock.IsActive && !stock.IsDeleted
+                    && stock.Market.IsActive && !stock.Market.IsDeleted
+                    && stock.Market.Exchange.IsActive && !stock.Market.Exchange.IsDeleted
+                    && stock.Market.Exchange.Country.IsActive && !stock.Market.Exchange.Country.IsDeleted)
+                .Select(stock => new
+                {
+                    stock.StockCode,
+                    stock.Currency,
+                    stock.Market.Exchange.Country.CountryCode
+                })
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new ArgumentException("The selected catalogue security is no longer available.", nameof(mine));
+
+            var expectedCountryCode = mine.Type == MineType.StocksUs ? "US" : "MY";
+            if (!string.Equals(selectedStock.CountryCode, expectedCountryCode, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("The selected security does not belong to the market for this asset type.", nameof(mine));
+            }
+
+            if (!string.Equals(mine.Metadata?.StockCode?.Trim(), selectedStock.StockCode, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("The selected security code does not match the catalogue listing.", nameof(mine));
+            }
+
+            if (!string.IsNullOrWhiteSpace(mine.Currency)
+                && !string.Equals(mine.Currency, selectedStock.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("The holding currency must match the selected security's listing currency.", nameof(mine));
+            }
+
+            currencyCode = selectedStock.Currency;
+            if (mine.Metadata?.SharesOwned is not > 0 || mine.PurchaseCost <= 0m)
+            {
+                throw new ArgumentException("A positive share quantity and purchase cost are required to record the opening balance.", nameof(mine));
+            }
+        }
+
         var currency = await db.Currencies.SingleOrDefaultAsync(
             item => item.Code == currencyCode && item.IsActive,
-            cancellationToken);
-        if (currency is null)
-        {
-            throw new ArgumentException("The selected currency is not available.", nameof(mine));
-        }
+            cancellationToken)
+            ?? throw new ArgumentException("The selected currency is not available.", nameof(mine));
 
         int? institutionId = null;
         if (!string.IsNullOrWhiteSpace(mine.Institution))
@@ -66,11 +114,8 @@ public sealed class DatabaseMineService(
             institutionId = await db.Institutions
                 .Where(item => item.IsActive && item.InstitutionName_EN == mine.Institution)
                 .Select(item => (int?)item.Id)
-                .SingleOrDefaultAsync(cancellationToken);
-            if (institutionId is null)
-            {
-                throw new ArgumentException("The selected institution is not available.", nameof(mine));
-            }
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new ArgumentException("The selected institution is not available.", nameof(mine));
         }
 
         var purchaseCost = mine.PurchaseCost;
@@ -78,7 +123,7 @@ public sealed class DatabaseMineService(
         var growthPct = purchaseCost > 0 ? Math.Round(growth / purchaseCost * 100m, 4) : 0m;
         Guid? linkedBurdenGuid = Guid.TryParse(mine.LinkedBurdenId, out var parsedBurden) ? parsedBurden : null;
 
-        var addedEntity = await repository.AddMineAsync(new MineEntity
+        var mineEntity = new MineEntity
         {
             UserId = string.Empty,
             Name = mine.Name.Trim(),
@@ -96,7 +141,68 @@ public sealed class DatabaseMineService(
             LinkedBurdenId = linkedBurdenGuid,
             Status = string.IsNullOrWhiteSpace(mine.Status) ? "active" : mine.Status,
             UpdatedOn = DateOnly.FromDateTime(DateTime.UtcNow)
-        }, cancellationToken);
+        };
+
+        MineEntity addedEntity;
+        if (mine.StockId is int selectedStockId)
+        {
+            if (stockTradeService is null)
+            {
+                throw new InvalidOperationException("Stock trade recording is not available.");
+            }
+
+            var userId = profile.UserId;
+            var now = DateTimeOffset.UtcNow;
+            mineEntity.Id = Guid.NewGuid();
+            mineEntity.UserId = userId;
+            mineEntity.CreatedAt = now;
+            mineEntity.IsDeleted = false;
+
+            var quantity = mine.Metadata!.SharesOwned!.Value;
+            var unitPrice = decimal.Round(mine.PurchaseCost / quantity, 6, MidpointRounding.AwayFromZero);
+            mineEntity.Positions.Add(new MinePositionEntity
+            {
+                Id = Guid.NewGuid(),
+                UserId = userId,
+                MineId = mineEntity.Id,
+                Label = mine.Name.Trim(),
+                PositionType = PositionType.StockLot,
+                Quantity = quantity.ToString(CultureInfo.InvariantCulture),
+                PurchasePrice = unitPrice,
+                StockId = selectedStockId,
+                CreatedAt = now,
+                IsDeleted = false
+            });
+
+            var tradeDate = DateOnly.FromDateTime(DateTime.Today);
+            var fxQuote = await stockTradeService.GetFxQuoteAsync(currencyCode, profile.CurrencyCode, tradeDate, cancellationToken);
+            var fxSnapshot = new StockTradeFxSnapshotInput(
+                profile.CurrencyCode,
+                fxQuote?.Rate,
+                fxQuote?.RateDate,
+                fxQuote?.SourceKind,
+                fxQuote?.SourceReference);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            db.Mines.Add(mineEntity);
+            await db.SaveChangesAsync(cancellationToken);
+            await stockTradeService.RecordTradeAsync(db, userId, new RecordStockTradeInput(
+                mineEntity.Id,
+                selectedStockId,
+                StockTradeEntryType.OpeningBalance,
+                tradeDate,
+                quantity,
+                unitPrice,
+                currencyCode,
+                new TradeFeeSnapshotInput(TradeFeeEntryMode.None),
+                FxSnapshot: fxSnapshot,
+                Notes: "Opening balance recorded when adding this Mine."), cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            addedEntity = mineEntity;
+        }
+        else
+        {
+            addedEntity = await repository.AddMineAsync(mineEntity, cancellationToken);
+        }
 
         if (mine.Type == MineType.ForeignCurrency && mine.ForeignCurrencyTransactions is { Count: > 0 })
         {
@@ -124,6 +230,27 @@ public sealed class DatabaseMineService(
         if (existingEntity is null)
         {
             return false;
+        }
+
+        var existingStockPosition = existingEntity.Positions.FirstOrDefault(position => position.StockId.HasValue);
+        if (existingStockPosition?.StockId != mine.StockId)
+        {
+            throw new InvalidOperationException("A catalogue security cannot be linked or changed while editing an existing Mine.");
+        }
+
+        if (existingStockPosition is not null)
+        {
+            if (mine.Type != existingEntity.Type)
+            {
+                throw new InvalidOperationException("The asset type of a ledger-backed security cannot be changed.");
+            }
+
+            if (!decimal.TryParse(existingStockPosition.Quantity, NumberStyles.Number, CultureInfo.InvariantCulture, out var existingQuantity)
+                || mine.Metadata?.SharesOwned != existingQuantity
+                || mine.PurchaseCost != existingEntity.PurchaseCost)
+            {
+                throw new InvalidOperationException("Share quantity and cost basis are recorded in the trade ledger and cannot be changed here.");
+            }
         }
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -289,6 +416,9 @@ public sealed class DatabaseMineService(
         };
     }
 
+    private static bool IsCatalogueSecurityType(MineType type) =>
+        type is MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf;
+
     private static Mine MapMine(MineEntity entity) => new()
     {
         Id = entity.Id.ToString(),
@@ -296,6 +426,7 @@ public sealed class DatabaseMineService(
         Category = entity.Category,
         Type = entity.Type,
         Institution = entity.Institution?.InstitutionName_EN,
+        StockId = entity.Positions.FirstOrDefault(position => position.StockId.HasValue)?.StockId,
         Currency = entity.Currency?.Code ?? string.Empty,
         CurrentValue = entity.CurrentValue,
         PurchaseCost = entity.PurchaseCost,

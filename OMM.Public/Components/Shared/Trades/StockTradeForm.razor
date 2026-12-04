@@ -190,6 +190,41 @@
             </div>
         }
 
+        @if (entryType != StockTradeEntryType.OpeningBalance && availableBrokerPlans.Count > 0)
+        {
+            <div class="omm-form-grid mb-3">
+                <div class="omm-form-field">
+                    <label class="omm-form-label" for="trade-broker-plan">Broker fee plan <span class="text-muted fw-normal">(optional)</span></label>
+                    <select id="trade-broker-plan" class="form-select" value="@brokerProfileCode" @onchange="OnBrokerPlanChangedAsync">
+                        <option value="">Market defaults only</option>
+                        @foreach (var plan in availableBrokerPlans)
+                        {
+                            <option value="@plan.ProfileCode">@plan.DisplayName</option>
+                        }
+                    </select>
+                    <div class="omm-form-help">Choose a plan to include its Admin fee defaults in the estimate.</div>
+                </div>
+                @if (SelectedBrokerPlan?.AvailableRoutes is { Count: > 1 } routes)
+                {
+                    <div class="omm-form-field">
+                        <label class="omm-form-label" for="trade-broker-route">Execution route <span class="text-danger">*</span></label>
+                        <select id="trade-broker-route" class="form-select" value="@routeCode" @onchange="OnBrokerRouteChangedAsync">
+                            <option value="">Select a route</option>
+                            @foreach (var route in routes)
+                            {
+                                <option value="@route.RouteCode">@route.Label</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(brokerPlanNotice))
+        {
+            <div class="alert alert-light border py-2 small mb-3" role="status">@brokerPlanNotice</div>
+        }
+
         <div class="d-flex flex-wrap gap-2 mb-3">
             @if (hasConfiguredSchedule && entryType != StockTradeEntryType.OpeningBalance)
             {
@@ -225,7 +260,9 @@
                 <div class="small">@feeEstimateError Manual fee entry remains available below.</div>
             </div>
         }
-        else if (!hasConfiguredSchedule && entryType != StockTradeEntryType.OpeningBalance)
+        else if (!hasConfiguredSchedule
+            && entryType != StockTradeEntryType.OpeningBalance
+            && !(SelectedBrokerPlan?.AvailableRoutes is { Count: > 1 } && string.IsNullOrWhiteSpace(routeCode)))
         {
             <div class="alert alert-light border rounded-3 mb-3">
                 <div class="mb-1">
@@ -471,6 +508,8 @@
     private decimal? quantity;
     private decimal? unitPrice;
     private string? brokerName;
+    private string? brokerProfileCode;
+    private string? routeCode;
     private string? notes;
 
     private TradeFeeEntryMode feeMode = TradeFeeEntryMode.ManualTotal;
@@ -479,6 +518,8 @@
     private ResolvedTradeCostEstimate? currentEstimate;
     private bool hasConfiguredSchedule;
     private string? feeEstimateError;
+    private string? brokerPlanNotice;
+    private List<BrokerPlanDefinition> availableBrokerPlans = [];
 
     private decimal? appliedFxRate;
     private DateOnly fxRateDate = DateOnly.FromDateTime(DateTime.Today);
@@ -507,6 +548,9 @@
 
     private decimal GrossTradeValue =>
         decimal.Round((quantity ?? 0m) * (unitPrice ?? 0m), 4, MidpointRounding.AwayFromZero);
+
+    private BrokerPlanDefinition? SelectedBrokerPlan => availableBrokerPlans.FirstOrDefault(plan =>
+        string.Equals(plan.ProfileCode, brokerProfileCode, StringComparison.OrdinalIgnoreCase));
 
     private decimal EffectiveTotalFee => feeMode switch
     {
@@ -537,6 +581,7 @@
             ? null
             : profile.CurrencyCode.Trim().ToUpperInvariant();
 
+        await RefreshAvailableBrokerPlansAsync();
         await RefreshEstimateAsync();
         await RefreshFxQuoteAsync();
     }
@@ -552,6 +597,7 @@
         fxRateManuallyEdited = false;
         fxRateDate = tradeDate;
         ClearValidation();
+        await RefreshAvailableBrokerPlansAsync();
         await RefreshEstimateAsync();
         await RefreshFxQuoteAsync();
     }
@@ -562,8 +608,12 @@
         if (type == StockTradeEntryType.OpeningBalance)
         {
             feeMode = TradeFeeEntryMode.None;
+            brokerProfileCode = null;
+            routeCode = null;
+            brokerPlanNotice = null;
         }
 
+        await RefreshAvailableBrokerPlansAsync();
         await RefreshEstimateAsync();
     }
 
@@ -574,6 +624,7 @@
             tradeDate = parsed;
             fxRateDate = parsed;
             fxRateManuallyEdited = false;
+            await RefreshAvailableBrokerPlansAsync();
             await RefreshEstimateAsync();
             await RefreshFxQuoteAsync();
         }
@@ -669,6 +720,16 @@
             return;
         }
 
+        if (SelectedBrokerPlan?.AvailableRoutes is { Count: > 1 }
+            && string.IsNullOrWhiteSpace(routeCode))
+        {
+            currentEstimate = null;
+            hasConfiguredSchedule = false;
+            feeEstimateError = null;
+            brokerPlanNotice = "Select an execution route to include this plan in the fee estimate.";
+            return;
+        }
+
         var side = entryType == StockTradeEntryType.Sell ? TradeSide.Sell : TradeSide.Buy;
         try
         {
@@ -678,7 +739,9 @@
                 tradeDate,
                 Math.Max(0m, quantity ?? 0m),
                 Math.Max(0m, unitPrice ?? 0m),
-                nativeCurrencyCode));
+                nativeCurrencyCode,
+                BrokerProfileCode: brokerProfileCode,
+                RouteCode: routeCode));
 
             currentEstimate = estimate;
             hasConfiguredSchedule = estimate.HasConfiguredSchedule;
@@ -713,6 +776,99 @@
             }
             feeEstimateError = ex.Message;
         }
+    }
+
+    private async Task RefreshAvailableBrokerPlansAsync()
+    {
+        var previousPlan = SelectedBrokerPlan;
+        var previousProfileCode = brokerProfileCode;
+        var previousRouteCode = routeCode;
+        var input = new StockTradeEstimateInput(
+            selectedStockId,
+            entryType == StockTradeEntryType.Sell ? TradeSide.Sell : TradeSide.Buy,
+            tradeDate,
+            Math.Max(0m, quantity ?? 0m),
+            Math.Max(0m, unitPrice ?? 0m),
+            nativeCurrencyCode);
+
+        availableBrokerPlans = (await TradeService.GetAvailableBrokerPlansAsync(input)).ToList();
+        var selectedPlan = availableBrokerPlans.FirstOrDefault(plan =>
+            string.Equals(plan.ProfileCode, previousProfileCode, StringComparison.OrdinalIgnoreCase));
+
+        if (selectedPlan is null && !string.IsNullOrWhiteSpace(previousProfileCode))
+        {
+            brokerProfileCode = null;
+            routeCode = null;
+            if (previousPlan is not null
+                && string.Equals(brokerName, previousPlan.DisplayName, StringComparison.Ordinal))
+            {
+                brokerName = null;
+            }
+
+            brokerPlanNotice = "The selected broker plan is not active for this security and trade date. Market defaults are shown instead.";
+            return;
+        }
+
+        if (selectedPlan is null)
+        {
+            routeCode = null;
+            brokerPlanNotice = null;
+            return;
+        }
+
+        brokerProfileCode = selectedPlan.ProfileCode;
+        var routes = selectedPlan.AvailableRoutes ?? [];
+        var selectedRoute = routes.FirstOrDefault(route =>
+            string.Equals(route.RouteCode, previousRouteCode, StringComparison.OrdinalIgnoreCase));
+        if (routes.Count == 1)
+        {
+            routeCode = routes[0].RouteCode;
+        }
+        else if (selectedRoute is not null)
+        {
+            routeCode = selectedRoute.RouteCode;
+        }
+        else
+        {
+            routeCode = null;
+            if (!string.IsNullOrWhiteSpace(previousRouteCode))
+            {
+                brokerPlanNotice = "The selected route is not available for this security and trade date. Choose another route.";
+                return;
+            }
+        }
+
+        brokerPlanNotice = null;
+    }
+
+    private async Task OnBrokerPlanChangedAsync(ChangeEventArgs e)
+    {
+        var previousPlan = SelectedBrokerPlan;
+        var previousBrokerNameIsPlan = previousPlan is not null
+            && string.Equals(brokerName, previousPlan.DisplayName, StringComparison.Ordinal);
+        brokerProfileCode = e.Value?.ToString();
+        var selectedPlan = SelectedBrokerPlan;
+        routeCode = selectedPlan?.AvailableRoutes is { Count: 1 } routes ? routes[0].RouteCode : null;
+
+        if (previousBrokerNameIsPlan)
+        {
+            brokerName = null;
+        }
+
+        if (selectedPlan is not null && string.IsNullOrWhiteSpace(brokerName))
+        {
+            brokerName = selectedPlan.DisplayName;
+        }
+
+        brokerPlanNotice = null;
+        await RefreshEstimateAsync();
+    }
+
+    private async Task OnBrokerRouteChangedAsync(ChangeEventArgs e)
+    {
+        routeCode = e.Value?.ToString();
+        brokerPlanNotice = null;
+        await RefreshEstimateAsync();
     }
 
     private async Task SaveAsync()
@@ -752,6 +908,14 @@
         if (feeMode == TradeFeeEntryMode.ManualTotal && manualTotalFee is < 0m)
         {
             SetFieldError("manual-fee", "Total fees cannot be negative.");
+            return;
+        }
+
+        if (feeMode is TradeFeeEntryMode.Estimated or TradeFeeEntryMode.AdjustedLines
+            && SelectedBrokerPlan?.AvailableRoutes is { Count: > 1 }
+            && string.IsNullOrWhiteSpace(routeCode))
+        {
+            submitError = "Select an execution route before using this broker plan for the fee estimate.";
             return;
         }
 
@@ -806,7 +970,9 @@
                     unitPrice.Value,
                     nativeCurrencyCode,
                     feeInput,
+                    BrokerProfileCode: brokerProfileCode,
                     BrokerProfileName: brokerName,
+                    RouteCode: routeCode,
                     FxSnapshot: fxInput,
                     Notes: notes));
 

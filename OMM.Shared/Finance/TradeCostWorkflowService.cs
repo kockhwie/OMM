@@ -20,7 +20,16 @@ public sealed class TradeCostWorkflowService(ITradeCostScheduleSource scheduleSo
         return ResolveEstimate(query, catalog);
     }
 
-    public ResolvedTradeCostEstimate ResolveEstimate(
+    public async Task<IReadOnlyList<BrokerPlanDefinition>> GetAvailableBrokerPlansAsync(
+        TradeScheduleQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var catalog = await scheduleSource.GetScheduleCatalogAsync(query, cancellationToken);
+        return ResolveAvailableBrokerPlans(query, NormalizeCurrency(query.CurrencyCode), catalog.BrokerPlans);
+    }
+
+    public static ResolvedTradeCostEstimate ResolveEstimate(
         TradeScheduleQuery query,
         TradeCostScheduleCatalog catalog)
     {
@@ -158,7 +167,7 @@ public sealed class TradeCostWorkflowService(ITradeCostScheduleSource scheduleSo
         };
     }
 
-    public MaterializedTradeSnapshot MaterializeSnapshot(
+    public static MaterializedTradeSnapshot MaterializeSnapshot(
         StockTradeEntryType entryType,
         decimal quantity,
         decimal unitPrice,
@@ -300,7 +309,7 @@ public sealed class TradeCostWorkflowService(ITradeCostScheduleSource scheduleSo
                 break;
 
             default:
-                throw new ArgumentOutOfRangeException(nameof(feeInput.Mode), feeInput.Mode, "Unsupported fee entry mode.");
+                throw new ArgumentOutOfRangeException(nameof(feeInput), feeInput.Mode, "Unsupported fee entry mode.");
         }
 
         decimal netTradeAmount;
@@ -333,27 +342,29 @@ public sealed class TradeCostWorkflowService(ITradeCostScheduleSource scheduleSo
         string currencyCode,
         IReadOnlyList<MarketFeeRuleDefinition> marketRules)
     {
-        return marketRules
-            .Where(r => r.IsActive
-                && r.EffectiveFrom <= query.TradeDate
-                && (!r.EffectiveTo.HasValue || r.EffectiveTo.Value >= query.TradeDate)
-                && string.Equals(r.CurrencyCode, currencyCode, StringComparison.OrdinalIgnoreCase)
-                && (!r.CountryId.HasValue || r.CountryId == query.CountryId)
-                && (!r.ExchangeId.HasValue || r.ExchangeId == query.ExchangeId)
-                && (!r.MarketId.HasValue || r.MarketId == query.MarketId)
-                && (string.IsNullOrWhiteSpace(r.SecurityType)
-                    || string.Equals(r.SecurityType, query.SecurityType, StringComparison.OrdinalIgnoreCase)))
-            .GroupBy(r => r.RuleCode, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g
-                .OrderByDescending(r =>
-                    (r.MarketId.HasValue ? 4 : 0)
-                    + (r.ExchangeId.HasValue ? 2 : 0)
-                    + (r.CountryId.HasValue ? 1 : 0)
-                    + (!string.IsNullOrWhiteSpace(r.SecurityType) ? 1 : 0))
-                .ThenByDescending(r => r.EffectiveFrom)
-                .First())
-            .OrderBy(r => r.SortOrder)
-            .ToList();
+        return
+        [
+            .. marketRules
+                .Where(r => r.IsActive
+                    && r.EffectiveFrom <= query.TradeDate
+                    && (!r.EffectiveTo.HasValue || r.EffectiveTo.Value >= query.TradeDate)
+                    && string.Equals(r.CurrencyCode, currencyCode, StringComparison.OrdinalIgnoreCase)
+                    && (!r.CountryId.HasValue || r.CountryId == query.CountryId)
+                    && (!r.ExchangeId.HasValue || r.ExchangeId == query.ExchangeId)
+                    && (!r.MarketId.HasValue || r.MarketId == query.MarketId)
+                    && (string.IsNullOrWhiteSpace(r.SecurityType)
+                        || string.Equals(r.SecurityType, query.SecurityType, StringComparison.OrdinalIgnoreCase)))
+                .GroupBy(r => r.RuleCode, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g
+                    .OrderByDescending(r =>
+                        (r.MarketId.HasValue ? 4 : 0)
+                        + (r.ExchangeId.HasValue ? 2 : 0)
+                        + (r.CountryId.HasValue ? 1 : 0)
+                        + (!string.IsNullOrWhiteSpace(r.SecurityType) ? 1 : 0))
+                    .ThenByDescending(r => r.EffectiveFrom)
+                    .First())
+                .OrderBy(r => r.SortOrder)
+        ];
     }
 
     private static (BrokerPlanDefinition? Plan, BrokerPlanRouteOption? Route) ResolveBrokerPlan(
@@ -361,22 +372,17 @@ public sealed class TradeCostWorkflowService(ITradeCostScheduleSource scheduleSo
         string currencyCode,
         IReadOnlyList<BrokerPlanDefinition> brokerPlans)
     {
+        var applicablePlans = ResolveAvailableBrokerPlans(query, currencyCode, brokerPlans);
         if (string.IsNullOrWhiteSpace(query.BrokerProfileCode))
         {
             return (null, null);
         }
 
-        var plan = brokerPlans
-            .Where(p => p.IsActive
-                && string.Equals(p.ProfileCode, query.BrokerProfileCode.Trim(), StringComparison.OrdinalIgnoreCase)
-                && p.EffectiveFrom <= query.TradeDate
-                && (!p.EffectiveTo.HasValue || p.EffectiveTo.Value >= query.TradeDate)
-                && string.Equals(p.CurrencyCode, currencyCode, StringComparison.OrdinalIgnoreCase)
-                && (!p.CountryId.HasValue || p.CountryId == query.CountryId)
-                && (!p.ExchangeId.HasValue || p.ExchangeId == query.ExchangeId)
-                && (!p.MarketId.HasValue || p.MarketId == query.MarketId))
-            .OrderByDescending(p => p.EffectiveFrom)
-            .FirstOrDefault()
+        var plan = applicablePlans
+            .FirstOrDefault(p => string.Equals(
+                p.ProfileCode,
+                query.BrokerProfileCode.Trim(),
+                StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException(
                 $"Broker plan '{query.BrokerProfileCode}' is not configured or active for {currencyCode} on {query.TradeDate:yyyy-MM-dd}.",
                 nameof(query));
@@ -407,6 +413,26 @@ public sealed class TradeCostWorkflowService(ITradeCostScheduleSource scheduleSo
 
         return (plan, matchedRoute);
     }
+
+    private static BrokerPlanDefinition[] ResolveAvailableBrokerPlans(
+        TradeScheduleQuery query,
+        string currencyCode,
+        IReadOnlyList<BrokerPlanDefinition> brokerPlans) =>
+        [
+            .. brokerPlans
+                .Where(p => p.IsActive
+                    && p.EffectiveFrom <= query.TradeDate
+                    && (!p.EffectiveTo.HasValue || p.EffectiveTo.Value >= query.TradeDate)
+                    && string.Equals(p.CurrencyCode, currencyCode, StringComparison.OrdinalIgnoreCase)
+                    && (!p.CountryId.HasValue || p.CountryId == query.CountryId)
+                    && (!p.ExchangeId.HasValue || p.ExchangeId == query.ExchangeId)
+                    && (!p.MarketId.HasValue || p.MarketId == query.MarketId))
+                .GroupBy(p => p.ProfileCode, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g
+                    .OrderByDescending(p => p.EffectiveFrom)
+                    .First())
+                .OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+        ];
 
     private static bool MatchesPlanRule(
         BrokerPlanFeeRuleDefinition rule,

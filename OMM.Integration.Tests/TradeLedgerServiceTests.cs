@@ -18,10 +18,9 @@ public sealed class TradeLedgerServiceTests
     public void ResolveEstimate_models_bursa_market_charges_and_hlebroking_value_and_flexi_routes()
     {
         var catalog = CreateBursaSampleCatalog();
-        var workflow = new TradeCostWorkflowService(new InMemoryTradeCostScheduleSource(catalog));
 
         // HLeBroking Value Trade: 0.08% (min RM8) + Clearing 0.03% + Stamp RM1.50/RM1000 + SST 8% of brokerage
-        var valueEstimate = workflow.ResolveEstimate(
+        var valueEstimate = TradeCostWorkflowService.ResolveEstimate(
             new TradeScheduleQuery(
                 TradeSide.Buy,
                 TradeValue: 20_000m,
@@ -42,7 +41,7 @@ public sealed class TradeLedgerServiceTests
         Assert.Equal(53.28m, valueEstimate.Estimate.Total);
 
         // HLeBroking Flexi Trade requires explicit route when multiple routes exist
-        Assert.Throws<ArgumentException>(() => workflow.ResolveEstimate(
+        Assert.Throws<ArgumentException>(() => TradeCostWorkflowService.ResolveEstimate(
             new TradeScheduleQuery(
                 TradeSide.Buy,
                 TradeValue: 50_000m,
@@ -56,7 +55,7 @@ public sealed class TradeLedgerServiceTests
             catalog));
 
         // Cash-upfront route: 0.08%
-        var flexiCash = workflow.ResolveEstimate(
+        var flexiCash = TradeCostWorkflowService.ResolveEstimate(
             new TradeScheduleQuery(
                 TradeSide.Buy,
                 TradeValue: 50_000m,
@@ -72,7 +71,7 @@ public sealed class TradeLedgerServiceTests
         Assert.Equal(40.00m, flexiCash.Estimate.Find("BROKERAGE")!.Amount);
 
         // Excess-limit route <= 100,000: 0.38%
-        var flexiExcessSmall = workflow.ResolveEstimate(
+        var flexiExcessSmall = TradeCostWorkflowService.ResolveEstimate(
             new TradeScheduleQuery(
                 TradeSide.Buy,
                 TradeValue: 50_000m,
@@ -88,7 +87,7 @@ public sealed class TradeLedgerServiceTests
         Assert.Equal(190.00m, flexiExcessSmall.Estimate.Find("BROKERAGE")!.Amount);
 
         // Excess-limit route > 100,000: 0.18%
-        var flexiExcessLarge = workflow.ResolveEstimate(
+        var flexiExcessLarge = TradeCostWorkflowService.ResolveEstimate(
             new TradeScheduleQuery(
                 TradeSide.Buy,
                 TradeValue: 150_000m,
@@ -153,28 +152,26 @@ public sealed class TradeLedgerServiceTests
                     CountryId: 2)
             ]);
 
-        var workflow = new TradeCostWorkflowService(new InMemoryTradeCostScheduleSource(catalog));
-
-        var jan2025 = workflow.ResolveEstimate(
+        var jan2025 = TradeCostWorkflowService.ResolveEstimate(
             new TradeScheduleQuery(TradeSide.Sell, 10_000m, 100m, new DateOnly(2025, 1, 10), "USD", CountryId: 2),
             catalog);
         Assert.Equal(0.28m, jan2025.Estimate.Find("SEC")!.Amount);
         Assert.Equal(0.02m, jan2025.Estimate.Find("TAF")!.Amount);
 
-        var jul2025 = workflow.ResolveEstimate(
+        var jul2025 = TradeCostWorkflowService.ResolveEstimate(
             new TradeScheduleQuery(TradeSide.Sell, 10_000m, 100m, new DateOnly(2025, 7, 1), "USD", CountryId: 2),
             catalog);
         Assert.Equal(0.10m, jul2025.Estimate.Find("SEC")!.Amount);
         Assert.Equal(0.02m, jul2025.Estimate.Find("TAF")!.Amount);
 
-        var brokerPlan = workflow.ResolveEstimate(
+        var brokerPlan = TradeCostWorkflowService.ResolveEstimate(
             new TradeScheduleQuery(TradeSide.Sell, 10_000m, 100m, new DateOnly(2025, 7, 1), "USD", CountryId: 2, BrokerProfileCode: "US_CUSTOM"),
             catalog);
         Assert.Equal(1.00m, brokerPlan.Estimate.Find("COMM")!.Amount);
         Assert.Equal(0.05m, brokerPlan.Estimate.Find("TAF")!.Amount);
         Assert.Null(brokerPlan.Estimate.Find("SEC"));
-        Assert.Single(brokerPlan.AbsorbedCharges);
-        Assert.Equal("SEC", brokerPlan.AbsorbedCharges[0].RuleCode);
+        var absorbedCharge = Assert.Single(brokerPlan.AbsorbedCharges);
+        Assert.Equal("SEC", absorbedCharge.RuleCode);
         Assert.Equal(1.05m, brokerPlan.Estimate.Total);
     }
 
@@ -182,9 +179,8 @@ public sealed class TradeLedgerServiceTests
     public void MaterializeSnapshot_supports_manual_total_and_line_overrides_without_mutating_estimates()
     {
         var catalog = CreateBursaSampleCatalog();
-        var workflow = new TradeCostWorkflowService(new InMemoryTradeCostScheduleSource(catalog));
 
-        var resolved = workflow.ResolveEstimate(
+        var resolved = TradeCostWorkflowService.ResolveEstimate(
             new TradeScheduleQuery(
                 TradeSide.Buy,
                 20_000m,
@@ -197,7 +193,7 @@ public sealed class TradeLedgerServiceTests
                 BrokerProfileCode: "HLE_VALUE"),
             catalog);
 
-        var adjusted = workflow.MaterializeSnapshot(
+        var adjusted = TradeCostWorkflowService.MaterializeSnapshot(
             StockTradeEntryType.Buy,
             quantity: 1_000m,
             unitPrice: 20m,
@@ -232,8 +228,7 @@ public sealed class TradeLedgerServiceTests
         Assert.True(customLine.IsOverridden);
 
         // ManualTotal works even when no schedule exists
-        var emptyWorkflow = new TradeCostWorkflowService(new EmptyTradeCostScheduleSource());
-        var manualTotal = emptyWorkflow.MaterializeSnapshot(
+        var manualTotal = TradeCostWorkflowService.MaterializeSnapshot(
             StockTradeEntryType.Sell,
             quantity: 100m,
             unitPrice: 50m,
@@ -309,7 +304,8 @@ public sealed class TradeLedgerServiceTests
                 Quantity: 10.5m,
                 UnitPrice: 10m,
                 NativeCurrencyCode: "MYR",
-                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 8m))));
+                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 8m)),
+            cancellationToken: TestContext.Current.CancellationToken));
 
         // US allows fractional shares and saves immutable FX snapshot
         var usBuy = await service.RecordTradeAsync(
@@ -323,7 +319,8 @@ public sealed class TradeLedgerServiceTests
                 UnitPrice: 200m,
                 NativeCurrencyCode: "USD",
                 FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 1.00m),
-                FxSnapshot: new StockTradeFxSnapshotInput("MYR", 4.45m, new DateOnly(2026, 6, 15), TradeFxSourceKind.ManualEntry, "Contract note FX")));
+                FxSnapshot: new StockTradeFxSnapshotInput("MYR", 4.45m, new DateOnly(2026, 6, 15), TradeFxSourceKind.ManualEntry, "Contract note FX")),
+            cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(2.5m, usBuy.PositionSummary.SharesHeld);
         Assert.Equal(501.00m, usBuy.PositionSummary.TotalCostBasis);
@@ -339,19 +336,27 @@ public sealed class TradeLedgerServiceTests
                 Quantity: 1.0m,
                 UnitPrice: 240m,
                 NativeCurrencyCode: "USD",
-                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 1.00m)));
+                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 1.00m)),
+            cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(1.5m, usSell.PositionSummary.SharesHeld);
         Assert.Equal(200.40m, usSell.PositionSummary.WeightedAverageCostPerShare);
         Assert.Equal(38.60m, usSell.PositionSummary.EstimatedRealizedGainLoss);
 
         // Void the sell => shares and WAC restore cleanly while keeping voided history row
-        var afterVoid = await service.VoidTradeAsync("member-1", usSell.TradeId, "Entered wrong price");
+        var afterVoid = await service.VoidTradeAsync(
+            "member-1",
+            usSell.TradeId,
+            "Entered wrong price",
+            TestContext.Current.CancellationToken);
         Assert.Equal(2.5m, afterVoid.SharesHeld);
         Assert.Equal(1, afterVoid.VoidedTradeCount);
         Assert.Equal(0m, afterVoid.EstimatedRealizedGainLoss);
 
-        var ledger = await service.GetPositionLedgerAsync("member-1", stockId: 202);
+        var ledger = await service.GetPositionLedgerAsync(
+            "member-1",
+            stockId: 202,
+            cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(2, ledger.Trades.Count);
         var preservedBuy = ledger.Trades.Single(t => t.Id == usBuy.TradeId);
         Assert.Equal("MYR", preservedBuy.FxTargetCurrencyCode);

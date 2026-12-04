@@ -113,21 +113,26 @@ public sealed class StockTradeService(
 
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var scope = await ResolveSecurityScopeAsync(db, input.StockId, input.NativeCurrencyCode, cancellationToken);
-
-        var query = new TradeScheduleQuery(
-            input.Side,
-            decimal.Round(input.Quantity * input.UnitPrice, 4, MidpointRounding.AwayFromZero),
-            input.Quantity,
-            input.TradeDate == default ? DateOnly.FromDateTime(DateTime.UtcNow) : input.TradeDate,
-            scope.CurrencyCode,
-            scope.CountryId,
-            scope.ExchangeId,
-            scope.MarketId,
-            input.SecurityType,
-            input.BrokerProfileCode,
-            input.RouteCode);
+        var query = CreateScheduleQuery(input, scope);
 
         return await workflowService.EstimateAsync(query, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<BrokerPlanDefinition>> GetAvailableBrokerPlansAsync(
+        StockTradeEstimateInput input,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (input.Quantity < 0m || input.UnitPrice < 0m)
+        {
+            throw new ArgumentException("Quantity and unit price cannot be negative.", nameof(input));
+        }
+
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var scope = await ResolveSecurityScopeAsync(db, input.StockId, input.NativeCurrencyCode, cancellationToken);
+        var query = CreateScheduleQuery(input with { BrokerProfileCode = null, RouteCode = null }, scope);
+
+        return await workflowService.GetAvailableBrokerPlansAsync(query, cancellationToken);
     }
 
     public async Task<StockTradeRecordResult> RecordTradeAsync(
@@ -368,7 +373,7 @@ public sealed class StockTradeService(
                 scope.CountryId,
                 scope.ExchangeId,
                 scope.MarketId,
-                input.SecurityType,
+                input.SecurityType ?? scope.SecurityType,
                 input.BrokerProfileCode,
                 input.RouteCode);
 
@@ -381,7 +386,7 @@ public sealed class StockTradeService(
             }
         }
 
-        var snapshot = workflowService.MaterializeSnapshot(
+        var snapshot = TradeCostWorkflowService.MaterializeSnapshot(
             input.EntryType,
             input.Quantity,
             input.UnitPrice,
@@ -454,7 +459,7 @@ public sealed class StockTradeService(
         if (!stockId.HasValue)
         {
             var manualCurrency = NormalizeCurrencyCode(requestedCurrencyCode);
-            return new SecurityScope(manualCurrency, null, null, null, IsBursaExchange: false);
+            return new SecurityScope(manualCurrency, null, null, null, null, IsBursaExchange: false);
         }
 
         var stock = await db.Stocks.IgnoreQueryFilters()
@@ -467,6 +472,7 @@ public sealed class StockTradeService(
                 CountryId = (int?)s.Market.Exchange.CountryId,
                 ExchangeId = (int?)s.Market.ExchangeId,
                 MarketId = (int?)s.MarketId,
+                s.SecurityType,
                 s.Market.Exchange.ExchangeCode
             })
             .SingleOrDefaultAsync(cancellationToken)
@@ -485,8 +491,28 @@ public sealed class StockTradeService(
         }
 
         var isBursa = string.Equals(stock.ExchangeCode, "BURSA", StringComparison.OrdinalIgnoreCase);
-        return new SecurityScope(stockCurrency, stock.CountryId, stock.ExchangeId, stock.MarketId, isBursa);
+        return new SecurityScope(
+            stockCurrency,
+            stock.CountryId,
+            stock.ExchangeId,
+            stock.MarketId,
+            stock.SecurityType.ToString(),
+            isBursa);
     }
+
+    private static TradeScheduleQuery CreateScheduleQuery(StockTradeEstimateInput input, SecurityScope scope) =>
+        new(
+            input.Side,
+            decimal.Round(input.Quantity * input.UnitPrice, 4, MidpointRounding.AwayFromZero),
+            input.Quantity,
+            input.TradeDate == default ? DateOnly.FromDateTime(DateTime.UtcNow) : input.TradeDate,
+            scope.CurrencyCode,
+            scope.CountryId,
+            scope.ExchangeId,
+            scope.MarketId,
+            input.SecurityType ?? scope.SecurityType,
+            input.BrokerProfileCode,
+            input.RouteCode);
 
     private static (
         string? TargetCurrencyCode,
@@ -668,5 +694,6 @@ public sealed class StockTradeService(
         int? CountryId,
         int? ExchangeId,
         int? MarketId,
+        string? SecurityType,
         bool IsBursaExchange);
 }

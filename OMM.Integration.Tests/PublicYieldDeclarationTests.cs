@@ -28,11 +28,12 @@ public sealed class PublicYieldDeclarationTests
             declaredAmount: 2400m,
             balanceAtTime: 40000m,
             notes: "Annual declaration",
-            createIncomeRecord: true));
+            createIncomeRecord: true,
+            cancellationToken: TestContext.Current.CancellationToken));
 
         await using var db = fixture.CreateContext();
-        var history = await db.MineYieldHistories.SingleAsync();
-        var income = await db.IncomeRecords.SingleAsync();
+        var history = await db.MineYieldHistories.SingleAsync(TestContext.Current.CancellationToken);
+        var income = await db.IncomeRecords.SingleAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(fixture.MineId, history.MineId);
         Assert.Equal(2025, history.EffectiveYear);
@@ -58,11 +59,12 @@ public sealed class PublicYieldDeclarationTests
             recordDate: new DateOnly(2025, 2, 28),
             ratePct: 6.00m,
             declaredAmount: 2400m,
-            createIncomeRecord: true));
+            createIncomeRecord: true,
+            cancellationToken: TestContext.Current.CancellationToken));
 
         await using var db = fixture.CreateContext();
-        Assert.Empty(await db.MineYieldHistories.ToListAsync());
-        Assert.Empty(await db.IncomeRecords.ToListAsync());
+        Assert.Empty(await db.MineYieldHistories.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await db.IncomeRecords.ToListAsync(TestContext.Current.CancellationToken));
     }
 
     private sealed class DeclarationFixture : IAsyncDisposable
@@ -90,27 +92,30 @@ public sealed class PublicYieldDeclarationTests
 
         public static async Task<DeclarationFixture> CreateAsync(ISaveChangesInterceptor? interceptor = null)
         {
-            var configuredConnectionString = Environment.GetEnvironmentVariable("OMM_TEST_CONNECTION_STRING");
+            var configuration = new ConfigurationBuilder()
+                .AddUserSecrets(typeof(StockTradeService).Assembly, optional: true)
+                .AddUserSecrets<PublicYieldDeclarationTests>(optional: true)
+                .AddEnvironmentVariables()
+                .Build();
+            var configuredConnectionString = configuration.GetConnectionString("DefaultConnection");
             if (string.IsNullOrWhiteSpace(configuredConnectionString))
             {
-                configuredConnectionString = new ConfigurationBuilder()
-                    .AddUserSecrets<PublicYieldDeclarationTests>(optional: true)
-                    .Build()["OMM_TEST_CONNECTION_STRING"];
+                configuredConnectionString = configuration["OMM_TEST_CONNECTION_STRING"];
             }
 
             if (string.IsNullOrWhiteSpace(configuredConnectionString))
             {
                 throw new InvalidOperationException(
-                    "OMM_TEST_CONNECTION_STRING must point to a local PostgreSQL server. " +
-                    "Set it as an environment variable or with 'dotnet user-secrets set OMM_TEST_CONNECTION_STRING " +
-                    "<connection-string> --project OMM.Integration.Tests'. The integration tests create and remove " +
-                    "a temporary database, so use a local test role with CREATEDB permission.");
+                    "ConnectionStrings:DefaultConnection must point to a local PostgreSQL test server. " +
+                    "Set the ConnectionStrings__DefaultConnection environment variable or use the legacy " +
+                    "OMM_TEST_CONNECTION_STRING setting. These tests create and remove a temporary database, " +
+                    "so use a local test role with CREATEDB permission.");
             }
 
             var configured = new NpgsqlConnectionStringBuilder(configuredConnectionString);
             if (string.IsNullOrWhiteSpace(configured.Host) || string.IsNullOrWhiteSpace(configured.Username))
             {
-                throw new InvalidOperationException("OMM_TEST_CONNECTION_STRING must include a PostgreSQL host and username.");
+                throw new InvalidOperationException("The configured PostgreSQL test connection string must include a host and username.");
             }
 
             var databaseName = $"ommv2_integration_{Guid.NewGuid():N}";
@@ -147,7 +152,8 @@ public sealed class PublicYieldDeclarationTests
 
                 await using (var db = new ApplicationDbContext(options))
                 {
-                    await db.Database.MigrateAsync();
+                    // This disposable database tests service behavior, not the migration pipeline.
+                    await db.Database.EnsureCreatedAsync();
                     db.Users.Add(new ApplicationUser
                     {
                         Id = "user-1",

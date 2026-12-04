@@ -55,7 +55,7 @@ public class DatabaseAvailabilityMonitorTests
             Options.Create(new DatabaseAvailabilityMonitorOptions()),
             connectionFactory: _ => Task.FromResult<IAsyncDisposable>(new TrackedAsyncDisposable()));
 
-        await monitor.ProbeAsync();
+        await monitor.ProbeAsync(TestContext.Current.CancellationToken);
 
         Assert.True(availability.IsAvailable);
         Assert.Contains(logger.Logs, l => l.Level == LogLevel.Information && l.Message.Contains("restored"));
@@ -76,7 +76,7 @@ public class DatabaseAvailabilityMonitorTests
             Options.Create(new DatabaseAvailabilityMonitorOptions()),
             connectionFactory: _ => throw new NpgsqlException("Connection refused"));
 
-        await monitor.ProbeAsync();
+        await monitor.ProbeAsync(TestContext.Current.CancellationToken);
 
         Assert.False(availability.IsAvailable);
         Assert.Contains(logger.Logs, l => l.Level == LogLevel.Error && l.Message.Contains("Database marked unavailable"));
@@ -98,13 +98,13 @@ public class DatabaseAvailabilityMonitorTests
             connectionFactory: _ => throw new NpgsqlException("Connection timeout"));
 
         // First failure transition
-        await monitor.ProbeAsync();
+        await monitor.ProbeAsync(TestContext.Current.CancellationToken);
         Assert.False(availability.IsAvailable);
         var errorCountAfterFirst = logger.Logs.Count(l => l.Level == LogLevel.Error);
         Assert.Equal(1, errorCountAfterFirst);
 
         // Second failure (already unavailable)
-        await monitor.ProbeAsync();
+        await monitor.ProbeAsync(TestContext.Current.CancellationToken);
         Assert.False(availability.IsAvailable);
         var errorCountAfterSecond = logger.Logs.Count(l => l.Level == LogLevel.Error);
         // Error log should NOT increase; it logs at Debug level instead
@@ -136,12 +136,12 @@ public class DatabaseAvailabilityMonitorTests
             });
 
         // 1. Initial failed probe
-        await monitor.ProbeAsync();
+        await monitor.ProbeAsync(TestContext.Current.CancellationToken);
         Assert.False(availability.IsAvailable);
 
         // 2. Database recovers
         shouldSucceed = true;
-        await monitor.ProbeAsync();
+        await monitor.ProbeAsync(TestContext.Current.CancellationToken);
 
         Assert.True(availability.IsAvailable);
         Assert.Contains(logger.Logs, l => l.Level == LogLevel.Information && l.Message.Contains("restored"));
@@ -162,7 +162,7 @@ public class DatabaseAvailabilityMonitorTests
             Options.Create(new DatabaseAvailabilityMonitorOptions()),
             connectionFactory: _ => Task.FromResult<IAsyncDisposable>(trackedConnection));
 
-        await monitor.ProbeAsync();
+        await monitor.ProbeAsync(TestContext.Current.CancellationToken);
 
         Assert.True(trackedConnection.IsDisposed);
         Assert.Equal(1, trackedConnection.DisposeCallCount);

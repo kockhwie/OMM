@@ -145,10 +145,10 @@ public sealed class Call3PortfolioPlaybookTests
         Assert.Equal("REDUCE_CONCENTRATION", output.ProfessionalView.PrimaryRecommendation);
 
         var calculated = ExposurePriorityEngine.Calculate(output.PortfolioImpacts, Snapshot);
-        Assert.Single(calculated);
-        Assert.Equal(25.0000m, calculated[0].PortfolioWeightPct);
-        Assert.Equal(0.8m, calculated[0].SensitivityMultiplier);
-        Assert.Equal(20.0000m, calculated[0].ExposurePriorityScore);
+        var exposure = Assert.Single(calculated);
+        Assert.Equal(25.0000m, exposure.PortfolioWeightPct);
+        Assert.Equal(0.8m, exposure.SensitivityMultiplier);
+        Assert.Equal(20.0000m, exposure.ExposurePriorityScore);
     }
 
     [Fact]
@@ -437,9 +437,24 @@ public sealed class Call3PortfolioPlaybookTests
             null,
             []);
 
-        var first = await service.AnalysePortfolioAsync(scenario, Snapshot, "first-correlation", memberId: "member-1");
-        var sameMember = await service.AnalysePortfolioAsync(scenario, Snapshot, "second-correlation", memberId: "member-1");
-        var differentMember = await service.AnalysePortfolioAsync(scenario, Snapshot, "third-correlation", memberId: "member-2");
+        var first = await service.AnalysePortfolioAsync(
+            scenario,
+            Snapshot,
+            "first-correlation",
+            memberId: "member-1",
+            cancellationToken: TestContext.Current.CancellationToken);
+        var sameMember = await service.AnalysePortfolioAsync(
+            scenario,
+            Snapshot,
+            "second-correlation",
+            memberId: "member-1",
+            cancellationToken: TestContext.Current.CancellationToken);
+        var differentMember = await service.AnalysePortfolioAsync(
+            scenario,
+            Snapshot,
+            "third-correlation",
+            memberId: "member-2",
+            cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(first.Succeeded);
         Assert.True(sameMember.AiResult.IsCacheHit);

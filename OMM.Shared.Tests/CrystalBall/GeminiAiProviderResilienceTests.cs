@@ -31,7 +31,7 @@ public sealed class GeminiAiProviderResilienceTests
             _ => SuccessResponse());
         var provider = CreateProvider(handler);
 
-        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 3));
+        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 3), TestContext.Current.CancellationToken);
 
         Assert.True(result.Succeeded);
         Assert.Equal("{\"ok\":true}", result.ContentJson);
@@ -54,7 +54,7 @@ public sealed class GeminiAiProviderResilienceTests
             _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests));
         var provider = CreateProvider(handler);
 
-        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 2));
+        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 2), TestContext.Current.CancellationToken);
 
         Assert.False(result.Succeeded);
         Assert.True(result.IsRetryable);
@@ -70,7 +70,7 @@ public sealed class GeminiAiProviderResilienceTests
             _ => new HttpResponseMessage(HttpStatusCode.BadRequest));
         var provider = CreateProvider(handler);
 
-        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 2));
+        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 2), TestContext.Current.CancellationToken);
 
         Assert.False(result.Succeeded);
         Assert.False(result.IsRetryable);
@@ -93,7 +93,7 @@ public sealed class GeminiAiProviderResilienceTests
             _ => SuccessResponse());
         var provider = CreateProvider(handler);
 
-        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 2));
+        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 2), TestContext.Current.CancellationToken);
 
         Assert.True(result.Succeeded);
         Assert.Equal("backup-model", result.ModelUsed);
@@ -108,7 +108,7 @@ public sealed class GeminiAiProviderResilienceTests
             _ => throw new TaskCanceledException("Simulated HTTP timeout."));
         var provider = CreateProvider(handler);
 
-        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 1));
+        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 1), TestContext.Current.CancellationToken);
 
         Assert.False(result.Succeeded);
         Assert.True(result.IsRetryable);
@@ -127,7 +127,7 @@ public sealed class GeminiAiProviderResilienceTests
             });
         var provider = CreateProvider(handler);
 
-        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 1));
+        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 1), TestContext.Current.CancellationToken);
 
         Assert.False(result.Succeeded);
         Assert.Equal("INVALID_JSON", result.ErrorCode);
@@ -149,7 +149,7 @@ public sealed class GeminiAiProviderResilienceTests
             _ => SuccessResponse());
         var provider = CreateProvider(handler);
 
-        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 2));
+        var result = await provider.CompleteJsonAsync(CreateRequest(maximumAttempts: 2), TestContext.Current.CancellationToken);
 
         Assert.False(result.Succeeded);
         Assert.True(result.IsSafetyRefusal);

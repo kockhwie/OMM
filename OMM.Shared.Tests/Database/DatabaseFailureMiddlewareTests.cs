@@ -96,23 +96,16 @@ public class DatabaseFailureMiddlewareTests
         public void OnCompleted(Func<object, Task> callback, object state) { }
     }
 
-    private sealed class TestResponseBodyFeature : IHttpResponseBodyFeature
+    private sealed class TestResponseBodyFeature(Stream stream, TestResponseFeature responseFeature) : IHttpResponseBodyFeature
     {
-        private readonly StreamResponseBodyFeature _inner;
-        private readonly TestResponseFeature _responseFeature;
-
-        public TestResponseBodyFeature(Stream stream, TestResponseFeature responseFeature)
-        {
-            _inner = new StreamResponseBodyFeature(stream);
-            _responseFeature = responseFeature;
-        }
+        private readonly StreamResponseBodyFeature _inner = new(stream);
 
         public Stream Stream => _inner.Stream;
         public PipeWriter Writer => _inner.Writer;
 
         public Task StartAsync(CancellationToken cancellationToken = default)
         {
-            _responseFeature.HasStarted = true;
+            responseFeature.HasStarted = true;
             return _inner.StartAsync(cancellationToken);
         }
 
@@ -167,12 +160,12 @@ public class DatabaseFailureMiddlewareTests
 
         context.Response.Body.Seek(0, SeekOrigin.Begin);
         using var reader = new StreamReader(context.Response.Body, Encoding.UTF8);
-        var body = await reader.ReadToEndAsync();
+        var body = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
 
         Assert.Contains("We’ll be back shortly", body);
         Assert.Contains("OMM temporarily unavailable", body);
-        Assert.Single(emailSender.SentAlerts);
-        Assert.Equal("TestApp", emailSender.SentAlerts[0].Application);
+        var alert = Assert.Single(emailSender.SentAlerts);
+        Assert.Equal("TestApp", alert.Application);
     }
 
     [Fact]

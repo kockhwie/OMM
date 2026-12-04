@@ -93,7 +93,10 @@ public sealed class Call1QuestionUnderstandingTests
             circuitBreaker,
             NullLogger<QuestionUnderstandingService>.Instance);
 
-        var result = await service.UnderstandAsync("What happens if it drops?", "corr-1");
+        var result = await service.UnderstandAsync(
+            "What happens if it drops?",
+            "corr-1",
+            cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(result.Succeeded);
         Assert.True(result.ShouldAwaitClarification);
@@ -114,8 +117,14 @@ public sealed class Call1QuestionUnderstandingTests
             NullLogger<QuestionUnderstandingService>.Instance,
             cache);
 
-        var first = await service.UnderstandAsync("What happens if rates rise?", "first-correlation");
-        var second = await service.UnderstandAsync("  WHAT   HAPPENS IF RATES RISE?  ", "second-correlation");
+        var first = await service.UnderstandAsync(
+            "What happens if rates rise?",
+            "first-correlation",
+            cancellationToken: TestContext.Current.CancellationToken);
+        var second = await service.UnderstandAsync(
+            "  WHAT   HAPPENS IF RATES RISE?  ",
+            "second-correlation",
+            cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(first.Succeeded);
         Assert.True(second.Succeeded);

@@ -178,8 +178,18 @@ public sealed class Call2ScenarioMapTests
             NullLogger<ScenarioAnalysisService>.Instance,
             new InMemoryCrystalBallCache());
 
-        var first = await service.AnalyseScenarioAsync("What if AI capex slows?", WhatIfCall1, retrieval, "first-correlation");
-        var second = await service.AnalyseScenarioAsync(" WHAT   IF AI CAPEX SLOWS? ", WhatIfCall1, retrieval, "second-correlation");
+        var first = await service.AnalyseScenarioAsync(
+            "What if AI capex slows?",
+            WhatIfCall1,
+            retrieval,
+            "first-correlation",
+            cancellationToken: TestContext.Current.CancellationToken);
+        var second = await service.AnalyseScenarioAsync(
+            " WHAT   IF AI CAPEX SLOWS? ",
+            WhatIfCall1,
+            retrieval,
+            "second-correlation",
+            cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(first.Succeeded);
         Assert.True(second.Succeeded);

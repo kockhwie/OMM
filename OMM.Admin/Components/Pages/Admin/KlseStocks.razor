@@ -715,6 +715,8 @@
         var currentUserId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
         var cleanCode = model.StockCode.Trim();
+        model.CompanyWebsite = NormalizeCompanyWebsite(model.CompanyWebsite);
+        ValidateStockLogoInput(model);
         var aliases = (model.AliasesText ?? string.Empty)
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(alias => !string.IsNullOrWhiteSpace(alias))
@@ -929,6 +931,7 @@
                 LegalName_EN = model.LegalName_EN?.Trim(),
                 LegalName_ZH_TW = model.LegalName_ZH_TW?.Trim(),
                 LegalName_ZH_CN = model.LegalName_ZH_CN?.Trim(),
+                CompanyWebsite = model.CompanyWebsite,
                 RicCode = model.RicCode?.Trim(),
                 YahooSymbol = model.YahooSymbol?.Trim(),
                 IsinCode = model.IsinCode?.Trim(),
@@ -968,6 +971,7 @@
             }
 
             await SyncStockAliasesAsync(db, newStock.Id, aliases, currentUserId);
+            await SaveStockLogoAsync(db, newStock.Id, model);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
 
@@ -997,6 +1001,7 @@
             stockToUpdate.LegalName_EN = model.LegalName_EN?.Trim();
             stockToUpdate.LegalName_ZH_TW = model.LegalName_ZH_TW?.Trim();
             stockToUpdate.LegalName_ZH_CN = model.LegalName_ZH_CN?.Trim();
+            stockToUpdate.CompanyWebsite = model.CompanyWebsite;
             stockToUpdate.RicCode = model.RicCode?.Trim();
             stockToUpdate.YahooSymbol = model.YahooSymbol?.Trim();
             stockToUpdate.IsinCode = model.IsinCode?.Trim();
@@ -1021,9 +1026,11 @@
             stockToUpdate.ModifiedAt = DateTimeOffset.UtcNow;
             stockToUpdate.ModifiedByUserId = currentUserId;
 
+            await using var transaction = await db.Database.BeginTransactionAsync();
             await SyncStockAliasesAsync(db, stockToUpdate.Id, aliases, currentUserId);
-
+            await SaveStockLogoAsync(db, stockToUpdate.Id, model);
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             _statusMessage = $"Successfully updated security: {stockToUpdate.StockCode} - {stockToUpdate.ShortName_EN}.";
             _statusMessageClass = "success";
@@ -1032,6 +1039,85 @@
         CloseEditModal();
         await LoadSummaryCounts();
         await LoadData();
+    }
+
+    private static string? NormalizeCompanyWebsite(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var website = value.Trim();
+        if (website.Length > 2048
+            || !Uri.TryCreate(website, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            throw new InvalidOperationException("Enter a complete company website URL beginning with http:// or https://.");
+        }
+
+        return uri.AbsoluteUri;
+    }
+
+    private static void ValidateStockLogoInput(StockEditModal.StockFormModel model)
+    {
+        if (model.LogoImageData is null)
+        {
+            if (model.LogoContentType is not null)
+            {
+                throw new InvalidOperationException("The selected company logo is incomplete. Choose the image again.");
+            }
+
+            return;
+        }
+
+        if (model.RemoveLogo
+            || model.LogoImageData.Length is 0 or > StockLogoAsset.MaximumImageBytes
+            || StockLogoAsset.DetectContentType(model.LogoImageData) is not { } detectedContentType
+            || !string.Equals(detectedContentType, model.LogoContentType, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Company logos must be valid JPEG or PNG images no larger than 512 KB.");
+        }
+    }
+
+    private static async Task SaveStockLogoAsync(
+        MasterDataDbContext db,
+        int stockId,
+        StockEditModal.StockFormModel model)
+    {
+        if (!model.RemoveLogo && model.LogoImageData is null)
+        {
+            return;
+        }
+
+        var existingLogo = await db.StockLogoAssets.SingleOrDefaultAsync(logo => logo.StockId == stockId);
+        if (model.RemoveLogo)
+        {
+            if (existingLogo is not null)
+            {
+                db.StockLogoAssets.Remove(existingLogo);
+            }
+
+            return;
+        }
+
+        var imageData = model.LogoImageData!;
+        if (existingLogo is null)
+        {
+            db.StockLogoAssets.Add(new StockLogoAsset
+            {
+                StockId = stockId,
+                ImageData = imageData,
+                ContentType = model.LogoContentType!,
+                UpdatedAt = DateTimeOffset.UtcNow
+            });
+            return;
+        }
+
+        existingLogo.ImageData = imageData;
+        existingLogo.ContentType = model.LogoContentType!;
+        existingLogo.UpdatedAt = DateTimeOffset.UtcNow;
     }
 
     private static async Task SyncStockAliasesAsync(MasterDataDbContext db, int stockId, IReadOnlyCollection<string> aliases, string? userId)

@@ -31,6 +31,14 @@
     background: var(--omm-ink-50);
 }
 
+.stk-suggest-logo {
+    border-radius: 0.3rem;
+    flex: 0 0 1.75rem;
+    height: 1.75rem;
+    object-fit: contain;
+    width: 1.75rem;
+}
+
 .stk-suggest-code {
     font-weight: 700;
     color: var(--omm-ink-900);

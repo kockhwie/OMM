@@ -279,6 +279,28 @@
                                 </div>
 
                                 <div class="col-12">
+                                    <label class="form-label small fw-semibold text-dark" for="company-website">Company Website</label>
+                                    <InputText id="company-website" type="url" class="form-control rounded-3" placeholder="https://example.com" @bind-Value="Model.CompanyWebsite" />
+                                    <ValidationMessage For="@(() => Model.CompanyWebsite)" class="text-danger small mt-1" />
+                                </div>
+
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold text-dark" for="stock-logo">Company Logo</label>
+                                    @if (!string.IsNullOrWhiteSpace(_logoPreviewUrl))
+                                    {
+                                        <div class="stock-logo-preview-wrap mb-2">
+                                            <img class="stock-logo-preview" src="@_logoPreviewUrl" alt="@(Model.ShortName_EN) logo" />
+                                        </div>
+                                    }
+                                    <InputFile id="stock-logo" class="form-control rounded-3" accept=".jpg,.jpeg,.png,image/jpeg,image/png" OnChange="HandleLogoSelectedAsync" disabled="@_isSaving" />
+                                    <div class="form-text">JPEG or PNG, up to 512 KB. The logo is stored with shared master data, not on the web server's temporary filesystem.</div>
+                                    @if (!string.IsNullOrWhiteSpace(_logoPreviewUrl))
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" @onclick="RemoveLogo" disabled="@_isSaving">Remove logo</button>
+                                    }
+                                </div>
+
+                                <div class="col-12">
                                     <label class="form-label small fw-semibold text-dark">Currency <span class="text-danger">*</span></label>
                                     <InputSelect class="form-select rounded-3 font-monospace" @bind-Value="Model.Currency">
                                         <option value="">-- Select currency --</option>
@@ -520,6 +542,10 @@
     private List<SubSector> _filteredSubSectors = [];
     private string _activeTab = "general";
     private string? _errorMessage;
+    private string? _logoPreviewUrl;
+    private string? _storedLogoPreviewUrl;
+    private bool _storedLogoExists;
+    private bool _logoSelectionInvalid;
     private bool _isSaving = false;
     //private bool _popoverInitialized;
     //private bool _wasOpen;
@@ -535,6 +561,7 @@
             await LoadTaxonomiesAsync();
             PopulateModel();
             await LoadAliasesAsync();
+            await LoadLogoAsync();
         }
     }
 
@@ -585,6 +612,7 @@
                 RicCode = OriginalStock.RicCode,
                 YahooSymbol = OriginalStock.YahooSymbol,
                 IsinCode = OriginalStock.IsinCode,
+                CompanyWebsite = OriginalStock.CompanyWebsite,
                 MarketId = OriginalStock.MarketId,
                 SecurityType = OriginalStock.SecurityType,
                 ListingEffectiveFrom = OriginalStock.ListingEffectiveFrom,
@@ -640,6 +668,13 @@
         Model.ListingEffectiveFrom = today;
         Model.ListingEndedOn = null;
         Model.ListingChangeNote = null;
+        _storedLogoExists = false;
+        _storedLogoPreviewUrl = null;
+        _logoPreviewUrl = null;
+        Model.LogoImageData = null;
+        Model.LogoContentType = null;
+        Model.RemoveLogo = false;
+        _logoSelectionInvalid = false;
     }
 
     private async Task LoadAliasesAsync()
@@ -663,6 +698,114 @@
         {
             _errorMessage = $"Failed to load stock aliases: {ex.Message}";
         }
+    }
+
+    private async Task LoadLogoAsync()
+    {
+        _storedLogoExists = false;
+        _logoPreviewUrl = null;
+        _storedLogoPreviewUrl = null;
+        _logoSelectionInvalid = false;
+        Model.LogoImageData = null;
+        Model.LogoContentType = null;
+        Model.RemoveLogo = false;
+        if (Model.Id <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var db = await DbContextFactory.CreateDbContextAsync();
+            var logo = await db.StockLogoAssets.AsNoTracking()
+                .Where(item => item.StockId == Model.Id)
+                .Select(item => new { item.ImageData, item.ContentType })
+                .SingleOrDefaultAsync();
+            if (logo is null)
+            {
+                return;
+            }
+
+            _storedLogoExists = true;
+            _storedLogoPreviewUrl = $"data:{logo.ContentType};base64,{Convert.ToBase64String(logo.ImageData)}";
+            _logoPreviewUrl = _storedLogoPreviewUrl;
+        }
+        catch (System.Data.Common.DbException ex)
+        {
+            _errorMessage = $"Failed to load the stock logo: {ex.Message}";
+        }
+        catch (InvalidOperationException ex)
+        {
+            _errorMessage = $"Failed to load the stock logo: {ex.Message}";
+        }
+    }
+
+    private async Task HandleLogoSelectedAsync(InputFileChangeEventArgs args)
+    {
+        _logoSelectionInvalid = false;
+        Model.LogoImageData = null;
+        Model.LogoContentType = null;
+        Model.RemoveLogo = false;
+        _logoPreviewUrl = _storedLogoPreviewUrl;
+
+        var file = args.File;
+        if (file.Size is <= 0 or > StockLogoAsset.MaximumImageBytes)
+        {
+            RejectLogoSelection("Choose an image file no larger than 512 KB.");
+            return;
+        }
+
+        var extension = Path.GetExtension(file.Name);
+        if (!string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase))
+        {
+            RejectLogoSelection("Choose a JPEG or PNG image.");
+            return;
+        }
+
+        try
+        {
+            await using var input = file.OpenReadStream(StockLogoAsset.MaximumImageBytes);
+            using var buffer = new MemoryStream((int)file.Size);
+            await input.CopyToAsync(buffer);
+            var imageData = buffer.ToArray();
+            var contentType = StockLogoAsset.DetectContentType(imageData);
+            if (contentType is null
+                || (contentType == "image/png" && !extension.Equals(".png", StringComparison.OrdinalIgnoreCase))
+                || (contentType == "image/jpeg"
+                    && !extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+                    && !extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)))
+            {
+                RejectLogoSelection("The selected file is not a valid JPEG or PNG image.");
+                return;
+            }
+
+            Model.LogoImageData = imageData;
+            Model.LogoContentType = contentType;
+            Model.RemoveLogo = false;
+            _logoPreviewUrl = $"data:{contentType};base64,{Convert.ToBase64String(imageData)}";
+            _errorMessage = null;
+        }
+        catch (IOException)
+        {
+            RejectLogoSelection("The selected image could not be read. Choose it again and retry.");
+        }
+    }
+
+    private void RejectLogoSelection(string message)
+    {
+        _logoSelectionInvalid = true;
+        _errorMessage = message;
+    }
+
+    private void RemoveLogo()
+    {
+        Model.LogoImageData = null;
+        Model.LogoContentType = null;
+        Model.RemoveLogo = _storedLogoExists;
+        _logoPreviewUrl = null;
+        _logoSelectionInvalid = false;
     }
 
     private string GetDefaultCurrency(int marketId)
@@ -750,6 +893,11 @@
 
         try
         {
+            if (_logoSelectionInvalid)
+            {
+                throw new InvalidOperationException("Resolve the company logo upload error or close the form without saving.");
+            }
+
             if (Model.SecurityType == StockSecurityType.Unclassified)
             {
                 throw new InvalidOperationException("Select a security type before saving.");
@@ -840,6 +988,13 @@
 
         [StringLength(30, ErrorMessage = "ISIN Code cannot exceed 30 characters.")]
         public string? IsinCode { get; set; }
+
+        [StringLength(2048, ErrorMessage = "Company website cannot exceed 2048 characters.")]
+        public string? CompanyWebsite { get; set; }
+
+        public byte[]? LogoImageData { get; set; }
+        public string? LogoContentType { get; set; }
+        public bool RemoveLogo { get; set; }
 
         [Required(ErrorMessage = "Please select a Market Board.")]
         [Range(1, int.MaxValue, ErrorMessage = "Please select a valid Market Board.")]

@@ -64,6 +64,8 @@ public class KlseStock
     public string? Market { get; set; }                         // "Main Market", "ACE Market", "LEAP Market"
     public string? ExchangeCode { get; set; }                   // "BURSA", "NASDAQ", "NYSE", etc.
     public string? CountryCode { get; set; }                    // "MY", "US", etc.
+    public string? LogoUrl { get; set; }
+    public string? WebsiteUrl { get; set; }
     public string SecurityType { get; set; } = "Unclassified";
     public string SecurityTypeLabel => SecurityType switch
     {

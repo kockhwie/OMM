@@ -29,6 +29,7 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
     public DbSet<SubSector> SubSectors => Set<SubSector>();
     public DbSet<Institution> Institutions => Set<Institution>();
     public DbSet<Stock> Stocks => Set<Stock>();
+    public DbSet<StockLogoAsset> StockLogoAssets => Set<StockLogoAsset>();
     public DbSet<StockAlias> StockAliases => Set<StockAlias>();
     public DbSet<StockCatalogImportBatch> StockCatalogImportBatches => Set<StockCatalogImportBatch>();
     public DbSet<StockCatalogImportChange> StockCatalogImportChanges => Set<StockCatalogImportChange>();
@@ -157,6 +158,7 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
             entity.ToTable("Stock", "public");
             entity.HasQueryFilter(e => !e.IsDeleted);
             entity.Property(e => e.SecurityType).HasConversion<string>().HasMaxLength(40).HasDefaultValue(StockSecurityType.Unclassified);
+            entity.Property(e => e.CompanyWebsite).HasMaxLength(2048);
             entity.Property(e => e.ListingChangeNote).HasMaxLength(500);
             entity.Property(e => e.LastIdentityCorrectionNote).HasMaxLength(500);
             entity.Property(e => e.WarrantExercisePrice).HasPrecision(18, 6);
@@ -170,6 +172,26 @@ public class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) 
             entity.Property(e => e.CreatedByUserId).HasColumnType("text");
             entity.Property(e => e.ModifiedByUserId).HasColumnType("text");
             entity.Property(e => e.DeletedByUserId).HasColumnType("text");
+        });
+
+        modelBuilder.Entity<StockLogoAsset>(entity =>
+        {
+            entity.ToTable("StockLogoAsset", "public", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_StockLogoAsset_ContentType",
+                    "\"ContentType\" IN ('image/jpeg', 'image/png')");
+                table.HasCheckConstraint(
+                    "CK_StockLogoAsset_ImageData_Size",
+                    $"octet_length(\"ImageData\") <= {StockLogoAsset.MaximumImageBytes}");
+            });
+            entity.HasKey(logo => logo.StockId);
+            entity.Property(logo => logo.ImageData).HasColumnType("bytea").IsRequired();
+            entity.Property(logo => logo.ContentType).HasMaxLength(32).IsRequired();
+            entity.Property(logo => logo.UpdatedAt).IsRequired();
+            entity.HasOne<Stock>().WithOne()
+                .HasForeignKey<StockLogoAsset>(logo => logo.StockId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<SystemSetting>(entity =>

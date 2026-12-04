@@ -209,6 +209,21 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapGet("/img/stocks/{stockId:int}", async (
+    int stockId,
+    IDbContextFactory<ApplicationDbContext> contextFactory,
+    CancellationToken cancellationToken) =>
+{
+    await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+    var logo = await db.StockLogoAssets.AsNoTracking()
+        .Where(item => item.StockId == stockId)
+        .Select(item => new { item.ImageData, item.ContentType })
+        .SingleOrDefaultAsync(cancellationToken);
+    return logo is null
+        ? Results.NotFound()
+        : Results.File(logo.ImageData, logo.ContentType);
+}).AllowAnonymous();
+
 app.MapRazorComponents<OMM.Public.Components.App>()
     .AddInteractiveServerRenderMode();
 

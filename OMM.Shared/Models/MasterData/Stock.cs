@@ -13,6 +13,7 @@ public class Stock : AuditableEntity
     public string? RicCode { get; set; }
     public string? YahooSymbol { get; set; }
     public string? IsinCode { get; set; }
+    public string? CompanyWebsite { get; set; }
     public int MarketId { get; set; }
     public StockSecurityType SecurityType { get; set; } = StockSecurityType.Unclassified;
     public DateOnly? ListingEffectiveFrom { get; set; }

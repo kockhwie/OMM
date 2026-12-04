@@ -39,6 +39,10 @@
                     <button type="button" class="stk-suggest-item @(idx == highlightIndex ? "active" : "")"
                             @onmousedown:preventDefault="true"
                             @onmousedown="@(() => Select(s))">
+                        @if (!string.IsNullOrWhiteSpace(s.LogoUrl))
+                        {
+                            <img class="stk-suggest-logo" src="@s.LogoUrl" alt="" loading="lazy" />
+                        }
                         <span class="stk-suggest-code">@s.Code</span>
                         <span class="stk-suggest-name">@s.Name</span>
                         @if (!string.IsNullOrWhiteSpace(s.CountryCode)

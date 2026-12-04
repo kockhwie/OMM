@@ -4184,6 +4184,10 @@ namespace OMM.Public.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CompanyWebsite")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -4555,6 +4559,33 @@ namespace OMM.Public.Data.Migrations
                     b.HasIndex("StockId");
 
                     b.ToTable("StockCatalogImportChange", "public");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockLogoAsset", b =>
+                {
+                    b.Property<int>("StockId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<byte[]>("ImageData")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("StockId");
+
+                    b.ToTable("StockLogoAsset", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockLogoAsset_ContentType", "\"ContentType\" IN ('image/jpeg', 'image/png')");
+
+                            t.HasCheckConstraint("CK_StockLogoAsset_ImageData_Size", "octet_length(\"ImageData\") <= 524288");
+                        });
                 });
 
             modelBuilder.Entity("OMM.Shared.Models.MasterData.StockPriceObservation", b =>
@@ -7194,6 +7225,15 @@ namespace OMM.Public.Data.Migrations
                     b.Navigation("Batch");
 
                     b.Navigation("Stock");
+                });
+
+            modelBuilder.Entity("OMM.Shared.Models.MasterData.StockLogoAsset", b =>
+                {
+                    b.HasOne("OMM.Shared.Models.MasterData.Stock", null)
+                        .WithOne()
+                        .HasForeignKey("OMM.Shared.Models.MasterData.StockLogoAsset", "StockId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("OMM.Shared.Models.MasterData.StockPriceObservation", b =>

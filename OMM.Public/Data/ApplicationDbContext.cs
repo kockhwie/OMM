@@ -21,6 +21,7 @@ public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext>
     public DbSet<SubSector> SubSectors => Set<SubSector>();
     public DbSet<Institution> Institutions => Set<Institution>();
     public DbSet<Stock> Stocks => Set<Stock>();
+    public DbSet<StockLogoAsset> StockLogoAssets => Set<StockLogoAsset>();
     public DbSet<StockAlias> StockAliases => Set<StockAlias>();
     public DbSet<StockCatalogImportBatch> StockCatalogImportBatches => Set<StockCatalogImportBatch>();
     public DbSet<StockCatalogImportChange> StockCatalogImportChanges => Set<StockCatalogImportChange>();
@@ -178,6 +179,7 @@ public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext>
             entity.Property(e => e.StockCode).IsRequired();
             entity.Property(e => e.ShortName_EN).IsRequired();
             entity.Property(e => e.Currency).HasMaxLength(3).IsRequired();
+            entity.Property(e => e.CompanyWebsite).HasMaxLength(2048);
             entity.Property(e => e.SecurityType).HasConversion<string>().HasMaxLength(40).HasDefaultValue(StockSecurityType.Unclassified);
             entity.Property(e => e.ListingChangeNote).HasMaxLength(500);
             entity.Property(e => e.LastIdentityCorrectionNote).HasMaxLength(500);
@@ -202,6 +204,26 @@ public partial class ApplicationDbContext(DbContextOptions<ApplicationDbContext>
             entity.Property(e => e.PB).HasPrecision(18, 4);
             entity.Property(e => e.PE).HasPrecision(18, 4);
             entity.Property(e => e.DividendYield).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<StockLogoAsset>(entity =>
+        {
+            entity.ToTable("StockLogoAsset", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_StockLogoAsset_ContentType",
+                    "\"ContentType\" IN ('image/jpeg', 'image/png')");
+                table.HasCheckConstraint(
+                    "CK_StockLogoAsset_ImageData_Size",
+                    $"octet_length(\"ImageData\") <= {StockLogoAsset.MaximumImageBytes}");
+            });
+            entity.HasKey(logo => logo.StockId);
+            entity.Property(logo => logo.ImageData).HasColumnType("bytea").IsRequired();
+            entity.Property(logo => logo.ContentType).HasMaxLength(32).IsRequired();
+            entity.Property(logo => logo.UpdatedAt).IsRequired();
+            entity.HasOne<Stock>().WithOne()
+                .HasForeignKey<StockLogoAsset>(logo => logo.StockId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Country>().HasData(

@@ -222,6 +222,19 @@
                                                         }
                                                     </select>
                                                 </div>
+                                                @if (qcTaxRules.Count > 0)
+                                                {
+                                                    <div class="omm-form-field">
+                                                        <label class="omm-form-label" for="qc-tax-rule-@componentIndex">Admin tax rule (optional)</label>
+                                                        <select id="qc-tax-rule-@componentIndex" class="form-select" @bind="component.AppliedTaxTreatmentRuleId" @bind:after="() => ApplySelectedTaxRule(component)">
+                                                            <option value="">Choose a rule</option>
+                                                            @foreach (var rule in qcTaxRules)
+                                                            {
+                                                                <option value="@rule.Id">@FormatTaxRule(rule)</option>
+                                                            }
+                                                        </select>
+                                                    </div>
+                                                }
                                                 <div class="omm-form-field">
                                                     <label class="omm-form-label">Actual tax withheld for recorded payment (@qcCurrencySymbol)</label>
                                                     <input class="form-control" type="number" min="0" step="0.01" @bind="component.WithheldAmount" @bind:event="oninput" />
@@ -1158,6 +1171,16 @@
         qcReceiptRatePercent = rule?.RatePercent;
     }
 
+    private void ApplySelectedTaxRule(DividendComponentDraft component)
+    {
+        var rule = component.AppliedTaxTreatmentRuleId is int ruleId
+            ? qcTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
+            : null;
+        component.TaxCategoryCode = rule?.TaxCategoryCode ?? component.TaxCategoryCode;
+        component.AppliedMethodCode = rule?.CalculationMethodCode;
+        component.AppliedRatePercent = rule?.RatePercent;
+    }
+
     private static string FormatTaxRule(OMM.Shared.Models.Finance.DividendTaxTreatmentRule rule)
     {
         var rate = rule.RatePercent.HasValue ? $" · {rule.RatePercent.Value:0.####}%" : string.Empty;
@@ -1176,6 +1199,7 @@
         public decimal WithheldAmount { get; set; }
         public string? AppliedMethodCode { get; set; }
         public decimal? AppliedRatePercent { get; set; }
+        public int? AppliedTaxTreatmentRuleId { get; set; }
     }
 
     private void OnComponentModeChanged()
@@ -1530,7 +1554,8 @@
                     component.GrossPerShare,
                     component.WithheldAmount,
                     component.AppliedMethodCode,
-                    component.AppliedRatePercent)));
+                    component.AppliedRatePercent,
+                    component.AppliedTaxTreatmentRuleId)));
             }
             else
             {
@@ -1571,6 +1596,7 @@
                 component.WithheldAmount = 0m;
                 component.AppliedMethodCode = null;
                 component.AppliedRatePercent = null;
+                component.AppliedTaxTreatmentRuleId = null;
             }
             qcReceiptNotes = null;
         }

@@ -3,8 +3,13 @@
 }
 
 .mine-source-value {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
     font-size: 0.68rem;
     line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 
@@ -123,12 +128,10 @@
 }
 
 .mine-category-card {
-    background-color: var(--mine-category-bg) !important;
-    background-image: linear-gradient(150deg, #ffffff99 45%, var(--mine-category-bg) 80%);
-    border: 1px solid color-mix(in srgb, var(--mine-category-ink) 14%, transparent) !important;
-    border-radius: 17px !important;
+    background: linear-gradient(180deg, #fff 0%, color-mix(in srgb, var(--mine-category-bg) 42%, #fff) 100%) !important;
+    border: 1px solid color-mix(in srgb, var(--mine-category-ink) 16%, transparent) !important;
+    border-radius: 14px !important;
     color: var(--mine-category-ink);
-    /*box-shadow: 0 5px 16px rgb(35 42 53 / 0.06) !important;*/
     transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
 }
 
@@ -206,8 +209,8 @@
 
 .mine-card-header {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
-    align-items: start;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
     column-gap: 0.75rem;
     min-height: 0;
 }
@@ -217,9 +220,11 @@
 }
 
 .mine-name {
+    overflow: hidden;
     font-size: 0.92rem;
     line-height: 1.22;
-    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     padding-right: 0;
 }
 
@@ -254,7 +259,174 @@
 
 .mine-card {
     position: relative;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
+    min-height: 0;
+}
+
+.mine-card-date {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: 0.4rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.68rem;
+}
+
+.mine-card-actions {
+    margin-top: auto !important;
+    padding-top: 0.65rem;
+    border-top: 1px solid color-mix(in srgb, var(--mine-category-ink) 12%, transparent);
+    justify-content: flex-end !important;
+}
+
+.mine-card-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.7rem 0.55rem;
+    padding-top: 0.75rem;
+}
+
+.mine-featured-metric {
+    grid-column: 1 / -1;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.12rem;
+    padding: 0.65rem 0.7rem;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.58);
+}
+
+.mine-featured-metric strong {
+    color: var(--bs-emphasis-color);
+    font-size: 1.15rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.mine-secondary-metric {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.mine-secondary-metric strong {
+    overflow: hidden;
+    color: var(--bs-emphasis-color);
+    font-size: 0.8rem;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.mine-metric-label {
+    color: var(--bs-secondary-color);
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.mine-conversion-note {
+    color: var(--bs-secondary-color);
+    font-size: 0.65rem;
+    line-height: 1.2;
+}
+
+.mine-growth-percent {
+    font-size: 0.65rem;
+    line-height: 1.2;
+}
+
+.mine-positive {
+    color: var(--positive) !important;
+}
+
+.mine-negative {
+    color: var(--negative) !important;
+}
+
+.mine-group-count {
+    margin-top: 0.75rem;
+    color: var(--mine-category-ink);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.mine-group-status {
+    justify-self: end;
+}
+
+.mine-mixed-status {
+    color: var(--bs-secondary-color);
+    font-size: 0.68rem;
+    white-space: nowrap;
+}
+
+.mine-holdings-heading {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.75rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--mine-category-ink) 14%, transparent);
+    color: var(--bs-secondary-color);
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.mine-holdings-list {
+    max-height: 13rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+.mine-holding-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.55rem 0.2rem;
+}
+
+.mine-holding-row + .mine-holding-row {
+    border-top: 1px solid color-mix(in srgb, var(--mine-category-ink) 10%, transparent);
+}
+
+.mine-holding-detail {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.mine-holding-detail small {
+    font-size: 0.66rem;
+}
+
+.mine-holding-value {
+    color: var(--bs-emphasis-color);
+    font-size: 0.78rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.mine-holding-actions {
+    flex-shrink: 0;
+    gap: 0.25rem !important;
+    padding-top: 0;
+    border-top: 0;
+}
+
+.mine-delete-icon-button {
+    min-width: 1.9rem;
+    padding-inline: 0.45rem;
 }
 
 .mine-card-status {
@@ -376,4 +548,345 @@
 .mine-empty-icon {
     width: 64px;
     height: 64px;
+}
+
+.mine-holdings-table {
+    margin-top: 0.75rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+}
+
+.mine-list-header,
+.mine-list-summary {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(12rem, 2fr) repeat(4, minmax(6rem, 1fr)) minmax(5rem, 0.75fr) 1.25rem;
+    align-items: center;
+    column-gap: 1rem;
+}
+
+.mine-list-header {
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color);
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+}
+
+.mine-list-item {
+    display: block;
+    border-left: 3px solid var(--mine-category-ink);
+    background: #fff;
+}
+
+.mine-list-item + .mine-list-item {
+    border-top: 1px solid var(--bs-border-color);
+}
+
+.mine-list-item[open] .mine-list-summary {
+    background: linear-gradient(105deg,
+        color-mix(in srgb, var(--mine-category-bg) 88%, #fff) 0%,
+        color-mix(in srgb, var(--mine-category-bg) 60%, #fff) 55%,
+        color-mix(in srgb, var(--mine-category-bg) 32%, #fff) 100%);
+}
+
+.mine-list-summary {
+    min-height: 5.2rem;
+    padding: 0.75rem 1rem;
+    background: linear-gradient(105deg,
+        color-mix(in srgb, var(--mine-category-bg) 82%, #fff) 0%,
+        color-mix(in srgb, var(--mine-category-bg) 52%, #fff) 55%,
+        color-mix(in srgb, var(--mine-category-bg) 24%, #fff) 100%);
+    cursor: pointer;
+    list-style: none;
+}
+
+.mine-list-summary::-webkit-details-marker {
+    display: none;
+}
+
+.mine-list-summary:focus-visible {
+    outline: 0;
+    box-shadow: inset 0 0 0 2px var(--mine-category-ink);
+}
+
+.mine-list-number-heading,
+.mine-list-number {
+    color: var(--bs-secondary-color);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.mine-list-number {
+    font-weight: 600;
+}
+
+.mine-list-asset {
+    display: flex;
+    min-width: 0;
+    align-self: stretch;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0 0.8rem;
+}
+
+.mine-list-icon {
+    display: inline-flex;
+    flex: 0 0 36px;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-color: color-mix(in srgb, var(--mine-category-ink) 12%, transparent);
+    background: var(--mine-category-icon-bg);
+    color: var(--mine-category-ink);
+}
+
+.mine-list-name-block,
+.mine-list-metric {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.mine-list-name-block strong,
+.mine-list-metric strong {
+    overflow: hidden;
+    color: var(--bs-emphasis-color);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mine-list-name-block small,
+.mine-list-metric > small {
+    overflow: hidden;
+    color: var(--bs-secondary-color);
+    font-size: 0.67rem;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mine-list-entry-count {
+    color: var(--mine-category-ink) !important;
+    font-weight: 600;
+}
+
+.mine-list-metric-label {
+    display: none;
+    margin-bottom: 0.12rem;
+    font-size: 0.61rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+}
+
+.mine-list-value strong {
+    font-size: 0.9rem;
+}
+
+.mine-list-status {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.mine-list-expand {
+    color: var(--bs-secondary-color);
+    transition: transform 160ms ease;
+}
+
+.mine-list-item[open] .mine-list-expand {
+    transform: rotate(180deg);
+}
+
+.mine-list-details {
+    margin-left: 1.25rem;
+    overflow-x: auto;
+    border-top: 1px solid color-mix(in srgb, var(--mine-category-ink) 16%, transparent);
+    border-left: 2px solid color-mix(in srgb, var(--mine-category-ink) 46%, transparent);
+    background: rgb(255 255 255 / 0.72);
+}
+
+.mine-detail-header,
+.mine-transaction-row {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1.2fr) minmax(7rem, 1fr) minmax(8rem, 1.2fr) minmax(8rem, 1.2fr) minmax(5rem, 0.7fr) minmax(10rem, auto);
+    align-items: center;
+    column-gap: 1rem;
+    min-width: 56rem;
+    padding: 0.55rem 1rem;
+}
+
+.mine-detail-header {
+    color: var(--bs-secondary-color);
+    font-size: 0.63rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.mine-detail-header > span:last-child {
+    text-align: right;
+}
+
+.mine-transaction-row {
+    min-height: 3.2rem;
+    border-top: 1px solid var(--bs-border-color);
+    color: var(--bs-body-color);
+    font-size: 0.76rem;
+}
+
+.mine-transaction-quantity,
+.mine-transaction-cost,
+.mine-transaction-value {
+    font-variant-numeric: tabular-nums;
+}
+
+.mine-transaction-actions {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4rem;
+}
+
+.mine-transaction-row > span::before {
+    display: none;
+}
+
+.mine-detail-link {
+    color: var(--mine-category-ink);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.mine-detail-link:hover {
+    text-decoration: underline;
+}
+
+@media (max-width: 991.98px) {
+    .mine-list-header,
+    .mine-list-summary {
+        grid-template-columns: 2rem minmax(10rem, 1.7fr) repeat(4, minmax(5rem, 1fr)) minmax(4.5rem, 0.7fr) 1rem;
+        column-gap: 0.65rem;
+    }
+
+    .mine-list-header,
+    .mine-list-summary {
+        padding-right: 0.7rem;
+        padding-left: 0.7rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .mine-list-header {
+        display: none;
+    }
+
+    .mine-list-summary {
+        grid-template-columns: 2rem repeat(2, minmax(0, 1fr)) 1.25rem;
+        gap: 0.75rem 0.85rem;
+        padding: 0.85rem;
+    }
+
+    .mine-list-metric-label {
+        display: block;
+    }
+
+    .mine-list-number {
+        grid-column: 1;
+        grid-row: 1;
+        align-self: start;
+        padding-top: 0.15rem;
+    }
+
+    .mine-list-asset {
+        grid-column: 2 / -1;
+        grid-row: 1;
+        min-height: 2.6rem;
+        padding: 0;
+    }
+
+    .mine-list-value {
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    .mine-list-cost {
+        grid-column: 3;
+        grid-row: 2;
+    }
+
+    .mine-list-growth {
+        grid-column: 2;
+        grid-row: 3;
+    }
+
+    .mine-list-income {
+        grid-column: 3;
+        grid-row: 3;
+    }
+
+    .mine-list-status {
+        grid-column: 2;
+        grid-row: 4;
+    }
+
+    .mine-list-expand {
+        grid-column: 4;
+        grid-row: 4;
+        justify-self: end;
+        padding: 0;
+    }
+
+    .mine-list-name-block small {
+        white-space: normal;
+    }
+
+    .mine-list-details {
+        margin-left: 0.65rem;
+    }
+
+    .mine-detail-header {
+        display: none;
+    }
+
+    .mine-transaction-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem 0.8rem;
+        min-width: 0;
+        padding: 0.75rem 0.85rem;
+    }
+
+    .mine-transaction-row > span::before {
+        display: block;
+        margin-bottom: 0.15rem;
+        color: var(--bs-secondary-color);
+        content: attr(data-label);
+        font-size: 0.61rem;
+        font-weight: 700;
+        letter-spacing: 0.035em;
+        text-transform: uppercase;
+    }
+
+    .mine-transaction-actions {
+        grid-column: 1 / -1;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+    }
+
+    .mine-transaction-actions::before {
+        margin-right: auto;
+    }
+
+    .mine-transaction-status {
+        justify-self: end;
+    }
 }

@@ -1,6 +1,7 @@
 @page "/mines"
 @page "/mines/new"
 @layout DashboardLayout
+@using System.Globalization
 @attribute [Authorize]
 @inject DatabaseMineService MineService
 @inject NavigationManager Navigation
@@ -77,137 +78,117 @@
         }
     </div>
 </div>
-<!-- Mines Grid -->
+<!-- Holdings list -->
 @if (FilteredMines.Count > 0)
 {
-    <div class="row g-3">
-        @foreach (var mine in FilteredMines)
+    <div class="mine-holdings-table" role="list" aria-label="Mine holdings">
+        <div class="mine-list-header" aria-hidden="true">
+            <span class="mine-list-number-heading">#</span>
+            <span>Mine</span>
+            <span>Current value</span>
+            <span>Cost basis</span>
+            <span>Total growth</span>
+            <span>Monthly income</span>
+            <span>Status</span>
+            <span></span>
+        </div>
+        @{ var rowNumber = 0; }
+        @foreach (var group in FilteredMineGroups)
         {
-            var hasValuation = FormatHelper.HasCurrentValuation(mine);
-            var valuationPending = FormatHelper.GetGrowthState(mine) == FormatHelper.GrowthState.Unavailable;
-            var growthState = FormatHelper.GetGrowthState(mine);
-            <div class="col-12 col-md-6 col-xl-4 mine-card-shell mt-3">
-
-                <div class="card h-100 border-0 p-4 card-hover cursor-pointer mine-card mine-category-card @GetMineTypeClass(mine.Type)"
-                     @onclick="() => NavigateToDetail(mine.Id)">
-
-                    <div class="mine-card-status" aria-label="Mine status">
-                        <StatusBadge Status="@mine.Status" Compact="true" />
-                    </div>
-
-                    <!-- Header: icon, title block, and independently positioned status badge -->
-                    <div class="mine-card-header">
-                        <div class="rounded-3 d-flex align-items-center justify-content-center p-2 flex-shrink-0 mine-category-icon">
-                            <i class="ti @FormatHelper.CategoryToIcon(mine.Category) fs-5"></i>
-                        </div>
-                        <div class="min-w-0 mine-card-header-content">
-                            <h3 class="h6 fw-bold mb-0 text-dark font-display mine-name" title="@mine.Name">
-                                @mine.Name
-                            </h3>
-                            <small class="text-muted d-block mine-meta">
-                                @FormatHelper.CategoryLabel(mine.Category) · @FormatHelper.MineTypeLabel(mine.Type)
-                            </small>
-                        </div>
-                    </div>
-
-                    <div class="mine-card-divider" aria-hidden="true"></div>
-
-                    <!-- Metrics Grid -->
-                    <div class="row g-2 pt-2 text-center text-sm-start">
-                        <div class="col-4 min-w-0">
-                            <span class="text-uppercase text-muted fw-semibold d-block mine-metric-label">@FormatHelper.CurrentValueLabel(mine.Type)</span>
-                            <div class="fw-bold text-dark mine-metric-value @(valuationPending ? "text-muted" : "")" title="@(hasValuation ? FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileCurrentValue) : mine.Type == MineType.ForeignCurrency ? "Current sell rate not entered" : "No current valuation available")">
-                                @(hasValuation ? FormatHelper.FormatCurrencyDisplay(mine.ProfileCurrentValue, compact: true) : "Pending")
-                            </div>
-                            @if (hasValuation)
-                            {
-                                <small class="d-block text-muted mine-source-value">@FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileCurrentValue)</small>
-                            }
-                            @if (FormatHelper.SourceValueLabel(mine) is { } sourceValue)
-                            {
-                                <small class="d-block text-muted mine-source-value">@sourceValue</small>
-                            }
-                        </div>
-                        <div class="col-4 min-w-0">
-                            <span class="text-uppercase text-muted fw-semibold d-block mine-metric-label">Growth</span>
-                            <div class="fw-bold d-flex align-items-center justify-content-center justify-content-sm-start gap-1 mine-growth @FormatHelper.GrowthStateClass(growthState)">
-                                <i class="ti @FormatHelper.GrowthStateIcon(growthState) mine-growth-icon"></i>
-                                <span>@FormatHelper.GrowthStateLabel(mine)</span>
-                            </div>
-                        </div>
-                        <div class="col-4 min-w-0">
-                            <span class="text-uppercase text-muted fw-semibold d-block mine-metric-label">Income/mo</span>
-                            <div class="fw-bold text-dark mine-metric-value @(valuationPending ? "text-muted" : "")" title="@(mine.MonthlyIncome > 0 ? FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileMonthlyIncome) : "—")">
-                                @(mine.MonthlyIncome > 0 ? FormatHelper.FormatCurrencyDisplay(mine.ProfileMonthlyIncome, compact: true) : "—")
-                            </div>
-                            @if (mine.MonthlyIncome > 0)
-                            {
-                                <small class="d-block text-muted mine-source-value">@FormatHelper.FormatCurrencyDisplayDetails(mine.ProfileMonthlyIncome)</small>
-                            }
-                        </div>
-                    </div>
-
-                    @if (valuationPending)
-                    {
-                        <div class="mine-card-pending mt-3 pt-2 border-top border-light-subtle">
-                            <span><i class="ti ti-info-circle me-1"></i>Enter current sell rate to value</span>
-                        </div>
-                    }
-
-                    <!-- Sub-mines Footer if any -->
-                    @if (mine.SubMines != null && mine.SubMines.Count > 0)
-                    {
-                        <div class="mt-3 pt-2 border-top border-light-subtle d-flex align-items-center justify-content-between text-muted small">
-                            <span class="d-inline-flex align-items-center gap-1">
-                                <i class="ti ti-layers-intersect fs-6"></i>
-                                @mine.SubMines.Count sub-placements
-                            </span>
-                            <i class="ti ti-chevron-right fs-6"></i>
-                        </div>
-                    }
-
-                    <div class="mine-card-actions gap-1 d-flex justify-content-center mt-2">
-                        @if (minePendingDelete?.Id == mine.Id)
+            rowNumber++;
+            var mine = group.Items[0];
+            var totalGrowth = group.Items.Sum(item => item.Growth);
+            var hasAnyValuation = group.Items.Any(FormatHelper.HasCurrentValuation);
+            <details class="mine-list-item @GetMineTypeClass(mine.Type)" role="listitem">
+                <summary class="mine-list-summary">
+                    <span class="mine-list-number">@rowNumber</span>
+                    <span class="mine-list-asset">
+                        <span class="mine-category-icon mine-list-icon"><i class="ti @FormatHelper.CategoryToIcon(mine.Category)" aria-hidden="true"></i></span>
+                        <span class="mine-list-name-block">
+                            <strong title="@mine.Name">@mine.Name</strong>
+                            <small>@FormatHelper.CategoryLabel(mine.Category) · @FormatHelper.MineTypeLabel(mine.Type)</small>
+                            <small class="mine-list-entry-count">@GetMineGroupSummary(group.Items)</small>
+                            <small class="mine-list-date">Latest entry @FormatCreatedDate(group.Items.MaxBy(GetCreatedSortValue)?.CreatedAt)</small>
+                        </span>
+                    </span>
+                    <span class="mine-list-metric mine-list-value">
+                        <small class="mine-list-metric-label">Current value</small>
+                        <strong>@(hasAnyValuation ? FormatGroupMetric(group.Items, item => item.CurrentValue, item => item.ProfileCurrentValue) : "Pending")</strong>
+                        @if (hasAnyValuation && IsGroupConversionUnavailable(group.Items, item => item.ProfileCurrentValue))
                         {
-                            <div class="mine-delete-confirmation" role="alertdialog" aria-label="Confirm deletion of @mine.Name" @onclick:stopPropagation="true">
-                                <span class="small text-muted">Delete this mine?</span>
-                                <button class="btn btn-xs mine-delete-confirm-button" @onclick="ConfirmDeleteAsync" disabled="@isDeleting">
-                                    @if (isDeleting)
-                                    {
-                                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                                    }
-                                    else
-                                    {
-                                        <span>Yes</span>
-                                    }
-                                </button>
-                                <button class="btn btn-xs mine-cancel-delete-button" @onclick="CloseDeleteConfirmation" disabled="@isDeleting">No</button>
-                                @if (!string.IsNullOrWhiteSpace(deleteError))
-                                {
-                                    <span class="small text-danger w-100">@deleteError</span>
-                                }
-                            </div>
+                            <small class="mine-conversion-note">@profileCurrencyCode conversion unavailable</small>
+                        }
+                    </span>
+                    <span class="mine-list-metric mine-list-cost">
+                        <small class="mine-list-metric-label">Cost basis</small>
+                        <strong>@FormatHelper.FormatCurrencyCompact(group.Items.Sum(item => item.PurchaseCost), mine.Currency)</strong>
+                    </span>
+                    <span class="mine-list-metric mine-list-growth">
+                        <small class="mine-list-metric-label">Total growth</small>
+                        <strong class="@GetGrowthAmountClass(totalGrowth)">@FormatGroupMetric(group.Items, item => item.Growth, item => item.ProfileGrowth)</strong>
+                        @if (IsGroupConversionUnavailable(group.Items, item => item.ProfileGrowth))
+                        {
+                            <small class="mine-conversion-note">@profileCurrencyCode conversion unavailable</small>
+                        }
+                    </span>
+                    <span class="mine-list-metric mine-list-income">
+                        <small class="mine-list-metric-label">Monthly income</small>
+                        <strong>@FormatGroupMetric(group.Items, item => item.MonthlyIncome, item => item.ProfileMonthlyIncome)</strong>
+                    </span>
+                    <span class="mine-list-status">
+                        @if (group.Items.Select(item => item.Status).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+                        {
+                            <StatusBadge Status="@mine.Status" Compact="true" />
                         }
                         else
                         {
-                            <button class="btn btn-xs mine-edit-button"
-                                title="Edit Mine"
-                                @onclick:stopPropagation="true"
-                                @onclick="() => OpenEditModal(mine)">
-                                <span>Edit</span>
-                            </button>
-                            <button class="btn btn-xs mine-delete-button"
-                                    title="Delete Mine"
-                                    aria-label="Delete @mine.Name"
-                                    @onclick:stopPropagation="true"
-                                    @onclick="() => OpenDeleteConfirmation(mine)">
-                                <i class="ti ti-trash" aria-hidden="true"></i>
-                                <span>Delete</span>
-                            </button>
+                            <span class="mine-mixed-status">Mixed</span>
                         }
+                    </span>
+                    <span class="mine-list-expand" aria-hidden="true"><i class="ti ti-chevron-down"></i></span>
+                </summary>
+                <div class="mine-list-details" @onclick:stopPropagation="true">
+                    <div class="mine-detail-header">
+                        <span>Entry date</span>
+                        <span>Quantity</span>
+                        <span>Cost basis</span>
+                        <span>Current value</span>
+                        <span>Status</span>
+                        <span>Actions</span>
                     </div>
+                    @foreach (var holding in group.Items.OrderByDescending(GetCreatedSortValue))
+                    {
+                        var holdingHasValue = FormatHelper.HasCurrentValuation(holding);
+                        <div class="mine-transaction-row">
+                            <span class="mine-transaction-date" data-label="Entry date">@FormatCreatedDate(holding.CreatedAt)</span>
+                            <span class="mine-transaction-quantity" data-label="Quantity">@GetHoldingQuantity(holding)</span>
+                            <span class="mine-transaction-cost" data-label="Cost basis">@FormatHelper.FormatCurrencyCompact(holding.PurchaseCost, holding.Currency)</span>
+                            <span class="mine-transaction-value" data-label="Current value">@(holdingHasValue ? FormatMineMetric(holding.CurrentValue, holding.ProfileCurrentValue, holding.Currency) : "Pending")</span>
+                            <span class="mine-transaction-status" data-label="Status"><StatusBadge Status="@holding.Status" Compact="true" /></span>
+                            <span class="mine-transaction-actions" data-label="Actions">
+                                <a class="mine-detail-link" href="/mines/@holding.Id">View</a>
+                                @if (minePendingDelete?.Id == holding.Id)
+                                {
+                                    <span class="mine-delete-confirmation" role="alertdialog" aria-label="Confirm deletion of @holding.Name">
+                                        <span class="small text-muted">Delete?</span>
+                                        <button class="btn btn-xs mine-delete-confirm-button" @onclick="ConfirmDeleteAsync" disabled="@isDeleting">@(isDeleting ? "…" : "Yes")</button>
+                                        <button class="btn btn-xs mine-cancel-delete-button" @onclick="CloseDeleteConfirmation" disabled="@isDeleting">No</button>
+                                        @if (!string.IsNullOrWhiteSpace(deleteError))
+                                        {
+                                            <span class="small text-danger w-100">@deleteError</span>
+                                        }
+                                    </span>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-xs mine-edit-button" title="Edit mine" aria-label="Edit @holding.Name" @onclick:stopPropagation="true" @onclick="() => OpenEditModal(holding)">Edit</button>
+                                    <button class="btn btn-xs mine-delete-button mine-delete-icon-button" title="Delete mine" aria-label="Delete @holding.Name" @onclick:stopPropagation="true" @onclick="() => OpenDeleteConfirmation(holding)"><i class="ti ti-trash" aria-hidden="true"></i></button>
+                                }
+                            </span>
+                        </div>
+                    }
                 </div>
-            </div>
+            </details>
         }
     </div>
 }
@@ -273,6 +254,81 @@ else
             mine.ProfileMonthlyIncome = await CurrencyDisplayService.ConvertAsync(mine.MonthlyIncome, mine.Currency, profileCurrencyCode, asOfDate);
         }
     }
+
+    private List<MineCardGroup> FilteredMineGroups => FilteredMines
+        .GroupBy(GetMineGroupKey)
+        .Select(group => new MineCardGroup(group.ToList()))
+        .ToList();
+
+    private static string GetMineGroupKey(Mine mine)
+    {
+        var identity = mine.StockId?.ToString()
+            ?? $"{mine.Name.Trim().ToUpperInvariant()}|{mine.Institution?.Trim().ToUpperInvariant()}";
+        return $"{mine.Type}|{mine.Currency.ToUpperInvariant()}|{identity}";
+    }
+
+    private static string GetMineGroupSummary(IReadOnlyCollection<Mine> mines)
+    {
+        var stockCount = mines.Sum(mine => mine.Metadata?.SharesOwned ?? 0);
+        return stockCount > 0
+            ? $"{mines.Count} entries · {stockCount:N0} shares"
+            : $"{mines.Count} entries";
+    }
+
+    private static string FormatGroupMetric(
+        IReadOnlyCollection<Mine> mines,
+        Func<Mine, decimal> amountSelector,
+        Func<Mine, CurrencyDisplayValue?> displaySelector)
+    {
+        var displays = mines.Select(displaySelector).ToList();
+        var allConverted = displays.All(display => display?.ConvertedAmount.HasValue == true);
+        var amount = allConverted
+            ? displays.Sum(display => display!.ConvertedAmount!.Value)
+            : mines.Sum(amountSelector);
+        var currency = allConverted
+            ? displays[0]!.ReportingCurrencyCode
+            : mines.First().Currency;
+        return FormatHelper.FormatCurrencyCompact(amount, currency);
+    }
+
+    private bool IsGroupConversionUnavailable(
+        IReadOnlyCollection<Mine> mines,
+        Func<Mine, CurrencyDisplayValue?> displaySelector) =>
+        mines.Any(mine => IsConversionUnavailable(displaySelector(mine), mine.Currency));
+
+    private static string FormatMineMetric(decimal amount, CurrencyDisplayValue? display, string nativeCurrency) =>
+        FormatHelper.FormatCurrencyCompact(
+            display?.ConvertedAmount ?? amount,
+            display?.ConvertedAmount.HasValue == true ? display.ReportingCurrencyCode : nativeCurrency);
+
+    private bool IsConversionUnavailable(CurrencyDisplayValue? display, string nativeCurrency) =>
+        !string.Equals(nativeCurrency, profileCurrencyCode, StringComparison.OrdinalIgnoreCase)
+        && display?.ConvertedAmount is null;
+
+    private static string GetGrowthAmountClass(decimal amount) =>
+        amount > 0 ? "mine-positive" : amount < 0 ? "mine-negative" : "";
+
+    private static string FormatCreatedDate(string? value)
+    {
+        var timestamp = ParseTimestamp(value);
+        return timestamp == DateTimeOffset.MinValue
+            ? "date unavailable"
+            : timestamp.ToLocalTime().ToString("d MMM yyyy");
+    }
+
+    private static string GetHoldingQuantity(Mine mine) => mine.Type switch
+    {
+        MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf
+            when mine.Metadata?.SharesOwned is > 0 => $"{mine.Metadata.SharesOwned.Value:N0} shares",
+        MineType.Cryptocurrency when mine.Metadata is { CoinsHeld: > 0, CoinSymbol: not null } metadata
+            => $"{metadata.CoinsHeld.Value.ToString("0.########", CultureInfo.InvariantCulture)} {metadata.CoinSymbol.ToUpperInvariant()}",
+        MineType.Gold or MineType.Silver when mine.Metadata?.WeightGrams is > 0
+            => $"{mine.Metadata.WeightGrams.Value:N2} g",
+        _ when !string.IsNullOrWhiteSpace(mine.Holdings) => mine.Holdings,
+        _ => "—"
+    };
+
+    private sealed record MineCardGroup(List<Mine> Items);
 
     private List<Mine> FilteredMines
     {

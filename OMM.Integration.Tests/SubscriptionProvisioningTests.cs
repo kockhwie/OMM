@@ -76,7 +76,7 @@ public class SubscriptionProvisioningTests
             TimeProvider.System,
             NullLogger<SubscriptionProvisioningService>.Instance);
 
-        var subscription = await provisioningService.ProvisionStandardSubscriptionAsync(userId);
+        var subscription = await provisioningService.ProvisionStandardSubscriptionAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.NotNull(subscription);
         Assert.Equal(userId, subscription.UserId);
@@ -89,7 +89,7 @@ public class SubscriptionProvisioningTests
 
         await using var verifyContext = new ApplicationDbContext(options);
         var changeEvent = await verifyContext.SubscriptionChangeEvents
-            .FirstOrDefaultAsync(e => e.SubscriptionId == subscription.Id);
+            .FirstOrDefaultAsync(e => e.SubscriptionId == subscription.Id, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(changeEvent);
         Assert.Equal("Provisioned", changeEvent.Action);
@@ -116,14 +116,14 @@ public class SubscriptionProvisioningTests
             TimeProvider.System,
             NullLogger<SubscriptionProvisioningService>.Instance);
 
-        var sub1 = await provisioningService.ProvisionStandardSubscriptionAsync(userId);
-        var sub2 = await provisioningService.ProvisionStandardSubscriptionAsync(userId);
+        var sub1 = await provisioningService.ProvisionStandardSubscriptionAsync(userId, TestContext.Current.CancellationToken);
+        var sub2 = await provisioningService.ProvisionStandardSubscriptionAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.Equal(sub1.Id, sub2.Id);
 
         await using var verifyContext = new ApplicationDbContext(options);
         var totalSubs = await verifyContext.MemberSubscriptions
-            .CountAsync(s => s.UserId == userId);
+            .CountAsync(s => s.UserId == userId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(1, totalSubs);
     }
 }

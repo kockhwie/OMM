@@ -77,7 +77,7 @@ public sealed class PublicPortfolioContextProviderTests
         var repo = new FakeMineRepository(mines);
         var provider = new PortfolioContextProvider(repo, _logger);
 
-        var position = await provider.GetPositionAsync(TestUserId, "1155");
+        var position = await provider.GetPositionAsync(TestUserId, "1155", TestContext.Current.CancellationToken);
 
         Assert.NotNull(position);
         Assert.Equal("1155", position.StockCode);
@@ -121,7 +121,7 @@ public sealed class PublicPortfolioContextProviderTests
         var repo = new FakeMineRepository(mines);
         var provider = new PortfolioContextProvider(repo, _logger);
 
-        var position = await provider.GetPositionAsync(TestUserId, "Maybank (1155)");
+        var position = await provider.GetPositionAsync(TestUserId, "Maybank (1155)", TestContext.Current.CancellationToken);
 
         Assert.NotNull(position);
         Assert.Equal("1155", position.StockCode);
@@ -180,7 +180,7 @@ public sealed class PublicPortfolioContextProviderTests
         var repo = new FakeMineRepository(mines);
         var provider = new PortfolioContextProvider(repo, _logger);
 
-        var position = await provider.GetPositionAsync(TestUserId, "1155");
+        var position = await provider.GetPositionAsync(TestUserId, "1155", TestContext.Current.CancellationToken);
 
         Assert.NotNull(position);
         Assert.Equal("1155", position.StockCode);
@@ -197,7 +197,7 @@ public sealed class PublicPortfolioContextProviderTests
         var repo = new FakeMineRepository([], shouldThrowAuthException: true);
         var provider = new PortfolioContextProvider(repo, _logger);
 
-        var position = await provider.GetPositionAsync("user-anonymous", "1155");
+        var position = await provider.GetPositionAsync("user-anonymous", "1155", TestContext.Current.CancellationToken);
 
         Assert.Null(position);
     }
@@ -229,7 +229,7 @@ public sealed class PublicPortfolioContextProviderTests
         var repo = new FakeMineRepository(mines);
         var provider = new PortfolioContextProvider(repo, _logger);
 
-        var position = await provider.GetPositionAsync(TestUserId, "AAPL");
+        var position = await provider.GetPositionAsync(TestUserId, "AAPL", TestContext.Current.CancellationToken);
 
         Assert.Null(position);
     }
@@ -289,7 +289,7 @@ public sealed class PublicPortfolioContextProviderTests
         var repo = new FakeMineRepository(mines);
         var provider = new PortfolioContextProvider(repo, _logger);
 
-        var snapshot = await provider.GetSnapshotAsync(TestUserId);
+        var snapshot = await provider.GetSnapshotAsync(TestUserId, TestContext.Current.CancellationToken);
 
         // Total: 10,000 + 20,000 + 10,000 = 40,000
         Assert.Equal(40000m, snapshot.TotalMinesValue);

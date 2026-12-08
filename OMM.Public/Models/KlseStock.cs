@@ -101,4 +101,21 @@ public class KlseStock
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ScrapedAt { get; set; }
+
+    public IReadOnlyList<string> GetAliases() =>
+        string.IsNullOrWhiteSpace(SearchAliases)
+            ? []
+            : SearchAliases.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    public string? GetMatchedAlias(string? query)
+    {
+        var trimmed = query?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return null;
+        }
+
+        return GetAliases().FirstOrDefault(alias =>
+            alias.Contains(trimmed, StringComparison.OrdinalIgnoreCase));
+    }
 }

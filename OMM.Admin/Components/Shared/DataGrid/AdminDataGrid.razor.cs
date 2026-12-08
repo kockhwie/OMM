@@ -52,6 +52,9 @@ public partial class AdminDataGrid<TItem> : ComponentBase, IDisposable
     public string SearchPlaceholder { get; set; } = "Search...";
 
     [Parameter]
+    public string? InitialSearchTerm { get; set; }
+
+    [Parameter]
     public int SearchDebounceMs { get; set; } = 300;
 
     [Parameter]
@@ -83,6 +86,11 @@ public partial class AdminDataGrid<TItem> : ComponentBase, IDisposable
 
     [Parameter]
     public EventCallback<string> OnSearchChanged { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _searchTerm = InitialSearchTerm?.Trim() ?? string.Empty;
+    }
 
     [Parameter]
     public EventCallback<TItem> OnRowClick { get; set; }
@@ -160,8 +168,10 @@ public partial class AdminDataGrid<TItem> : ComponentBase, IDisposable
         _debounceTimer?.Stop();
         _debounceTimer?.Dispose();
 
-        _debounceTimer = new System.Timers.Timer(SearchDebounceMs);
-        _debounceTimer.AutoReset = false;
+        _debounceTimer = new System.Timers.Timer(SearchDebounceMs)
+        {
+            AutoReset = false
+        };
         _debounceTimer.Elapsed += async (_, _) =>
         {
             await InvokeAsync(async () =>
@@ -326,5 +336,6 @@ public partial class AdminDataGrid<TItem> : ComponentBase, IDisposable
     {
         _debounceTimer?.Stop();
         _debounceTimer?.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

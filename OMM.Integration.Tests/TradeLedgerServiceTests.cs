@@ -369,6 +369,98 @@ public sealed class TradeLedgerServiceTests
         Assert.Equal("Entered wrong price", voidedSell.VoidReason);
     }
 
+    [Fact]
+    public async Task StockTradeService_filters_broker_plans_uses_stock_security_type_and_persists_route_provenance()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var factory = new TestDbContextFactory(dbName);
+        await SeedUserAndMarketsAsync(factory);
+
+        await using (var db = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            db.Stocks.Add(new Stock
+            {
+                Id = 102,
+                StockCode = "0820EA",
+                ShortName_EN = "FBMKLCI-EA",
+                MarketId = 1,
+                Currency = "MYR",
+                SecurityType = StockSecurityType.Etf,
+                IsActive = true
+            });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var baseCatalog = CreateBursaSampleCatalog();
+        var catalog = new TradeCostScheduleCatalog(
+            MarketRules:
+            [
+                .. baseCatalog.MarketRules,
+                new MarketFeeRuleDefinition(
+                    "STAMP",
+                    "ETF stamp exemption",
+                    "MYR",
+                    Effective2024,
+                    new TradeCostRule("STAMP", "Stamp duty", TradeCostBasis.FixedAmount, 0m, TradeRuleSide.Both),
+                    CountryId: 1,
+                    ExchangeId: 1,
+                    SecurityType: nameof(StockSecurityType.Etf),
+                    SortOrder: 30)
+            ],
+            BrokerPlans: baseCatalog.BrokerPlans);
+
+        var service = new StockTradeService(
+            factory,
+            new TradeCostWorkflowService(new InMemoryTradeCostScheduleSource(catalog)),
+            new EffectiveDatedFxRateService(new EmptyEffectiveDatedFxRateSource()));
+
+        var beforeEffectivePlans = await service.GetAvailableBrokerPlansAsync(
+            new StockTradeEstimateInput(102, TradeSide.Buy, new DateOnly(2023, 12, 31), 1_000m, 1.50m, "MYR"),
+            TestContext.Current.CancellationToken);
+        Assert.Empty(beforeEffectivePlans);
+
+        var availablePlans = await service.GetAvailableBrokerPlansAsync(
+            new StockTradeEstimateInput(102, TradeSide.Buy, new DateOnly(2026, 6, 15), 1_000m, 1.50m, "MYR"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(2, availablePlans.Count);
+        var flexi = Assert.Single(availablePlans, p => p.ProfileCode == "HLE_FLEXI");
+        Assert.Equal(2, flexi.AvailableRoutes!.Count);
+
+        // Multi-route plan without RouteCode must be rejected
+        await Assert.ThrowsAsync<ArgumentException>(() => service.EstimateCostsAsync(
+            new StockTradeEstimateInput(102, TradeSide.Buy, new DateOnly(2026, 6, 15), 1_000m, 10m, "MYR", BrokerProfileCode: "HLE_FLEXI"),
+            TestContext.Current.CancellationToken));
+
+        var recorded = await service.RecordTradeAsync(
+            "member-1",
+            new RecordStockTradeInput(
+                MineId: null,
+                StockId: 102,
+                EntryType: StockTradeEntryType.Buy,
+                TradeDate: new DateOnly(2026, 6, 15),
+                Quantity: 1_000m,
+                UnitPrice: 10m,
+                NativeCurrencyCode: "MYR",
+                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.Estimated),
+                BrokerProfileCode: "HLE_FLEXI",
+                BrokerProfileName: "HLeBroking Flexi Trade",
+                RouteCode: "CASH_UPFRONT"),
+            TestContext.Current.CancellationToken);
+
+        await using var verifyDb = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var savedTrade = await verifyDb.StockTrades
+            .Include(t => t.FeeLines)
+            .SingleAsync(t => t.Id == recorded.TradeId, TestContext.Current.CancellationToken);
+
+        Assert.Equal("HLE_FLEXI", savedTrade.AppliedBrokerProfileCode);
+        Assert.Equal("HLeBroking Flexi Trade", savedTrade.AppliedBrokerProfileName);
+        Assert.Equal(TradeFeeEntryMode.Estimated, savedTrade.FeeEntryMode);
+        // Brokerage 8.00 + Clearing 3.00 + SST 0.64 (ETF stamp override is 0) = 11.64
+        Assert.Equal(11.64m, savedTrade.TotalFeeAmount);
+        Assert.DoesNotContain(savedTrade.FeeLines, l => l.RuleCode == "STAMP");
+        Assert.All(savedTrade.FeeLines, l => Assert.Contains("\"routeCode\":\"CASH_UPFRONT\"", l.CopiedRuleSnapshotJson));
+    }
+
     private static TradeCostScheduleCatalog CreateBursaSampleCatalog() =>
         new(
             MarketRules:

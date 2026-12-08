@@ -102,7 +102,7 @@ public class SubscriptionLifecycleProcessorTests
                 StartedAt = fakeTime.GetUtcNow().AddMinutes(-5),
                 CorrelationId = "active-run-123"
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var processor = new SubscriptionLifecycleProcessor(
@@ -113,7 +113,7 @@ public class SubscriptionLifecycleProcessorTests
             NullLogger<SubscriptionLifecycleProcessor>.Instance);
 
         var ex = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
-            processor.ProcessLifecycleAsync("AdminManual", "admin1"));
+            processor.ProcessLifecycleAsync("AdminManual", "admin1", TestContext.Current.CancellationToken));
 
         Assert.Contains("active-run-123", ex.Message);
     }
@@ -138,7 +138,7 @@ public class SubscriptionLifecycleProcessorTests
                 StartedAt = fakeTime.GetUtcNow().AddMinutes(-20),
                 CorrelationId = "stale-run-456"
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var processor = new SubscriptionLifecycleProcessor(
@@ -148,7 +148,7 @@ public class SubscriptionLifecycleProcessorTests
             fakeTime,
             NullLogger<SubscriptionLifecycleProcessor>.Instance);
 
-        var run = await processor.ProcessLifecycleAsync("AdminManual", "admin1");
+        var run = await processor.ProcessLifecycleAsync("AdminManual", "admin1", TestContext.Current.CancellationToken);
 
         Assert.NotNull(run);
         Assert.Equal("Succeeded", run.Status);
@@ -201,7 +201,7 @@ public class SubscriptionLifecycleProcessorTests
                 UpdatedAt = now.AddDays(-5)
             });
 
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var processor = new SubscriptionLifecycleProcessor(
@@ -211,15 +211,15 @@ public class SubscriptionLifecycleProcessorTests
             fakeTime,
             NullLogger<SubscriptionLifecycleProcessor>.Instance);
 
-        var result = await processor.ProcessLifecycleAsync("Scheduled");
+        var result = await processor.ProcessLifecycleAsync("Scheduled", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(1, result.ActivatedCount);
         Assert.Equal("Succeeded", result.Status);
 
         await using (var db = new ApplicationDbContext(options))
         {
-            var oldSub = await db.MemberSubscriptions.FindAsync(oldSubId);
-            var newSub = await db.MemberSubscriptions.FindAsync(newSubId);
+            var oldSub = await db.MemberSubscriptions.FindAsync(new object?[] { oldSubId }, TestContext.Current.CancellationToken);
+            var newSub = await db.MemberSubscriptions.FindAsync(new object?[] { newSubId }, TestContext.Current.CancellationToken);
 
             Assert.NotNull(oldSub);
             Assert.Equal(SubscriptionConstants.Statuses.Expired, oldSub.Status);
@@ -230,7 +230,7 @@ public class SubscriptionLifecycleProcessorTests
             Assert.Equal(SubscriptionConstants.Slots.Current, newSub.EntitlementSlot);
 
             // Audit records created
-            var changeEvents = await db.SubscriptionChangeEvents.Where(e => e.UserId == userId).ToListAsync();
+            var changeEvents = await db.SubscriptionChangeEvents.Where(e => e.UserId == userId).ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(2, changeEvents.Count);
             Assert.Contains(changeEvents, e => e.Action == "Expired" && e.SubscriptionId == oldSubId);
             Assert.Contains(changeEvents, e => e.Action == "Activated" && e.SubscriptionId == newSubId);
@@ -265,7 +265,7 @@ public class SubscriptionLifecycleProcessorTests
                 CreatedAt = now.AddMonths(-12),
                 UpdatedAt = now.AddMonths(-12)
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var processor = new SubscriptionLifecycleProcessor(
@@ -275,7 +275,7 @@ public class SubscriptionLifecycleProcessorTests
             fakeTime,
             NullLogger<SubscriptionLifecycleProcessor>.Instance);
 
-        var result = await processor.ProcessLifecycleAsync("Scheduled");
+        var result = await processor.ProcessLifecycleAsync("Scheduled", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(1, result.ExpiredCount);
         Assert.Equal(1, result.DowngradedCount);
@@ -284,14 +284,14 @@ public class SubscriptionLifecycleProcessorTests
 
         await using (var db = new ApplicationDbContext(options))
         {
-            var proSub = await db.MemberSubscriptions.FindAsync(proSubId);
+            var proSub = await db.MemberSubscriptions.FindAsync(new object?[] { proSubId }, TestContext.Current.CancellationToken);
             Assert.NotNull(proSub);
             Assert.Equal(SubscriptionConstants.Statuses.Expired, proSub.Status);
             Assert.Null(proSub.EntitlementSlot);
 
             // Downgrade event created and marked Sent
             var downgrade = await db.SubscriptionDowngradeEvents
-                .FirstOrDefaultAsync(e => e.SourceSubscriptionId == proSubId);
+                .FirstOrDefaultAsync(e => e.SourceSubscriptionId == proSubId, cancellationToken: TestContext.Current.CancellationToken);
             Assert.NotNull(downgrade);
             Assert.Equal("Sent", downgrade.NotificationStatus);
             Assert.NotNull(downgrade.NotifiedAt);
@@ -299,7 +299,7 @@ public class SubscriptionLifecycleProcessorTests
 
             // Standard lifetime subscription created
             var standardSub = await db.MemberSubscriptions
-                .FirstOrDefaultAsync(s => s.UserId == userId && s.SubscriptionPlanId == 1 && s.Status == SubscriptionConstants.Statuses.Active);
+                .FirstOrDefaultAsync(s => s.UserId == userId && s.SubscriptionPlanId == 1 && s.Status == SubscriptionConstants.Statuses.Active, cancellationToken: TestContext.Current.CancellationToken);
             Assert.NotNull(standardSub);
             Assert.Equal(SubscriptionConstants.Slots.Current, standardSub.EntitlementSlot);
             Assert.Null(standardSub.SubscriptionExpiryDate);
@@ -338,7 +338,7 @@ public class SubscriptionLifecycleProcessorTests
                 CreatedAt = now.AddMonths(-12),
                 UpdatedAt = now.AddMonths(-12)
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var processor = new SubscriptionLifecycleProcessor(
@@ -349,14 +349,14 @@ public class SubscriptionLifecycleProcessorTests
             NullLogger<SubscriptionLifecycleProcessor>.Instance);
 
         // Run 1
-        var run1 = await processor.ProcessLifecycleAsync("Scheduled");
+        var run1 = await processor.ProcessLifecycleAsync("Scheduled", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(1, run1.ExpiredCount);
         Assert.Equal(1, run1.DowngradedCount);
         Assert.Equal(1, run1.NotifiedCount);
 
         // Advance fake time slightly and Run 2
         fakeTime.Advance(TimeSpan.FromMinutes(2));
-        var run2 = await processor.ProcessLifecycleAsync("Scheduled");
+        var run2 = await processor.ProcessLifecycleAsync("Scheduled", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(0, run2.ActivatedCount);
         Assert.Equal(0, run2.ExpiredCount);
         Assert.Equal(0, run2.DowngradedCount);
@@ -366,12 +366,12 @@ public class SubscriptionLifecycleProcessorTests
         {
             var standardSubs = await db.MemberSubscriptions
                 .Where(s => s.UserId == userId && s.SubscriptionPlanId == 1)
-                .ToListAsync();
+                .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Single(standardSubs);
 
             var downgradeEvents = await db.SubscriptionDowngradeEvents
                 .Where(e => e.UserId == userId)
-                .ToListAsync();
+                .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
             Assert.Single(downgradeEvents);
         }
     }
@@ -404,7 +404,7 @@ public class SubscriptionLifecycleProcessorTests
                 CreatedAt = now.AddMonths(-12),
                 UpdatedAt = now.AddMonths(-12)
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var processor = new SubscriptionLifecycleProcessor(
@@ -414,7 +414,7 @@ public class SubscriptionLifecycleProcessorTests
             fakeTime,
             NullLogger<SubscriptionLifecycleProcessor>.Instance);
 
-        var run = await processor.ProcessLifecycleAsync("Scheduled");
+        var run = await processor.ProcessLifecycleAsync("Scheduled", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("Succeeded", run.Status);
         Assert.Equal(0, run.NotifiedCount);
@@ -422,7 +422,7 @@ public class SubscriptionLifecycleProcessorTests
         await using (var db = new ApplicationDbContext(options))
         {
             var downgrade = await db.SubscriptionDowngradeEvents
-                .FirstOrDefaultAsync(e => e.SourceSubscriptionId == proSubId);
+                .FirstOrDefaultAsync(e => e.SourceSubscriptionId == proSubId, cancellationToken: TestContext.Current.CancellationToken);
             Assert.NotNull(downgrade);
             Assert.Equal("Failed", downgrade.NotificationStatus);
             Assert.Null(downgrade.NotifiedAt);
@@ -473,7 +473,7 @@ public class SubscriptionLifecycleProcessorTests
                     ScannedCount = 5,
                     ExpiredCount = 1
                 });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var processor = new SubscriptionLifecycleProcessor(
@@ -483,13 +483,13 @@ public class SubscriptionLifecycleProcessorTests
             fakeTime,
             NullLogger<SubscriptionLifecycleProcessor>.Instance);
 
-        var recent = await processor.GetRecentJobRunsAsync(10);
+        var recent = await processor.GetRecentJobRunsAsync(10, TestContext.Current.CancellationToken);
         Assert.Equal(3, recent.Count);
         Assert.Equal("run-3", recent[0].CorrelationId);
         Assert.Equal("run-2", recent[1].CorrelationId);
         Assert.Equal("run-1", recent[2].CorrelationId);
 
-        var lastSuccess = await processor.GetLastSuccessfulRunAsync();
+        var lastSuccess = await processor.GetLastSuccessfulRunAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(lastSuccess);
         Assert.Equal("run-3", lastSuccess.CorrelationId);
         Assert.Equal("Succeeded", lastSuccess.Status);

@@ -156,21 +156,18 @@ public class InquiryStorageAndAdminAccessTests
             NullLogger<InquiryCaptureService>.Instance);
 
         // 1. Anonymous session with user ID must fail
-        await Assert.ThrowsAsync<ArgumentException>(() => captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", IsAnonymous: true, "v1")));
+        await Assert.ThrowsAsync<ArgumentException>(() => captureService.StartSessionAsync(new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", IsAnonymous: true, "v1"), TestContext.Current.CancellationToken));
 
         // 2. Member session without user ID must fail
-        await Assert.ThrowsAsync<ArgumentException>(() => captureService.StartSessionAsync(
-            new InquirySessionStartRequest(null, "DirectQuestion", "STANDARD", IsAnonymous: false, "v1")));
+        await Assert.ThrowsAsync<ArgumentException>(() => captureService.StartSessionAsync(new InquirySessionStartRequest(null, "DirectQuestion", "STANDARD", IsAnonymous: false, "v1"), TestContext.Current.CancellationToken));
 
         // 3. Valid member session
-        var sessionId = await captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-123", "DirectQuestion", "STANDARD", IsAnonymous: false, "v1"));
+        var sessionId = await captureService.StartSessionAsync(new InquirySessionStartRequest("user-123", "DirectQuestion", "STANDARD", IsAnonymous: false, "v1"), TestContext.Current.CancellationToken);
 
         Assert.True(sessionId > 0);
 
-        await using var db = await publicFactory.CreateDbContextAsync();
-        var session = await db.InquirySessions.FindAsync(sessionId);
+        await using var db = await publicFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var session = await db.InquirySessions.FindAsync(new object?[] { sessionId }, TestContext.Current.CancellationToken);
         Assert.NotNull(session);
         Assert.Equal("user-123", session.UserId);
         Assert.Equal("DirectQuestion", session.EntryPoint);
@@ -192,8 +189,7 @@ public class InquiryStorageAndAdminAccessTests
             timeProvider,
             NullLogger<InquiryCaptureService>.Instance);
 
-        var sessionId = await captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-owner", "DirectQuestion", "STANDARD", IsAnonymous: false, "v1"));
+        var sessionId = await captureService.StartSessionAsync(new InquirySessionStartRequest("user-owner", "DirectQuestion", "STANDARD", IsAnonymous: false, "v1"), TestContext.Current.CancellationToken);
 
         var turnData = new InquiryTurnCapture(
             DetectedIntent: "PortfolioImpact",
@@ -208,40 +204,25 @@ public class InquiryStorageAndAdminAccessTests
             AiCallAttemptCount: 1);
 
         // Unauthorized member cannot persist turn to another member's session
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => captureService.PersistTurnAsync(
-            sessionId,
-            "another-user",
-            1,
-            turnData,
-            "How does oil impact Tenaga?"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => captureService.PersistTurnAsync(sessionId, "another-user", 1, turnData, "How does oil impact Tenaga?", TestContext.Current.CancellationToken));
 
         // Turn number must be positive
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => captureService.PersistTurnAsync(
-            sessionId,
-            "user-owner",
-            0,
-            turnData,
-            "How does oil impact Tenaga?"));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => captureService.PersistTurnAsync(sessionId, "user-owner", 0, turnData, "How does oil impact Tenaga?", TestContext.Current.CancellationToken));
 
         // Valid turn persistence
-        var turnId = await captureService.PersistTurnAsync(
-            sessionId,
-            "user-owner",
-            1,
-            turnData,
-            "How does oil price impact Tenaga Nasional?");
+        var turnId = await captureService.PersistTurnAsync(sessionId, "user-owner", 1, turnData, "How does oil price impact Tenaga Nasional?", TestContext.Current.CancellationToken);
 
         Assert.True(turnId > 0);
 
-        await using var db = await publicFactory.CreateDbContextAsync();
-        var turn = await db.InquiryTurns.FindAsync(turnId);
+        await using var db = await publicFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var turn = await db.InquiryTurns.FindAsync(new object?[] { turnId }, TestContext.Current.CancellationToken);
         Assert.NotNull(turn);
         Assert.Equal(1, turn.TurnNumber);
         Assert.Equal("PortfolioImpact", turn.DetectedIntent);
         Assert.Equal("COMMODITY_MOVE", turn.EventType);
         Assert.NotNull(turn.PromptHash);
 
-        var rawMessage = await db.InquiryRawMessages.FindAsync(turnId);
+        var rawMessage = await db.InquiryRawMessages.FindAsync(new object?[] { turnId }, TestContext.Current.CancellationToken);
         Assert.NotNull(rawMessage);
         Assert.Equal("PROTECTED[How does oil price impact Tenaga Nasional?]", rawMessage.MessageText);
         Assert.Equal(timeProvider.GetUtcNow().AddYears(3), rawMessage.ExpiresAt);
@@ -259,14 +240,13 @@ public class InquiryStorageAndAdminAccessTests
             timeProvider,
             NullLogger<InquiryCaptureService>.Instance);
 
-        var sessionId = await captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"));
+        var sessionId = await captureService.StartSessionAsync(new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"), TestContext.Current.CancellationToken);
 
         timeProvider.Advance(TimeSpan.FromMinutes(5));
-        await captureService.CompleteSessionAsync(sessionId, "user-1");
+        await captureService.CompleteSessionAsync(sessionId, "user-1", TestContext.Current.CancellationToken);
 
-        await using var db = await publicFactory.CreateDbContextAsync();
-        var session = await db.InquirySessions.FindAsync(sessionId);
+        await using var db = await publicFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var session = await db.InquirySessions.FindAsync(new object?[] { sessionId }, TestContext.Current.CancellationToken);
         Assert.NotNull(session);
         Assert.Equal(timeProvider.GetUtcNow(), session.CompletedAt);
     }
@@ -291,31 +271,25 @@ public class InquiryStorageAndAdminAccessTests
             timeProvider,
             NullLogger<InquiryAdminService>.Instance);
 
-        var sessionId = await captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-1", "DirectQuestion", "PRO", false, "v1"));
-        await captureService.PersistTurnAsync(
-            sessionId,
-            "user-1",
-            1,
-            new InquiryTurnCapture("Explain", "RATE_CHANGE", "Verified", 0.9m, 2, false, "PRO", "PRO", null, 1),
-            "Confidential trade question with sensitive data.");
+        var sessionId = await captureService.StartSessionAsync(new InquirySessionStartRequest("user-1", "DirectQuestion", "PRO", false, "v1"), TestContext.Current.CancellationToken);
+        await captureService.PersistTurnAsync(sessionId, "user-1", 1, new InquiryTurnCapture("Explain", "RATE_CHANGE", "Verified", 0.9m, 2, false, "PRO", "PRO", null, 1), "Confidential trade question with sensitive data.", TestContext.Current.CancellationToken);
 
         // 1. GetSessionsAsync
-        var sessions = await adminService.GetSessionsAsync("admin-99", "SuperAdmin");
+        var sessions = await adminService.GetSessionsAsync("admin-99", "SuperAdmin", cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotEmpty(sessions);
         Assert.Equal(sessionId, sessions[0].Id);
         Assert.Equal(1, sessions[0].TurnCount);
         Assert.Equal(1, sessions[0].RawMessageCount);
 
         // 2. GetSessionAsync detail
-        var detail = await adminService.GetSessionAsync(sessionId, "admin-99", "SuperAdmin");
+        var detail = await adminService.GetSessionAsync(sessionId, "admin-99", "SuperAdmin", TestContext.Current.CancellationToken);
         Assert.NotNull(detail);
         Assert.Single(detail.Turns);
         Assert.Equal("Confidential trade question with sensitive data.", detail.Turns[0].MessageText);
 
         // 3. Verify audit log: reads are audited, but message text is omitted
-        await using var adminDb = await adminAppFactory.CreateDbContextAsync();
-        var logs = await adminDb.AdminAuditLogs.ToListAsync();
+        await using var adminDb = await adminAppFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var logs = await adminDb.AdminAuditLogs.ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotEmpty(logs);
         Assert.All(logs, log =>
         {
@@ -344,16 +318,10 @@ public class InquiryStorageAndAdminAccessTests
             timeProvider,
             NullLogger<InquiryAdminService>.Instance);
 
-        var sessionId = await captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"));
-        await captureService.PersistTurnAsync(
-            sessionId,
-            "user-1",
-            1,
-            new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1),
-            "What is the outlook for palm oil?");
+        var sessionId = await captureService.StartSessionAsync(new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"), TestContext.Current.CancellationToken);
+        await captureService.PersistTurnAsync(sessionId, "user-1", 1, new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1), "What is the outlook for palm oil?", TestContext.Current.CancellationToken);
 
-        var exportBytes = await adminService.ExportSessionAsync(sessionId, "admin-1", "Admin");
+        var exportBytes = await adminService.ExportSessionAsync(sessionId, "admin-1", "Admin", TestContext.Current.CancellationToken);
         Assert.NotNull(exportBytes);
 
         using var jsonDoc = JsonDocument.Parse(exportBytes);
@@ -362,8 +330,8 @@ public class InquiryStorageAndAdminAccessTests
         Assert.Equal("user-1", root.GetProperty("UserId").GetString());
         Assert.Equal(1, root.GetProperty("Turns").GetArrayLength());
 
-        await using var adminDb = await adminAppFactory.CreateDbContextAsync();
-        var exportLog = await adminDb.AdminAuditLogs.FirstOrDefaultAsync(l => l.Action == "InquiryExport");
+        await using var adminDb = await adminAppFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var exportLog = await adminDb.AdminAuditLogs.FirstOrDefaultAsync(l => l.Action == "InquiryExport", cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(exportLog);
         Assert.DoesNotContain("palm oil", exportLog.Detail);
     }
@@ -388,39 +356,33 @@ public class InquiryStorageAndAdminAccessTests
             timeProvider,
             NullLogger<InquiryAdminService>.Instance);
 
-        var sessionId = await captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"));
-        var turnId = await captureService.PersistTurnAsync(
-            sessionId,
-            "user-1",
-            1,
-            new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1),
-            "Delete my sensitive message text please.");
+        var sessionId = await captureService.StartSessionAsync(new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"), TestContext.Current.CancellationToken);
+        var turnId = await captureService.PersistTurnAsync(sessionId, "user-1", 1, new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1), "Delete my sensitive message text please.", TestContext.Current.CancellationToken);
 
         // Delete raw message
-        var deletedCount = await adminService.DeleteRawMessagesAsync([turnId], "admin-1", "Admin");
+        var deletedCount = await adminService.DeleteRawMessagesAsync([turnId], "admin-1", "Admin", TestContext.Current.CancellationToken);
         Assert.Equal(1, deletedCount);
 
         // Turn should still exist with all metadata
-        await using var db = await masterDataFactory.CreateDbContextAsync();
-        var turn = await db.InquiryTurns.FindAsync(turnId);
+        await using var db = await masterDataFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var turn = await db.InquiryTurns.FindAsync(new object?[] { turnId }, TestContext.Current.CancellationToken);
         Assert.NotNull(turn);
         Assert.Equal("Explain", turn.DetectedIntent);
         Assert.Equal("COMMODITY_MOVE", turn.EventType);
 
         // Raw message text should be gone
-        var rawMessage = await db.InquiryRawMessages.FindAsync(turnId);
+        var rawMessage = await db.InquiryRawMessages.FindAsync(new object?[] { turnId }, TestContext.Current.CancellationToken);
         Assert.Null(rawMessage);
 
         // Detail view shows turn with null MessageText
-        var sessionDetail = await adminService.GetSessionAsync(sessionId, "admin-1", "Admin");
+        var sessionDetail = await adminService.GetSessionAsync(sessionId, "admin-1", "Admin", TestContext.Current.CancellationToken);
         Assert.NotNull(sessionDetail);
         Assert.Single(sessionDetail.Turns);
         Assert.Null(sessionDetail.Turns[0].MessageText);
 
         // Audit check
-        await using var adminDb = await adminAppFactory.CreateDbContextAsync();
-        var deleteLog = await adminDb.AdminAuditLogs.FirstOrDefaultAsync(l => l.Action == "InquiryRawMessageDelete");
+        await using var adminDb = await adminAppFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var deleteLog = await adminDb.AdminAuditLogs.FirstOrDefaultAsync(l => l.Action == "InquiryRawMessageDelete", cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(deleteLog);
         Assert.DoesNotContain("sensitive message", deleteLog.Detail);
     }
@@ -445,22 +407,16 @@ public class InquiryStorageAndAdminAccessTests
             timeProvider,
             NullLogger<InquiryAdminService>.Instance);
 
-        var sessionId = await captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"));
-        var turnId = await captureService.PersistTurnAsync(
-            sessionId,
-            "user-1",
-            1,
-            new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1),
-            "Message to be deleted.");
+        var sessionId = await captureService.StartSessionAsync(new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"), TestContext.Current.CancellationToken);
+        var turnId = await captureService.PersistTurnAsync(sessionId, "user-1", 1, new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1), "Message to be deleted.", TestContext.Current.CancellationToken);
 
-        var deleted = await adminService.DeleteSessionAsync(sessionId, "admin-1", "Admin");
+        var deleted = await adminService.DeleteSessionAsync(sessionId, "admin-1", "Admin", TestContext.Current.CancellationToken);
         Assert.True(deleted);
 
-        await using var db = await masterDataFactory.CreateDbContextAsync();
-        Assert.Null(await db.InquirySessions.FindAsync(sessionId));
-        Assert.Null(await db.InquiryTurns.FindAsync(turnId));
-        Assert.Null(await db.InquiryRawMessages.FindAsync(turnId));
+        await using var db = await masterDataFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Null(await db.InquirySessions.FindAsync(new object?[] { sessionId }, TestContext.Current.CancellationToken));
+        Assert.Null(await db.InquiryTurns.FindAsync(new object?[] { turnId }, TestContext.Current.CancellationToken));
+        Assert.Null(await db.InquiryRawMessages.FindAsync(new object?[] { turnId }, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -484,35 +440,27 @@ public class InquiryStorageAndAdminAccessTests
             NullLogger<InquiryAdminService>.Instance);
 
         // Session 1: created at t0, expires at t0 + 1 year
-        var session1Id = await captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"));
-        await captureService.PersistTurnAsync(
-            session1Id, "user-1", 1,
-            new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1),
-            "Old message to be expired.");
+        var session1Id = await captureService.StartSessionAsync(new InquirySessionStartRequest("user-1", "DirectQuestion", "STANDARD", false, "v1"), TestContext.Current.CancellationToken);
+        await captureService.PersistTurnAsync(session1Id, "user-1", 1, new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1), "Old message to be expired.", TestContext.Current.CancellationToken);
 
         // Advance 2 years: session 1 is now expired
         timeProvider.Advance(TimeSpan.FromDays(730));
 
         // Session 2: created at t0 + 2 years, expires at t0 + 3 years
-        var session2Id = await captureService.StartSessionAsync(
-            new InquirySessionStartRequest("user-2", "DirectQuestion", "STANDARD", false, "v1"));
-        var session2TurnId = await captureService.PersistTurnAsync(
-            session2Id, "user-2", 1,
-            new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1),
-            "Active new message.");
+        var session2Id = await captureService.StartSessionAsync(new InquirySessionStartRequest("user-2", "DirectQuestion", "STANDARD", false, "v1"), TestContext.Current.CancellationToken);
+        var session2TurnId = await captureService.PersistTurnAsync(session2Id, "user-2", 1, new InquiryTurnCapture("Explain", "COMMODITY_MOVE", "Verified", 0.9m, 1, false, "STANDARD", "STANDARD", null, 1), "Active new message.", TestContext.Current.CancellationToken);
 
         // Run cleanup
-        var (rawDeleted, sessionsDeleted) = await adminService.CleanupExpiredAsync();
+        var (rawDeleted, sessionsDeleted) = await adminService.CleanupExpiredAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, rawDeleted);
         Assert.Equal(1, sessionsDeleted);
 
-        await using var db = await masterDataFactory.CreateDbContextAsync();
-        Assert.Null(await db.InquirySessions.FindAsync(session1Id));
-        Assert.NotNull(await db.InquirySessions.FindAsync(session2Id));
-        Assert.NotNull(await db.InquiryTurns.FindAsync(session2TurnId));
-        Assert.NotNull(await db.InquiryRawMessages.FindAsync(session2TurnId));
+        await using var db = await masterDataFactory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Null(await db.InquirySessions.FindAsync(new object?[] { session1Id }, TestContext.Current.CancellationToken));
+        Assert.NotNull(await db.InquirySessions.FindAsync(new object?[] { session2Id }, TestContext.Current.CancellationToken));
+        Assert.NotNull(await db.InquiryTurns.FindAsync(new object?[] { session2TurnId }, TestContext.Current.CancellationToken));
+        Assert.NotNull(await db.InquiryRawMessages.FindAsync(new object?[] { session2TurnId }, TestContext.Current.CancellationToken));
     }
 }
 

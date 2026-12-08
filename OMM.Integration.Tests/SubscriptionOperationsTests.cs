@@ -76,7 +76,7 @@ public class SubscriptionOperationsTests
             NullLogger<SubscriptionUpgradeService>.Instance);
 
         // 1. Create request
-        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2);
+        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2, cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(request);
         Assert.Equal("AwaitingPayment", request.Status);
         Assert.Equal(99m, request.AmountDue);
@@ -84,7 +84,7 @@ public class SubscriptionOperationsTests
         Assert.Null(request.PaymentReference);
 
         // 2. Submit payment reference
-        var submitted = await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "MAYBANK-12345");
+        var submitted = await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "MAYBANK-12345", TestContext.Current.CancellationToken);
         Assert.Equal("PaymentSubmitted", submitted.Status);
         Assert.Equal("MAYBANK-12345", submitted.PaymentReference);
         Assert.NotNull(submitted.SubmittedAt);
@@ -108,8 +108,8 @@ public class SubscriptionOperationsTests
             TimeProvider.System,
             NullLogger<SubscriptionUpgradeService>.Instance);
 
-        var req1 = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2);
-        var req2 = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2);
+        var req1 = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2, cancellationToken: TestContext.Current.CancellationToken);
+        var req2 = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(req1.Id, req2.Id);
     }
@@ -132,8 +132,8 @@ public class SubscriptionOperationsTests
             TimeProvider.System,
             NullLogger<SubscriptionUpgradeService>.Instance);
 
-        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2);
-        var withdrawn = await upgradeService.WithdrawUpgradeRequestAsync(request.Id, userId);
+        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2, cancellationToken: TestContext.Current.CancellationToken);
+        var withdrawn = await upgradeService.WithdrawUpgradeRequestAsync(request.Id, userId, TestContext.Current.CancellationToken);
 
         Assert.Equal("Withdrawn", withdrawn.Status);
         Assert.Equal("Withdrawn by member.", withdrawn.ReviewNotes);
@@ -159,7 +159,7 @@ public class SubscriptionOperationsTests
                 StartedAt = DateTimeOffset.UtcNow.AddDays(-20)
             };
             seedDb.MemberSubscriptions.Add(standard);
-            await seedDb.SaveChangesAsync();
+            await seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
             standardId = standard.Id;
         }
 
@@ -181,10 +181,10 @@ public class SubscriptionOperationsTests
             TimeProvider.System,
             NullLogger<SubscriptionAdminService>.Instance);
 
-        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2);
-        await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "REF-999");
+        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2, cancellationToken: TestContext.Current.CancellationToken);
+        await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "REF-999", TestContext.Current.CancellationToken);
 
-        var proSub = await adminService.ApproveUpgradeRequestAsync(request.Id, adminId, "Payment verified via bank slip.");
+        var proSub = await adminService.ApproveUpgradeRequestAsync(request.Id, adminId, "Payment verified via bank slip.", TestContext.Current.CancellationToken);
 
         Assert.NotNull(proSub);
         Assert.Equal("Active", proSub.Status);
@@ -196,20 +196,20 @@ public class SubscriptionOperationsTests
         await using var verifyDb = new ApplicationDbContext(options);
 
         // Previous standard is terminated
-        var standardUpdated = await verifyDb.MemberSubscriptions.FindAsync(standardId);
+        var standardUpdated = await verifyDb.MemberSubscriptions.FindAsync(new object?[] { standardId }, TestContext.Current.CancellationToken);
         Assert.NotNull(standardUpdated);
         Assert.Equal("Terminated", standardUpdated.Status);
         Assert.Null(standardUpdated.EntitlementSlot);
         Assert.NotNull(standardUpdated.TerminatedAt);
 
         // Request updated
-        var requestUpdated = await verifyDb.SubscriptionUpgradeRequests.FindAsync(request.Id);
+        var requestUpdated = await verifyDb.SubscriptionUpgradeRequests.FindAsync(new object?[] { request.Id }, TestContext.Current.CancellationToken);
         Assert.NotNull(requestUpdated);
         Assert.Equal("Approved", requestUpdated.Status);
         Assert.Equal(proSub.Id, requestUpdated.ResultingSubscriptionId);
 
         // Entitlement resolves to Pro
-        var entitlement = await entitlementService.GetEntitlementAsync(userId);
+        var entitlement = await entitlementService.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
         Assert.Equal(EntitlementTier.Pro, entitlement.Tier);
         Assert.True(entitlement.IsAdvisoryPermitted);
     }
@@ -236,7 +236,7 @@ public class SubscriptionOperationsTests
                 SubscriptionExpiryDate = currentExpiry
             };
             seedDb.MemberSubscriptions.Add(activePro);
-            await seedDb.SaveChangesAsync();
+            await seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
             activeProId = activePro.Id;
         }
 
@@ -258,10 +258,10 @@ public class SubscriptionOperationsTests
             TimeProvider.System,
             NullLogger<SubscriptionAdminService>.Instance);
 
-        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2);
-        await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "RENEW-REF-1");
+        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2, cancellationToken: TestContext.Current.CancellationToken);
+        await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "RENEW-REF-1", TestContext.Current.CancellationToken);
 
-        var scheduledSub = await adminService.ApproveUpgradeRequestAsync(request.Id, adminId, "Renewal verified.");
+        var scheduledSub = await adminService.ApproveUpgradeRequestAsync(request.Id, adminId, "Renewal verified.", TestContext.Current.CancellationToken);
 
         Assert.NotNull(scheduledSub);
         Assert.Equal("Scheduled", scheduledSub.Status);
@@ -272,13 +272,13 @@ public class SubscriptionOperationsTests
         await using var verifyDb = new ApplicationDbContext(options);
 
         // Active Pro is still active
-        var activeProStill = await verifyDb.MemberSubscriptions.FindAsync(activeProId);
+        var activeProStill = await verifyDb.MemberSubscriptions.FindAsync(new object?[] { activeProId }, TestContext.Current.CancellationToken);
         Assert.NotNull(activeProStill);
         Assert.Equal("Active", activeProStill.Status);
         Assert.Equal("Current", activeProStill.EntitlementSlot);
 
         // Resolver sees Pro and sees scheduled renewal
-        var entitlement = await entitlementService.GetEntitlementAsync(userId);
+        var entitlement = await entitlementService.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
         Assert.Equal(EntitlementTier.Pro, entitlement.Tier);
         Assert.True(entitlement.HasScheduledRenewal);
         Assert.Equal(scheduledSub.Id, entitlement.ScheduledSubscriptionId);
@@ -310,11 +310,11 @@ public class SubscriptionOperationsTests
             TimeProvider.System,
             NullLogger<SubscriptionAdminService>.Instance);
 
-        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2);
-        await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "REF-111");
+        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2, cancellationToken: TestContext.Current.CancellationToken);
+        await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "REF-111", TestContext.Current.CancellationToken);
 
-        var sub1 = await adminService.ApproveUpgradeRequestAsync(request.Id, adminId, "First approval");
-        var sub2 = await adminService.ApproveUpgradeRequestAsync(request.Id, adminId, "Second approval");
+        var sub1 = await adminService.ApproveUpgradeRequestAsync(request.Id, adminId, "First approval", TestContext.Current.CancellationToken);
+        var sub2 = await adminService.ApproveUpgradeRequestAsync(request.Id, adminId, "Second approval", TestContext.Current.CancellationToken);
 
         Assert.Equal(sub1.Id, sub2.Id);
     }
@@ -338,7 +338,7 @@ public class SubscriptionOperationsTests
                 StartedAt = DateTimeOffset.UtcNow.AddDays(-10)
             };
             seedDb.MemberSubscriptions.Add(standard);
-            await seedDb.SaveChangesAsync();
+            await seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
             standardId = standard.Id;
         }
 
@@ -360,16 +360,16 @@ public class SubscriptionOperationsTests
             TimeProvider.System,
             NullLogger<SubscriptionAdminService>.Instance);
 
-        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2);
-        await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "BAD-REF");
+        var request = await upgradeService.CreateUpgradeRequestAsync(userId, targetPlanId: 2, cancellationToken: TestContext.Current.CancellationToken);
+        await upgradeService.SubmitPaymentReferenceAsync(request.Id, userId, "BAD-REF", TestContext.Current.CancellationToken);
 
-        var rejected = await adminService.RejectUpgradeRequestAsync(request.Id, adminId, "Invalid transaction reference.");
+        var rejected = await adminService.RejectUpgradeRequestAsync(request.Id, adminId, "Invalid transaction reference.", TestContext.Current.CancellationToken);
 
         Assert.Equal("Rejected", rejected.Status);
         Assert.Equal("Invalid transaction reference.", rejected.ReviewNotes);
 
         await using var verifyDb = new ApplicationDbContext(options);
-        var verifiedStandard = await verifyDb.MemberSubscriptions.FindAsync(standardId);
+        var verifiedStandard = await verifyDb.MemberSubscriptions.FindAsync(new object?[] { standardId }, TestContext.Current.CancellationToken);
         Assert.NotNull(verifiedStandard);
         Assert.Equal("Active", verifiedStandard.Status);
         Assert.Equal("Current", verifiedStandard.EntitlementSlot);
@@ -395,13 +395,7 @@ public class SubscriptionOperationsTests
             TimeProvider.System,
             NullLogger<SubscriptionAdminService>.Instance);
 
-        var sub = await adminService.GrantSubscriptionAsync(
-            userId,
-            planId: 2,
-            durationMonths: 12,
-            adminUserId: adminId,
-            reason: "VIP promotional grant",
-            notes: "Granted at private wealth event");
+        var sub = await adminService.GrantSubscriptionAsync(userId, planId: 2, durationMonths: 12, adminUserId: adminId, reason: "VIP promotional grant", notes: "Granted at private wealth event", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(sub);
         Assert.Equal("Active", sub.Status);
@@ -410,7 +404,7 @@ public class SubscriptionOperationsTests
         Assert.False(sub.IsPaid);
         Assert.NotNull(sub.SubscriptionExpiryDate);
 
-        var entitlement = await entitlementService.GetEntitlementAsync(userId);
+        var entitlement = await entitlementService.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
         Assert.Equal(EntitlementTier.Pro, entitlement.Tier);
         Assert.True(entitlement.ManuallyGranted);
         Assert.False(entitlement.IsPaid);
@@ -448,7 +442,7 @@ public class SubscriptionOperationsTests
                 SubscriptionExpiryDate = originalExpiry.AddMonths(12)
             };
             seedDb.MemberSubscriptions.AddRange(pro, sched);
-            await seedDb.SaveChangesAsync();
+            await seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
             proId = pro.Id;
             schedId = sched.Id;
         }
@@ -466,11 +460,7 @@ public class SubscriptionOperationsTests
             TimeProvider.System,
             NullLogger<SubscriptionAdminService>.Instance);
 
-        var standardRestored = await adminService.TerminateSubscriptionEarlyAsync(
-            userId,
-            actorUserId: userId,
-            actorType: "Member",
-            reason: "Voluntary cancellation by member");
+        var standardRestored = await adminService.TerminateSubscriptionEarlyAsync(userId, actorUserId: userId, actorType: "Member", reason: "Voluntary cancellation by member", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(standardRestored);
         Assert.Equal("Active", standardRestored.Status);
@@ -480,7 +470,7 @@ public class SubscriptionOperationsTests
         await using var verifyDb = new ApplicationDbContext(options);
 
         // Previous Pro is terminated with original expiry preserved
-        var proTerminated = await verifyDb.MemberSubscriptions.FindAsync(proId);
+        var proTerminated = await verifyDb.MemberSubscriptions.FindAsync(new object?[] { proId }, TestContext.Current.CancellationToken);
         Assert.NotNull(proTerminated);
         Assert.Equal("Terminated", proTerminated.Status);
         Assert.Null(proTerminated.EntitlementSlot);
@@ -488,13 +478,13 @@ public class SubscriptionOperationsTests
         Assert.Equal(originalExpiry, proTerminated.SubscriptionExpiryDate);
 
         // Scheduled renewal is cancelled
-        var schedCancelled = await verifyDb.MemberSubscriptions.FindAsync(schedId);
+        var schedCancelled = await verifyDb.MemberSubscriptions.FindAsync(new object?[] { schedId }, TestContext.Current.CancellationToken);
         Assert.NotNull(schedCancelled);
         Assert.Equal("Cancelled", schedCancelled.Status);
         Assert.Null(schedCancelled.EntitlementSlot);
 
         // Entitlement is immediately Standard
-        var entitlement = await entitlementService.GetEntitlementAsync(userId);
+        var entitlement = await entitlementService.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
         Assert.Equal(EntitlementTier.Standard, entitlement.Tier);
         Assert.False(entitlement.IsAdvisoryPermitted);
         Assert.False(entitlement.HasScheduledRenewal);
@@ -532,7 +522,7 @@ public class SubscriptionOperationsTests
                 SubscriptionExpiryDate = DateTimeOffset.UtcNow.AddMonths(23)
             };
             seedDb.MemberSubscriptions.AddRange(pro, sched);
-            await seedDb.SaveChangesAsync();
+            await seedDb.SaveChangesAsync(TestContext.Current.CancellationToken);
             proId = pro.Id;
             schedId = sched.Id;
         }
@@ -551,12 +541,12 @@ public class SubscriptionOperationsTests
             NullLogger<SubscriptionAdminService>.Instance);
 
         // Suspend
-        await adminService.SuspendSubscriptionsAsync(userId, adminId, "Suspected fraud investigation");
+        await adminService.SuspendSubscriptionsAsync(userId, adminId, "Suspected fraud investigation", cancellationToken: TestContext.Current.CancellationToken);
 
         await using (var checkDb = new ApplicationDbContext(options))
         {
-            var proSuspended = await checkDb.MemberSubscriptions.FindAsync(proId);
-            var schedSuspended = await checkDb.MemberSubscriptions.FindAsync(schedId);
+            var proSuspended = await checkDb.MemberSubscriptions.FindAsync(new object?[] { proId }, TestContext.Current.CancellationToken);
+            var schedSuspended = await checkDb.MemberSubscriptions.FindAsync(new object?[] { schedId }, TestContext.Current.CancellationToken);
 
             Assert.Equal("Suspended", proSuspended!.Status);
             Assert.Equal("Current", proSuspended.EntitlementSlot); // Preserved slot!
@@ -566,16 +556,16 @@ public class SubscriptionOperationsTests
         }
 
         // Suspended blocks Pro access
-        var entSuspended = await entitlementService.GetEntitlementAsync(userId);
+        var entSuspended = await entitlementService.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
         Assert.Equal(EntitlementTier.Standard, entSuspended.Tier);
 
         // Resume
-        await adminService.ResumeSubscriptionsAsync(userId, adminId, "Investigation cleared");
+        await adminService.ResumeSubscriptionsAsync(userId, adminId, "Investigation cleared", cancellationToken: TestContext.Current.CancellationToken);
 
         await using (var resumeDb = new ApplicationDbContext(options))
         {
-            var proResumed = await resumeDb.MemberSubscriptions.FindAsync(proId);
-            var schedResumed = await resumeDb.MemberSubscriptions.FindAsync(schedId);
+            var proResumed = await resumeDb.MemberSubscriptions.FindAsync(new object?[] { proId }, TestContext.Current.CancellationToken);
+            var schedResumed = await resumeDb.MemberSubscriptions.FindAsync(new object?[] { schedId }, TestContext.Current.CancellationToken);
 
             Assert.Equal("Active", proResumed!.Status);
             Assert.Equal("Current", proResumed.EntitlementSlot);
@@ -584,7 +574,7 @@ public class SubscriptionOperationsTests
             Assert.Equal("Scheduled", schedResumed.EntitlementSlot);
         }
 
-        var entResumed = await entitlementService.GetEntitlementAsync(userId);
+        var entResumed = await entitlementService.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
         Assert.Equal(EntitlementTier.Pro, entResumed.Tier);
         Assert.True(entResumed.IsAdvisoryPermitted);
     }

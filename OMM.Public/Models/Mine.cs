@@ -114,7 +114,7 @@ public class MineMetadata
     // --- Stocks / ETF ---
     public string?  StockCode              { get; set; } // e.g. "MAYBANK", "AAPL"
     public string?  Exchange               { get; set; } // "Bursa" | "NASDAQ" | "NYSE"
-    public int?     SharesOwned            { get; set; } // in units (not lots)
+    public decimal? SharesOwned            { get; set; } // in units (not lots); US listings may be fractional
     public decimal? CurrentSharePrice      { get; set; } // latest price in asset currency
     public decimal? PurchasePricePerShare  { get; set; } // average cost per share
     public decimal? DividendYieldPct       { get; set; } // % per annum estimate

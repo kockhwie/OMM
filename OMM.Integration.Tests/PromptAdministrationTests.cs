@@ -162,11 +162,11 @@ public class PromptAdministrationTests
                 CreatedAt = timeProvider.GetUtcNow(),
                 CreatedByUserId = "admin-1"
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var service = CreateService(factory, catalog, timeProvider);
-        var prompt = await service.GetActivePromptAsync("STANDARD");
+        var prompt = await service.GetActivePromptAsync("STANDARD", TestContext.Current.CancellationToken);
 
         Assert.NotNull(prompt);
         Assert.Equal(10, prompt.Id);
@@ -183,7 +183,7 @@ public class PromptAdministrationTests
         var service = CreateService(factory, catalog, timeProvider);
 
         // The seeded Standard version is inactive, so no database prompt is active for this mode.
-        var prompt = await service.GetActivePromptAsync("STANDARD");
+        var prompt = await service.GetActivePromptAsync("STANDARD", TestContext.Current.CancellationToken);
 
         Assert.NotNull(prompt);
         Assert.Equal(0, prompt.Id);
@@ -200,7 +200,7 @@ public class PromptAdministrationTests
         var faultyFactory = new FaultySubscriptionDbContextFactory();
         var service = CreateService(faultyFactory, catalog, timeProvider);
 
-        var prompt = await service.GetActivePromptAsync("PRO");
+        var prompt = await service.GetActivePromptAsync("PRO", TestContext.Current.CancellationToken);
 
         Assert.NotNull(prompt);
         Assert.Equal(0, prompt.Id);
@@ -216,7 +216,7 @@ public class PromptAdministrationTests
         var timeProvider = new TestTimeProvider(DateTimeOffset.UtcNow);
         var service = CreateService(factory, catalog, timeProvider);
 
-        var resolution = await service.ResolvePromptAsync("STANDARD");
+        var resolution = await service.ResolvePromptAsync("STANDARD", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(resolution.Prompt);
         Assert.Equal("STANDARD", resolution.EffectiveMode);
@@ -231,7 +231,7 @@ public class PromptAdministrationTests
         var timeProvider = new TestTimeProvider(DateTimeOffset.UtcNow);
         var service = CreateService(factory, catalog, timeProvider);
 
-        var resolution = await service.ResolvePromptAsync("PRO", proEnabled: true);
+        var resolution = await service.ResolvePromptAsync("PRO", proEnabled: true, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(resolution.Prompt);
         Assert.Equal("PRO", resolution.EffectiveMode);
@@ -247,7 +247,7 @@ public class PromptAdministrationTests
         var service = CreateService(factory, catalog, timeProvider);
 
         // When proEnabled is false (admin toggled off PublicProEnabled)
-        var resolution = await service.ResolvePromptAsync("PRO", proEnabled: false);
+        var resolution = await service.ResolvePromptAsync("PRO", proEnabled: false, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(resolution.Prompt);
         Assert.Equal("STANDARD", resolution.EffectiveMode);
@@ -277,11 +277,11 @@ public class PromptAdministrationTests
                 CreatedAt = timeProvider.GetUtcNow(),
                 CreatedByUserId = "admin"
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var service = CreateService(factory, catalog, timeProvider);
-        var resolution = await service.ResolvePromptAsync("PRO", proEnabled: true, overrideVersionId: 99);
+        var resolution = await service.ResolvePromptAsync("PRO", proEnabled: true, overrideVersionId: 99, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(resolution.Prompt);
         Assert.Equal(99, resolution.Prompt.Id);
@@ -298,26 +298,20 @@ public class PromptAdministrationTests
         var service = CreateService(factory, catalog, timeProvider);
 
         // 1. Missing {memberText} must fail
-        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateDraftAsync(
-            new PromptDraftInput("STANDARD", "Draft 1", "System instructions", "No placeholder here", null),
-            "admin-1"));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateDraftAsync(new PromptDraftInput("STANDARD", "Draft 1", "System instructions", "No placeholder here", null), "admin-1", TestContext.Current.CancellationToken));
 
         // 2. Unsupported placeholder like {injectedPlaceholder} must fail
-        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateDraftAsync(
-            new PromptDraftInput("STANDARD", "Draft 2", "System instructions", "Text: {memberText} and {unauthorizedPlaceholder}", null),
-            "admin-1"));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateDraftAsync(new PromptDraftInput("STANDARD", "Draft 2", "System instructions", "Text: {memberText} and {unauthorizedPlaceholder}", null), "admin-1", TestContext.Current.CancellationToken));
 
         // 3. Valid draft creation
-        var draft = await service.CreateDraftAsync(
-            new PromptDraftInput("STANDARD", "Standard v2", "New system instruction", "Message: {memberText}", "Test draft creation"),
-            "admin-1");
+        var draft = await service.CreateDraftAsync(new PromptDraftInput("STANDARD", "Standard v2", "New system instruction", "Message: {memberText}", "Test draft creation"), "admin-1", TestContext.Current.CancellationToken);
 
         Assert.True(draft.Id > 0);
         Assert.Equal("Draft", draft.Status);
         Assert.Equal("Standard v2", draft.VersionLabel);
 
         // Audit events verify
-        var audits = await service.GetAuditEventsAsync("STANDARD");
+        var audits = await service.GetAuditEventsAsync("STANDARD", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains(audits, a => a.Action == "Created" && a.PromptVersionId == draft.Id);
     }
 
@@ -328,27 +322,23 @@ public class PromptAdministrationTests
         var timeProvider = new TestTimeProvider(DateTimeOffset.UtcNow);
         var service = CreateService(factory, catalog, timeProvider);
 
-        var draft1 = await service.CreateDraftAsync(
-            new PromptDraftInput("STANDARD", "Standard v10", "System 10", "{memberText}", "First draft"),
-            "admin-1");
-        var draft2 = await service.CreateDraftAsync(
-            new PromptDraftInput("STANDARD", "Standard v11", "System 11", "{memberText}", "Second draft"),
-            "admin-1");
+        var draft1 = await service.CreateDraftAsync(new PromptDraftInput("STANDARD", "Standard v10", "System 10", "{memberText}", "First draft"), "admin-1", TestContext.Current.CancellationToken);
+        var draft2 = await service.CreateDraftAsync(new PromptDraftInput("STANDARD", "Standard v11", "System 11", "{memberText}", "Second draft"), "admin-1", TestContext.Current.CancellationToken);
 
         // Activate v10
-        var activated10 = await service.ActivateAsync(draft1.Id, "admin-1", "Activating v10");
+        var activated10 = await service.ActivateAsync(draft1.Id, "admin-1", "Activating v10", TestContext.Current.CancellationToken);
         Assert.Equal("Active", activated10.Status);
 
         // Activate v11: v10 should become Inactive, v11 should become Active
-        var activated11 = await service.ActivateAsync(draft2.Id, "admin-1", "Activating v11 to replace v10");
+        var activated11 = await service.ActivateAsync(draft2.Id, "admin-1", "Activating v11 to replace v10", TestContext.Current.CancellationToken);
         Assert.Equal("Active", activated11.Status);
 
-        var v10After = await service.GetVersionAsync(draft1.Id);
+        var v10After = await service.GetVersionAsync(draft1.Id, TestContext.Current.CancellationToken);
         Assert.NotNull(v10After);
         Assert.Equal("Inactive", v10After.Status);
 
         // Audit events verify
-        var audits = await service.GetAuditEventsAsync("STANDARD");
+        var audits = await service.GetAuditEventsAsync("STANDARD", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains(audits, a => a.Action == "Activated" && a.PromptVersionId == draft2.Id);
         Assert.Contains(audits, a => a.Action == "Deactivated" && a.PromptVersionId == draft1.Id);
     }
@@ -360,33 +350,29 @@ public class PromptAdministrationTests
         var timeProvider = new TestTimeProvider(DateTimeOffset.UtcNow);
         var service = CreateService(factory, catalog, timeProvider);
 
-        var draft1 = await service.CreateDraftAsync(
-            new PromptDraftInput("PRO", "Pro v10", "System 10", "{memberText}", null),
-            "admin-1");
-        var draft2 = await service.CreateDraftAsync(
-            new PromptDraftInput("PRO", "Pro v11", "System 11", "{memberText}", null),
-            "admin-1");
+        var draft1 = await service.CreateDraftAsync(new PromptDraftInput("PRO", "Pro v10", "System 10", "{memberText}", null), "admin-1", TestContext.Current.CancellationToken);
+        var draft2 = await service.CreateDraftAsync(new PromptDraftInput("PRO", "Pro v11", "System 11", "{memberText}", null), "admin-1", TestContext.Current.CancellationToken);
 
-        await service.ActivateAsync(draft1.Id, "admin-1");
-        await service.ActivateAsync(draft2.Id, "admin-1");
+        await service.ActivateAsync(draft1.Id, "admin-1", cancellationToken: TestContext.Current.CancellationToken);
+        await service.ActivateAsync(draft2.Id, "admin-1", cancellationToken: TestContext.Current.CancellationToken);
 
         // draft1 is now Inactive, draft2 is Active
         // 1. Rollback to draft1 should succeed
-        var rolledBack = await service.RollbackAsync(draft1.Id, "admin-1", "Rolling back to previous stable prompt");
+        var rolledBack = await service.RollbackAsync(draft1.Id, "admin-1", "Rolling back to previous stable prompt", TestContext.Current.CancellationToken);
         Assert.Equal("Active", rolledBack.Status);
 
         // draft2 is now Inactive
         // 2. Archiving active prompt (draft1) must fail
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ArchiveAsync(draft1.Id, "admin-1"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ArchiveAsync(draft1.Id, "admin-1", cancellationToken: TestContext.Current.CancellationToken));
 
         // 3. Archiving inactive prompt (draft2) should succeed
-        await service.ArchiveAsync(draft2.Id, "admin-1", "Archiving unused draft");
-        var draft2After = await service.GetVersionAsync(draft2.Id);
+        await service.ArchiveAsync(draft2.Id, "admin-1", "Archiving unused draft", TestContext.Current.CancellationToken);
+        var draft2After = await service.GetVersionAsync(draft2.Id, TestContext.Current.CancellationToken);
         Assert.NotNull(draft2After);
         Assert.Equal("Archived", draft2After.Status);
 
         // 4. Activating archived prompt must fail
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ActivateAsync(draft2.Id, "admin-1"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ActivateAsync(draft2.Id, "admin-1", cancellationToken: TestContext.Current.CancellationToken));
     }
 }
 

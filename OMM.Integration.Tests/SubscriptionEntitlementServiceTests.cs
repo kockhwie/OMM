@@ -81,7 +81,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var entitlement = await service.GetEntitlementAsync(null);
+        var entitlement = await service.GetEntitlementAsync(null, TestContext.Current.CancellationToken);
 
         Assert.Equal(EntitlementTier.NonMember, entitlement.Tier);
         Assert.False(entitlement.IsAdvisoryPermitted);
@@ -105,7 +105,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddDays(-10),
             SubscriptionExpiryDate = null
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -114,7 +114,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var entitlement = await service.GetEntitlementAsync(userId);
+        var entitlement = await service.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.Equal(EntitlementTier.Standard, entitlement.Tier);
         Assert.False(entitlement.IsAdvisoryPermitted);
@@ -139,7 +139,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddDays(-30),
             SubscriptionExpiryDate = DateTimeOffset.UtcNow.AddDays(335)
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -148,7 +148,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var entitlement = await service.GetEntitlementAsync(userId);
+        var entitlement = await service.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.Equal(EntitlementTier.Pro, entitlement.Tier);
         Assert.True(entitlement.IsAdvisoryPermitted);
@@ -174,7 +174,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddDays(-10),
             SubscriptionExpiryDate = DateTimeOffset.UtcNow.AddDays(355)
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -183,7 +183,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var entitlement = await service.GetEntitlementAsync(userId);
+        var entitlement = await service.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.Equal(EntitlementTier.Pro, entitlement.Tier);
         Assert.True(entitlement.IsAdvisoryPermitted);
@@ -208,7 +208,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddYears(-2),
             SubscriptionExpiryDate = DateTimeOffset.UtcNow.AddDays(-1) // Expired yesterday
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -217,7 +217,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var entitlement = await service.GetEntitlementAsync(userId);
+        var entitlement = await service.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.Equal(EntitlementTier.Standard, entitlement.Tier);
         Assert.False(entitlement.IsAdvisoryPermitted);
@@ -240,7 +240,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddDays(-10),
             SubscriptionExpiryDate = null // Null expiry on Pro is invalid
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -249,7 +249,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var entitlement = await service.GetEntitlementAsync(userId);
+        var entitlement = await service.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.Equal(EntitlementTier.Standard, entitlement.Tier);
         Assert.False(entitlement.IsAdvisoryPermitted);
@@ -271,7 +271,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddDays(-10),
             SubscriptionExpiryDate = DateTimeOffset.UtcNow.AddDays(300)
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -280,7 +280,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var entitlement = await service.GetEntitlementAsync(userId);
+        var entitlement = await service.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.Equal(EntitlementTier.Standard, entitlement.Tier);
         Assert.False(entitlement.IsAdvisoryPermitted);
@@ -315,7 +315,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddMinutes(-10),
             SubscriptionExpiryDate = DateTimeOffset.UtcNow.AddYears(1)
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -324,7 +324,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var entitlement = await service.GetEntitlementAsync(userId);
+        var entitlement = await service.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.Equal(EntitlementTier.Pro, entitlement.Tier);
         Assert.True(entitlement.IsAdvisoryPermitted);
@@ -360,7 +360,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = futureStart,
             SubscriptionExpiryDate = futureStart.AddYears(1)
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -369,7 +369,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var entitlement = await service.GetEntitlementAsync(userId);
+        var entitlement = await service.GetEntitlementAsync(userId, TestContext.Current.CancellationToken);
 
         Assert.Equal(EntitlementTier.Standard, entitlement.Tier);
         Assert.False(entitlement.IsAdvisoryPermitted);
@@ -391,7 +391,7 @@ public class SubscriptionEntitlementServiceTests
             EntitlementSlot = "Current",
             StartedAt = DateTimeOffset.UtcNow.AddDays(-5)
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -401,7 +401,7 @@ public class SubscriptionEntitlementServiceTests
             NullLogger<SubscriptionEntitlementService>.Instance);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.EvaluateRuntimeModeAsync(userId, "PRO"));
+            service.EvaluateRuntimeModeAsync(userId, "PRO", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -420,7 +420,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddDays(-5),
             SubscriptionExpiryDate = DateTimeOffset.UtcNow.AddDays(360)
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -429,7 +429,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var eval = await service.EvaluateRuntimeModeAsync(userId, "STANDARD");
+        var eval = await service.EvaluateRuntimeModeAsync(userId, "STANDARD", TestContext.Current.CancellationToken);
 
         Assert.Equal("STANDARD", eval.EffectiveMode);
         Assert.Equal("Educational information only", eval.DisplayLabel);
@@ -453,7 +453,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddDays(-5),
             SubscriptionExpiryDate = DateTimeOffset.UtcNow.AddDays(360)
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var settings = new TestSystemSettingsService(publicProEnabled: false);
         var service = new SubscriptionEntitlementService(
@@ -463,7 +463,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var eval = await service.EvaluateRuntimeModeAsync(userId, "PRO");
+        var eval = await service.EvaluateRuntimeModeAsync(userId, "PRO", TestContext.Current.CancellationToken);
 
         Assert.Equal("STANDARD", eval.EffectiveMode);
         Assert.Equal("Educational information only", eval.DisplayLabel);
@@ -488,7 +488,7 @@ public class SubscriptionEntitlementServiceTests
             StartedAt = DateTimeOffset.UtcNow.AddDays(-5),
             SubscriptionExpiryDate = DateTimeOffset.UtcNow.AddDays(360)
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = new SubscriptionEntitlementService(
             factory,
@@ -497,7 +497,7 @@ public class SubscriptionEntitlementServiceTests
             TimeProvider.System,
             NullLogger<SubscriptionEntitlementService>.Instance);
 
-        var eval = await service.EvaluateRuntimeModeAsync(userId, "PRO");
+        var eval = await service.EvaluateRuntimeModeAsync(userId, "PRO", TestContext.Current.CancellationToken);
 
         Assert.Equal("PRO", eval.EffectiveMode);
         Assert.Equal("Personalized Pro Advice", eval.DisplayLabel);

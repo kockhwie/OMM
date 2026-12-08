@@ -17,10 +17,10 @@ public sealed class PublicNotificationTests
         await fixture.AddPositionAsync("user-1", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)));
         var service = fixture.CreateService();
 
-        await service.GenerateAsync();
-        await service.GenerateAsync();
+        await service.GenerateAsync(TestContext.Current.CancellationToken);
+        await service.GenerateAsync(TestContext.Current.CancellationToken);
 
-        Assert.Single(await service.GetAsync());
+        Assert.Single(await service.GetAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -29,16 +29,16 @@ public sealed class PublicNotificationTests
         await using var fixture = await Fixture.CreateAsync("user-1");
         await fixture.AddPositionAsync("user-1", DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)));
         var service = fixture.CreateService();
-        await service.GenerateAsync();
-        var id = (await service.GetAsync()).Single().Id;
+        await service.GenerateAsync(TestContext.Current.CancellationToken);
+        var id = (await service.GetAsync(TestContext.Current.CancellationToken)).Single().Id;
 
-        Assert.True(await service.MarkReadAsync(id));
-        Assert.True((await service.GetAsync()).Single().Read);
-        Assert.True(await service.DismissAsync(id));
-        Assert.Empty(await service.GetAsync());
+        Assert.True(await service.MarkReadAsync(id, TestContext.Current.CancellationToken));
+        Assert.True((await service.GetAsync(TestContext.Current.CancellationToken)).Single().Read);
+        Assert.True(await service.DismissAsync(id, TestContext.Current.CancellationToken));
+        Assert.Empty(await service.GetAsync(TestContext.Current.CancellationToken));
 
         await fixture.SetUserAsync("user-2");
-        Assert.False(await service.MarkReadAsync(id));
+        Assert.False(await service.MarkReadAsync(id, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -49,9 +49,9 @@ public sealed class PublicNotificationTests
         await fixture.AddDecisionPathwayAsync("user-1", today.AddDays(3), OMM.Shared.DecisionSupport.DecisionPathwayStatus.Open, "MAYBANK");
         var service = fixture.CreateService();
 
-        await service.GenerateAsync();
+        await service.GenerateAsync(TestContext.Current.CancellationToken);
 
-        var notifs = await service.GetAsync();
+        var notifs = await service.GetAsync(TestContext.Current.CancellationToken);
         var decisionNotif = Assert.Single(notifs);
         Assert.Equal("decision", decisionNotif.Type);
         Assert.Contains("MAYBANK", decisionNotif.Body);
@@ -67,9 +67,9 @@ public sealed class PublicNotificationTests
         await fixture.AddDecisionPathwayAsync("user-1", today.AddDays(3), OMM.Shared.DecisionSupport.DecisionPathwayStatus.Open, "MAYBANK");
         var service = fixture.CreateService();
 
-        await service.GenerateAsync();
+        await service.GenerateAsync(TestContext.Current.CancellationToken);
 
-        var notifs = await service.GetAsync();
+        var notifs = await service.GetAsync(TestContext.Current.CancellationToken);
         Assert.Empty(notifs);
     }
 

@@ -222,13 +222,13 @@
                                                         }
                                                     </select>
                                                 </div>
-                                                @if (qcTaxRules.Count > 0)
+                                                @if (ApplicableTaxRules.Count > 0)
                                                 {
                                                     <div class="omm-form-field">
                                                         <label class="omm-form-label" for="qc-tax-rule-@componentIndex">Admin tax rule (optional)</label>
                                                         <select id="qc-tax-rule-@componentIndex" class="form-select" @bind="component.AppliedTaxTreatmentRuleId" @bind:after="() => ApplySelectedTaxRule(component)">
                                                             <option value="">Choose a rule</option>
-                                                            @foreach (var rule in qcTaxRules)
+                                                            @foreach (var rule in ApplicableTaxRules)
                                                             {
                                                                 <option value="@rule.Id">@FormatTaxRule(rule)</option>
                                                             }
@@ -463,7 +463,7 @@
                                     <div class="omm-form-grid">
                                         <div class="omm-form-field">
                                             <label class="omm-form-label" for="qc-receipt-date">Payment date</label>
-                                            <input id="qc-receipt-date" class="form-control" type="date" @bind="qcReceiptPaymentDate" />
+                                            <input id="qc-receipt-date" class="form-control" type="date" @bind="qcReceiptPaymentDate" @bind:after="OnReceiptPaymentDateChangedAsync" />
                                         </div>
                                         <div class="omm-form-field">
                                             <label class="omm-form-label" for="qc-receipt-exdate">Ex-date (optional)</label>
@@ -491,11 +491,11 @@
                                             </div>
                                             <div class="omm-form-field">
                                                 <label class="omm-form-label" for="qc-receipt-method">Tax treatment used (optional)</label>
-                                                @if (qcTaxRules.Count > 0)
+                                                @if (ApplicableTaxRules.Count > 0)
                                                 {
                                                     <select id="qc-receipt-rule" class="form-select mb-2" @bind="qcSelectedTaxRuleId" @bind:after="ApplySelectedTaxRule">
                                                         <option value="">Choose an Admin rule or enter manually</option>
-                                                        @foreach (var rule in qcTaxRules)
+                                                        @foreach (var rule in ApplicableTaxRules)
                                                         {
                                                             <option value="@rule.Id">@FormatTaxRule(rule)</option>
                                                         }
@@ -1147,25 +1147,57 @@
         }
     }
 
+    private IReadOnlyList<OMM.Shared.Models.Finance.DividendTaxTreatmentRule> ApplicableTaxRules =>
+        string.IsNullOrWhiteSpace(qcSelectedStock?.CountryCode)
+            ? qcTaxRules
+            : qcTaxRules
+                .Where(rule => string.Equals(rule.JurisdictionCode, qcSelectedStock.CountryCode, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
     private async Task LoadTaxRulesAsync()
     {
         await using var db = await DbContextFactory.CreateDbContextAsync();
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var effectiveDate = qcReceiptPaymentDate == default
+            ? DateOnly.FromDateTime(DateTime.Today)
+            : qcReceiptPaymentDate;
         qcTaxRules = await db.DividendTaxTreatmentRules
             .AsNoTracking()
             .Where(rule => rule.IsActive
-                && rule.EffectiveFrom <= today
-                && (rule.EffectiveTo == null || rule.EffectiveTo >= today))
+                && rule.EffectiveFrom <= effectiveDate
+                && (rule.EffectiveTo == null || rule.EffectiveTo >= effectiveDate))
             .OrderBy(rule => rule.JurisdictionCode)
             .ThenBy(rule => rule.TaxCategoryCode)
             .ThenByDescending(rule => rule.EffectiveFrom)
             .ToListAsync();
     }
 
+    private async Task OnReceiptPaymentDateChangedAsync()
+    {
+        await LoadTaxRulesAsync();
+        ClearStaleSelectedTaxRules();
+    }
+
+    private void ClearStaleSelectedTaxRules()
+    {
+        var applicable = ApplicableTaxRules;
+        if (qcSelectedTaxRuleId is int selectedId && !applicable.Any(rule => rule.Id == selectedId))
+        {
+            qcSelectedTaxRuleId = null;
+        }
+
+        foreach (var component in qcDividendComponents)
+        {
+            if (component.AppliedTaxTreatmentRuleId is int compRuleId && !applicable.Any(rule => rule.Id == compRuleId))
+            {
+                component.AppliedTaxTreatmentRuleId = null;
+            }
+        }
+    }
+
     private void ApplySelectedTaxRule()
     {
         var rule = qcSelectedTaxRuleId is int ruleId
-            ? qcTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
+            ? ApplicableTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
             : null;
         qcReceiptMethodCode = rule?.CalculationMethodCode;
         qcReceiptRatePercent = rule?.RatePercent;
@@ -1174,7 +1206,7 @@
     private void ApplySelectedTaxRule(DividendComponentDraft component)
     {
         var rule = component.AppliedTaxTreatmentRuleId is int ruleId
-            ? qcTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
+            ? ApplicableTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
             : null;
         component.TaxCategoryCode = rule?.TaxCategoryCode ?? component.TaxCategoryCode;
         component.AppliedMethodCode = rule?.CalculationMethodCode;
@@ -1526,6 +1558,7 @@
         qcSelectedStock = stock;
         qcReceiptMessage = null;
         qcReceiptSaved = false;
+        ClearStaleSelectedTaxRules();
     }
 
     private async Task SaveDividendReceiptAsync()
@@ -1559,10 +1592,13 @@
             }
             else
             {
+                var selectedRule = qcSelectedTaxRuleId is int ruleId
+                    ? ApplicableTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
+                    : null;
                 components.Add(new DividendReceiptComponentInput(
                     "TOTAL",
                     "Dividend payment",
-                    "OTHER",
+                    selectedRule?.TaxCategoryCode ?? "OTHER",
                     qcReceiptGrossPerShare,
                     qcReceiptWithheld,
                     qcReceiptMethodCode,

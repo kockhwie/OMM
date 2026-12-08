@@ -87,7 +87,13 @@
                                 </div>
 
                                 <div class="col-md-4">
-                                    <label class="form-label small fw-semibold text-dark">Security Type <span class="text-danger">*</span></label>
+                                    <label class="form-label small fw-semibold text-dark">
+                                        Security Type
+                                        @if (OriginalStock?.SecurityType != StockSecurityType.Unclassified)
+                                        {
+                                            <span class="text-danger">*</span>
+                                        }
+                                    </label>
                                     <InputSelect class="form-select rounded-3" @bind-Value="Model.SecurityType">
                                         <option value="@StockSecurityType.Unclassified">-- Select type --</option>
                                         <option value="@StockSecurityType.CommonStock">Common stock</option>
@@ -97,6 +103,10 @@
                                         <option value="@StockSecurityType.BursaListedWarrant">Bursa-listed warrant</option>
                                         <option value="@StockSecurityType.StapledSecurity">Stapled security</option>
                                     </InputSelect>
+                                    @if (OriginalStock?.SecurityType == StockSecurityType.Unclassified)
+                                    {
+                                        <div class="form-text">Leave the current type unchanged to preserve this listing's classification.</div>
+                                    }
                                     <ValidationMessage For="@(() => Model.SecurityType)" class="text-danger small mt-1" />
                                 </div>
 
@@ -898,7 +908,8 @@
                 throw new InvalidOperationException("Resolve the company logo upload error or close the form without saving.");
             }
 
-            if (Model.SecurityType == StockSecurityType.Unclassified)
+            if (Model.SecurityType == StockSecurityType.Unclassified
+                && OriginalStock?.SecurityType != StockSecurityType.Unclassified)
             {
                 throw new InvalidOperationException("Select a security type before saving.");
             }

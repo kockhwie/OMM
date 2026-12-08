@@ -45,6 +45,10 @@
                         }
                         <span class="stk-suggest-code">@s.Code</span>
                         <span class="stk-suggest-name">@s.Name</span>
+                        @if (GetSecondaryAliasMatch(s) is { } matchedAlias)
+                        {
+                            <span class="small text-muted">Alias: @matchedAlias</span>
+                        }
                         @if (!string.IsNullOrWhiteSpace(s.CountryCode)
                             || !string.IsNullOrWhiteSpace(s.ExchangeCode)
                             || !string.IsNullOrWhiteSpace(s.Market)
@@ -142,11 +146,24 @@
                          || string.Equals(s.CountryCode, CountryCode, StringComparison.OrdinalIgnoreCase))
                      && (s.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
                          || s.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                         || s.SearchAliases.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                         || s.GetMatchedAlias(query) is not null))
             .Take(8)
             .ToList();
 
         showSuggestions = true;
+    }
+
+    private string? GetSecondaryAliasMatch(KlseStock stock)
+    {
+        var query = searchText.Trim();
+        if (string.IsNullOrEmpty(query)
+            || stock.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || stock.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return stock.GetMatchedAlias(query);
     }
 
     private async Task Select(KlseStock stock)

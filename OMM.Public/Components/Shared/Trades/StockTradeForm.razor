@@ -269,7 +269,7 @@
                     <span class="badge bg-secondary-subtle text-secondary-emphasis">Manual Fee Entry</span>
                 </div>
                 <div class="small text-muted">
-                    No Admin fee schedule is configured for this market and date yet. Enter the total fee or individual fee lines from your contract note; your saved amounts stay fixed even if Admin adds schedules later.
+                    No applicable Admin fee schedule is configured for this security and trade date yet. Enter the total fee or individual fee lines from your contract note; your saved amounts stay fixed even if Admin adds schedules later.
                 </div>
             </div>
         }
@@ -596,6 +596,11 @@
         selectedCountryCode = stock.CountryCode;
         fxRateManuallyEdited = false;
         fxRateDate = tradeDate;
+        editableFeeLines.Clear();
+        if (feeMode == TradeFeeEntryMode.AdjustedLines)
+        {
+            feeMode = TradeFeeEntryMode.ManualTotal;
+        }
         ClearValidation();
         await RefreshAvailableBrokerPlansAsync();
         await RefreshEstimateAsync();
@@ -917,6 +922,21 @@
         {
             submitError = "Select an execution route before using this broker plan for the fee estimate.";
             return;
+        }
+
+        if (feeMode == TradeFeeEntryMode.AdjustedLines)
+        {
+            if (editableFeeLines.Any(l => string.IsNullOrWhiteSpace(l.Label) && l.Amount is not null))
+            {
+                submitError = "Enter a label for each fee line with an amount, or remove unused lines.";
+                return;
+            }
+
+            if (editableFeeLines.Any(l => l.Amount is < 0m))
+            {
+                submitError = "Fee line amounts cannot be negative.";
+                return;
+            }
         }
 
         if (NeedsFxSnapshot && appliedFxRate is <= 0m)

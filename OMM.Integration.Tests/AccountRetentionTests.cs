@@ -108,7 +108,7 @@ public class AccountRetentionTests
             };
             seedContext.SubscriptionUpgradeRequests.Add(openRequest);
 
-            await seedContext.SaveChangesAsync();
+            await seedContext.SaveChangesAsync(TestContext.Current.CancellationToken);
             activeSubId = activeSub.Id;
             scheduledSubId = scheduledSub.Id;
             openRequestId = openRequest.Id;
@@ -127,26 +127,26 @@ public class AccountRetentionTests
             TimeProvider.System,
             NullLogger<AccountRetentionService>.Instance);
 
-        await retentionService.PrepareForAccountDeletionAsync(userId);
+        await retentionService.PrepareForAccountDeletionAsync(userId, TestContext.Current.CancellationToken);
 
         await using var verifyContext = new ApplicationDbContext(options);
 
         // Verify active subscription became Terminated and cleared slot
-        var updatedActive = await verifyContext.MemberSubscriptions.FindAsync(activeSubId);
+        var updatedActive = await verifyContext.MemberSubscriptions.FindAsync(new object?[] { activeSubId }, TestContext.Current.CancellationToken);
         Assert.NotNull(updatedActive);
         Assert.Equal("Terminated", updatedActive.Status);
         Assert.Null(updatedActive.EntitlementSlot);
         Assert.NotNull(updatedActive.TerminatedAt);
 
         // Verify scheduled subscription became Cancelled and cleared slot
-        var updatedScheduled = await verifyContext.MemberSubscriptions.FindAsync(scheduledSubId);
+        var updatedScheduled = await verifyContext.MemberSubscriptions.FindAsync(new object?[] { scheduledSubId }, TestContext.Current.CancellationToken);
         Assert.NotNull(updatedScheduled);
         Assert.Equal("Cancelled", updatedScheduled.Status);
         Assert.Null(updatedScheduled.EntitlementSlot);
         Assert.NotNull(updatedScheduled.TerminatedAt);
 
         // Verify upgrade request became Withdrawn
-        var updatedRequest = await verifyContext.SubscriptionUpgradeRequests.FindAsync(openRequestId);
+        var updatedRequest = await verifyContext.SubscriptionUpgradeRequests.FindAsync(new object?[] { openRequestId }, TestContext.Current.CancellationToken);
         Assert.NotNull(updatedRequest);
         Assert.Equal("Withdrawn", updatedRequest.Status);
         Assert.Equal("Withdrawn due to member account closure.", updatedRequest.ReviewNotes);
@@ -154,7 +154,7 @@ public class AccountRetentionTests
         // Verify change events recorded for both
         var changeEvents = await verifyContext.SubscriptionChangeEvents
             .Where(e => e.UserId == userId)
-            .ToListAsync();
+            .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(2, changeEvents.Count);
         Assert.Contains(changeEvents, e => e.Action == "Terminated" && e.SubscriptionId == activeSubId);
@@ -182,7 +182,7 @@ public class AccountRetentionTests
                 ExpiresAt = DateTimeOffset.UtcNow.AddYears(3)
             };
             seedContext.InquirySessions.Add(session);
-            await seedContext.SaveChangesAsync();
+            await seedContext.SaveChangesAsync(TestContext.Current.CancellationToken);
             sessionId = session.Id;
 
             var turn = new InquiryTurn
@@ -194,7 +194,7 @@ public class AccountRetentionTests
                 CreatedAt = DateTimeOffset.UtcNow
             };
             seedContext.InquiryTurns.Add(turn);
-            await seedContext.SaveChangesAsync();
+            await seedContext.SaveChangesAsync(TestContext.Current.CancellationToken);
             turnId = turn.Id;
 
             var rawMessage = new InquiryRawMessage
@@ -217,7 +217,7 @@ public class AccountRetentionTests
             };
             seedContext.InquiryTelemetryEvents.Add(telemetry);
 
-            await seedContext.SaveChangesAsync();
+            await seedContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var entitlementService = new SubscriptionEntitlementService(
@@ -233,26 +233,26 @@ public class AccountRetentionTests
             TimeProvider.System,
             NullLogger<AccountRetentionService>.Instance);
 
-        await retentionService.PrepareForAccountDeletionAsync(userId);
+        await retentionService.PrepareForAccountDeletionAsync(userId, TestContext.Current.CancellationToken);
 
         await using var verifyContext = new ApplicationDbContext(options);
 
         // Verify session still exists but UserId is severed (set to null)
-        var updatedSession = await verifyContext.InquirySessions.FindAsync(sessionId);
+        var updatedSession = await verifyContext.InquirySessions.FindAsync(new object?[] { sessionId }, TestContext.Current.CancellationToken);
         Assert.NotNull(updatedSession);
         Assert.Null(updatedSession.UserId);
 
         // Verify turns and raw messages are preserved
-        var updatedTurn = await verifyContext.InquiryTurns.FindAsync(turnId);
+        var updatedTurn = await verifyContext.InquiryTurns.FindAsync(new object?[] { turnId }, TestContext.Current.CancellationToken);
         Assert.NotNull(updatedTurn);
 
-        var updatedRaw = await verifyContext.InquiryRawMessages.FindAsync(turnId);
+        var updatedRaw = await verifyContext.InquiryRawMessages.FindAsync(new object?[] { turnId }, TestContext.Current.CancellationToken);
         Assert.NotNull(updatedRaw);
         Assert.Equal("PROTECTED[Member message to retain]", updatedRaw.MessageText);
 
         // Verify telemetry UserId was also set to null
         var updatedTelemetry = await verifyContext.InquiryTelemetryEvents
-            .FirstOrDefaultAsync(t => t.InquirySessionId == sessionId);
+            .FirstOrDefaultAsync(t => t.InquirySessionId == sessionId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(updatedTelemetry);
         Assert.Null(updatedTelemetry.UserId);
     }

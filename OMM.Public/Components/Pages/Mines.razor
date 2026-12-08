@@ -271,7 +271,7 @@ else
     {
         var stockCount = mines.Sum(mine => mine.Metadata?.SharesOwned ?? 0);
         return stockCount > 0
-            ? $"{mines.Count} entries · {stockCount:N0} shares"
+            ? $"{mines.Count} entries · {stockCount.ToString("#,##0.####", CultureInfo.CurrentCulture)} shares"
             : $"{mines.Count} entries";
     }
 
@@ -319,7 +319,7 @@ else
     private static string GetHoldingQuantity(Mine mine) => mine.Type switch
     {
         MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf
-            when mine.Metadata?.SharesOwned is > 0 => $"{mine.Metadata.SharesOwned.Value:N0} shares",
+            when mine.Metadata?.SharesOwned is > 0 => $"{mine.Metadata.SharesOwned.Value.ToString("#,##0.####", CultureInfo.CurrentCulture)} shares",
         MineType.Cryptocurrency when mine.Metadata is { CoinsHeld: > 0, CoinSymbol: not null } metadata
             => $"{metadata.CoinsHeld.Value.ToString("0.########", CultureInfo.InvariantCulture)} {metadata.CoinSymbol.ToUpperInvariant()}",
         MineType.Gold or MineType.Silver when mine.Metadata?.WeightGrams is > 0

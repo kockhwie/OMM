@@ -40,7 +40,7 @@ public sealed class CrystalBallDatabaseFailureTests
         var result = await service.RunAnalysisAsync(new OrchestratorRequest(
             "What if inflation rises?",
             "database-failure-test",
-            MemberAiProcessingConsent: true));
+            MemberAiProcessingConsent: true), ct: TestContext.Current.CancellationToken);
 
         Assert.False(result.Succeeded);
         Assert.Equal(CrystalBallJobStatus.FAILED_DATABASE_UNAVAILABLE, result.Status);

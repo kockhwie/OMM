@@ -185,6 +185,7 @@
                    IsLoading="@_isLoading"
                    ServerSide="true"
                    SearchPlaceholder="Search code, name, ticker, RIC..."
+                   InitialSearchTerm="@_searchTerm"
                    OnSearchChanged="HandleSearchChanged"
                    OnSortChanged="HandleSortChanged"
                    OnPageChanged="HandlePageChanged"
@@ -346,6 +347,8 @@
     private int _currentPage = 1;
     private bool _isLoading = true;
     private string _searchTerm = string.Empty;
+    [SupplyParameterFromQuery(Name = "search")]
+    public string? SearchQuery { get; set; }
     private string _sortColumn = "StockCode";
     private SortDirection _sortDirection = SortDirection.Ascending;
 
@@ -402,6 +405,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _searchTerm = SearchQuery?.Trim() ?? string.Empty;
         await LoadFilterOptions();
         await LoadSummaryCounts();
         await LoadData();
@@ -727,11 +731,6 @@
             throw new InvalidOperationException("Each search alias must be 200 characters or fewer.");
         }
 
-        if (model.SecurityType == StockSecurityType.Unclassified)
-        {
-            throw new InvalidOperationException("Select a security type before saving.");
-        }
-
         if (model.PredecessorStockId.HasValue
             && (!model.VersionChangeDate.HasValue || string.IsNullOrWhiteSpace(model.VersionChangeNote)))
         {
@@ -833,6 +832,11 @@
         if (model.Id > 0 && existingStock is null)
         {
             throw new InvalidOperationException("The security you are trying to edit could not be found.");
+        }
+        if (model.SecurityType == StockSecurityType.Unclassified
+            && (existingStock is null || existingStock.SecurityType != StockSecurityType.Unclassified))
+        {
+            throw new InvalidOperationException("Select a security type before saving.");
         }
 
         if (!model.IsActive && (existingStock is null || existingStock.IsActive)
@@ -956,24 +960,28 @@
                 IsDeleted = false
             };
 
-            await using var transaction = await db.Database.BeginTransactionAsync();
-            db.Stocks.Add(newStock);
-            await db.SaveChangesAsync();
-
-            if (predecessor is not null)
+            var strategy = db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
             {
-                predecessor.IsActive = false;
-                predecessor.ListingEndedOn = model.VersionChangeDate;
-                predecessor.ListingChangeNote = model.VersionChangeNote!.Trim();
-                predecessor.SuccessorStockId = newStock.Id;
-                predecessor.ModifiedAt = now;
-                predecessor.ModifiedByUserId = currentUserId;
-            }
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                db.Stocks.Add(newStock);
+                await db.SaveChangesAsync();
 
-            await SyncStockAliasesAsync(db, newStock.Id, aliases, currentUserId);
-            await SaveStockLogoAsync(db, newStock.Id, model);
-            await db.SaveChangesAsync();
-            await transaction.CommitAsync();
+                if (predecessor is not null)
+                {
+                    predecessor.IsActive = false;
+                    predecessor.ListingEndedOn = model.VersionChangeDate;
+                    predecessor.ListingChangeNote = model.VersionChangeNote!.Trim();
+                    predecessor.SuccessorStockId = newStock.Id;
+                    predecessor.ModifiedAt = now;
+                    predecessor.ModifiedByUserId = currentUserId;
+                }
+
+                await SyncStockAliasesAsync(db, newStock.Id, aliases, currentUserId);
+                await SaveStockLogoAsync(db, newStock.Id, model);
+                await db.SaveChangesAsync();
+                await transaction.CommitAsync();
+            });
 
             _statusMessage = predecessor is null
                 ? $"Successfully created new security: {newStock.StockCode} - {newStock.ShortName_EN}."
@@ -1026,11 +1034,15 @@
             stockToUpdate.ModifiedAt = DateTimeOffset.UtcNow;
             stockToUpdate.ModifiedByUserId = currentUserId;
 
-            await using var transaction = await db.Database.BeginTransactionAsync();
-            await SyncStockAliasesAsync(db, stockToUpdate.Id, aliases, currentUserId);
-            await SaveStockLogoAsync(db, stockToUpdate.Id, model);
-            await db.SaveChangesAsync();
-            await transaction.CommitAsync();
+            var strategy = db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                await SyncStockAliasesAsync(db, stockToUpdate.Id, aliases, currentUserId);
+                await SaveStockLogoAsync(db, stockToUpdate.Id, model);
+                await db.SaveChangesAsync();
+                await transaction.CommitAsync();
+            });
 
             _statusMessage = $"Successfully updated security: {stockToUpdate.StockCode} - {stockToUpdate.ShortName_EN}.";
             _statusMessageClass = "success";

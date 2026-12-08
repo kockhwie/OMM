@@ -272,6 +272,13 @@ public sealed class DatabaseMineService(
             }
 
             currencyCode = selectedStock.Currency;
+            if (mine.Type is (MineType.Stocks or MineType.Reit or MineType.Etf)
+                && mine.Metadata?.SharesOwned is decimal myShares
+                && myShares != decimal.Truncate(myShares))
+            {
+                throw new ArgumentException("Bursa-listed holdings require a whole share quantity.", nameof(mine));
+            }
+
             if (mine.Metadata?.SharesOwned is not > 0 || mine.PurchaseCost <= 0m)
             {
                 throw new ArgumentException("A positive share quantity and purchase cost are required to record the opening balance.", nameof(mine));

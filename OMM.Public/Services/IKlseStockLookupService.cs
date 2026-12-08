@@ -97,7 +97,7 @@ public sealed class KlseStockLookupService(
                    CASE WHEN EXISTS (
                        SELECT 1 FROM "StockLogoAsset" logo WHERE logo."StockId" = s."Id"
                    ) THEN '/img/stocks/' || s."Id"::text END AS "LogoUrl",
-                   COALESCE(string_agg(a."AliasText", ' '), '') AS "SearchAliases"
+                   COALESCE(string_agg(DISTINCT a."AliasText", '|'), '') AS "SearchAliases"
             FROM "Stock" s
             INNER JOIN "Market" m ON m."Id" = s."MarketId"
             INNER JOIN "Exchange" e ON e."Id" = m."ExchangeId"
@@ -106,6 +106,8 @@ public sealed class KlseStockLookupService(
               ON a."StockId" = s."Id"
              AND a."IsActive" = TRUE
              AND a."IsDeleted" = FALSE
+             AND (a."ValidFrom" IS NULL OR a."ValidFrom" <= CURRENT_DATE)
+             AND (a."ValidTo" IS NULL OR a."ValidTo" >= CURRENT_DATE)
             WHERE s."IsDeleted" = FALSE
               AND s."IsActive" = TRUE
               AND m."IsDeleted" = FALSE

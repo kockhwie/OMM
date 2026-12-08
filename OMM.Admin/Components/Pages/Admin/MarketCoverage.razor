@@ -2,7 +2,6 @@
 @rendermode InteractiveServer
 @using Microsoft.EntityFrameworkCore
 @using OMM.Admin.Data
-@using OMM.Shared.Models.Finance
 @using OMM.Shared.Models.MasterData
 @inject IDbContextFactory<MasterDataDbContext> DbContextFactory
 
@@ -76,6 +75,7 @@
                             <th>Currency</th>
                             <th class="text-end">Listings</th>
                             <th class="text-end">Prices</th>
+                            <th>Latest dated price</th>
                             <th class="text-end">Fee rules</th>
                             <th class="text-end">Broker plans</th>
                             <th class="text-end">CB mappings</th>
@@ -98,6 +98,7 @@
                                     <td><span class="badge bg-light text-dark border">@row.CurrencyCode</span></td>
                                     <td class="text-end">@row.ActiveStockCount</td>
                                     <td class="text-end">@row.PricedStockCount / @row.ActiveStockCount</td>
+                                    <td>@FormatObservationAge(row.LatestPriceDate, _asOfDate)</td>
                                     <td class="text-end">@row.ActiveFeeRuleCount</td>
                                     <td class="text-end">@row.ActiveBrokerPlanCount</td>
                                     <td class="text-end">@row.ActiveMappingCount</td>
@@ -109,6 +110,131 @@
                 </table>
             </div>
             <div class="small text-muted mt-3">Use Securities, FX Rates, Trade Fee Schedules, and Company Exposure to maintain the underlying records. This page is an aggregate readiness view and does not create duplicate master data.</div>
+        </section>
+
+        <section class="card border-0 shadow-sm p-4 bg-white mt-4" aria-labelledby="data-quality-title">
+            <div class="mb-3">
+                <h2 id="data-quality-title" class="h5 fw-bold mb-1">Reference-data quality review</h2>
+                <p class="small text-muted mb-0">Read-only checks for active listings. Review flags do not automatically mean a record is invalid; some securities intentionally have no sector, an unclassified type, or a currency different from the country default.</p>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Market</th>
+                            <th class="text-end">Unclassified</th>
+                            <th class="text-end">No sector</th>
+                            <th class="text-end">Invalid taxonomy</th>
+                            <th class="text-end">Unsupported currency</th>
+                            <th class="text-end">Non-default currency listings</th>
+                            <th class="text-end">Non-default currencies missing FX</th>
+                            <th class="text-end">No price</th>
+                            <th class="text-end">No CB mapping</th>
+                            <th class="text-end">Potential duplicate codes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in _rows)
+                        {
+                            <tr>
+                                <td><span class="fw-semibold">@row.MarketName</span><div class="small text-muted">@row.CountryName · @row.ExchangeName · @row.MarketCode</div></td>
+                                <td class="text-end">@row.UnclassifiedStockCount</td>
+                                <td class="text-end">@row.MissingSectorCount</td>
+                                <td class="text-end">@row.InvalidTaxonomyCount</td>
+                                <td class="text-end">@row.UnsupportedCurrencyCount</td>
+                                <td class="text-end">@row.NonDefaultCurrencyStockCount</td>
+                                <td class="text-end">@row.MissingFxCurrencyCount</td>
+                                <td class="text-end">@row.MissingPriceCount</td>
+                                <td class="text-end">@row.UnmappedStockCount</td>
+                                <td class="text-end">@row.PotentialDuplicateCodeGroupCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="small text-muted mt-3">
+                Latest dated-price age is shown without a stale/fresh judgment; legacy current-price values have no as-of date. Duplicate-code counts exclude the documented intentional MAIN `5235SS` constituent rows. Review records in <a href="/admin/klse-stocks">Securities</a> and update scenario mappings in <a href="/admin/company-exposure-mappings">Company Exposure</a>. These checks do not expose member holding details or change data.
+            </div>
+            <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mt-4 mb-2">
+                <div>
+                    <label class="form-label small fw-semibold mb-1" for="quality-filter">Listing review filter</label>
+                    <select id="quality-filter" class="form-select form-select-sm" value="@_qualityFilter" @onchange="HandleQualityFilterChanged">
+                        <option value="all">All review flags</option>
+                        <option value="unclassified">Unclassified type</option>
+                        <option value="no-sector">No official sector</option>
+                        <option value="taxonomy">Invalid/inactive taxonomy</option>
+                        <option value="parent">Inactive parent reference</option>
+                        <option value="currency">Unsupported currency</option>
+                        <option value="non-default-currency">Non-default currency</option>
+                        <option value="fx">Missing FX pair</option>
+                        <option value="price">Missing price</option>
+                        <option value="mapping">Missing CrystalBall mapping</option>
+                        <option value="duplicate">Potential duplicate code</option>
+                        <option value="inactive-reference">Inactive listing with retained references</option>
+                    </select>
+                </div>
+                <span class="small text-muted">@FilteredQualityCount finding(s) · page @_qualityPage of @QualityPageCount</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Listing</th>
+                            <th>Market</th>
+                            <th>Currency</th>
+                            <th>Review flags</th>
+                            <th>Retained references</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (FilteredQualityCount == 0)
+                        {
+                            <tr><td colspan="6" class="text-center text-muted py-3">No findings for this filter.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var finding in CurrentQualityFindings)
+                            {
+                                <tr>
+                                    <td><span class="font-monospace fw-semibold">@finding.StockCode</span><div class="small text-muted">@finding.StockName</div></td>
+                                    <td>@finding.MarketDisplay</td>
+                                    <td>@finding.Currency</td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @foreach (var flag in finding.Flags)
+                                            {
+                                                <span class="badge bg-light text-dark border">@flag.Label</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td>
+                                        @if (finding.References is StockReferenceCounts references)
+                                        {
+                                            <span>Holdings @references.PositionCount · Trades @references.TradeCount · Receipts @references.ReceiptCount · CrystalBall analyses @references.AnalysisCount</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                    <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="@($"/admin/klse-stocks?search={Uri.EscapeDataString(finding.StockCode)}")">Review</a></td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="PreviousQualityPage" disabled="@(_qualityPage <= 1)">Previous</button>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="NextQualityPage" disabled="@(_qualityPage >= QualityPageCount)">Next</button>
+            </div>
+            @if (_activeListingsWithInactiveParents > 0)
+            {
+                <div class="alert alert-warning mt-3 mb-0" role="status">
+                    @_activeListingsWithInactiveParents active listing(s) reference an inactive or deleted market, exchange, or country. Review the catalogue hierarchy before changing parent records.
+                </div>
+            }
         </section>
     }
 </main>
@@ -122,6 +248,20 @@
     private int _activeBrokerPlanCount;
     private int _activeMappingCount;
     private int _mappedStockCount;
+    private int _activeListingsWithInactiveParents;
+    private DateOnly _asOfDate;
+    private List<QualityFinding> _qualityFindings = [];
+    private string _qualityFilter = "all";
+    private int _qualityPage = 1;
+    private const int QualityPageSize = 50;
+    private int FilteredQualityCount => FilteredQualityFindings.Count();
+    private int QualityPageCount => Math.Max(1, (int)Math.Ceiling(FilteredQualityCount / (double)QualityPageSize));
+    private IEnumerable<QualityFinding> FilteredQualityFindings => _qualityFilter == "all"
+        ? _qualityFindings
+        : _qualityFindings.Where(finding => finding.Flags.Any(flag => flag.Code == _qualityFilter));
+    private IEnumerable<QualityFinding> CurrentQualityFindings => FilteredQualityFindings
+        .Skip((_qualityPage - 1) * QualityPageSize)
+        .Take(QualityPageSize);
 
     protected override async Task OnInitializedAsync()
     {
@@ -129,6 +269,7 @@
         {
             await using var db = await DbContextFactory.CreateDbContextAsync();
             var today = DateOnly.FromDateTime(DateTime.Today);
+            _asOfDate = today;
 
             var markets = await db.Markets
                 .AsNoTracking()
@@ -140,36 +281,88 @@
                 .ThenBy(market => market.MarketCode)
                 .ToListAsync();
 
+            var inactiveListings = await db.Stocks
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(stock => !stock.IsActive && !stock.IsDeleted)
+                .Select(stock => new
+                {
+                    stock.Id,
+                    stock.StockCode,
+                    StockName = stock.ShortName_EN,
+                    stock.MarketId,
+                    stock.Market.MarketCode,
+                    stock.Market.MarketName_EN,
+                    stock.Market.Exchange.ExchangeName_EN,
+                    stock.Market.Exchange.Country.CountryName_EN,
+                    stock.Currency
+                })
+                .ToListAsync();
+            var inactiveListingReferences = await LoadInactiveListingReferencesAsync(db);
+
             var stocks = await db.Stocks
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(stock => stock.IsActive && !stock.IsDeleted)
-                .Select(stock => new StockCoverage(stock.Id, stock.MarketId, stock.Currency, stock.CurrentPrice.HasValue))
+                .Select(stock => new StockCoverage(
+                    stock.Id,
+                    stock.StockCode,
+                    stock.ShortName_EN,
+                    stock.MarketId,
+                    stock.Market.MarketCode,
+                    stock.Market.MarketName_EN,
+                    stock.Market.IsActive,
+                    stock.Market.IsDeleted,
+                    stock.Market.Exchange.IsActive,
+                    stock.Market.Exchange.IsDeleted,
+                    stock.Market.Exchange.ExchangeName_EN,
+                    stock.Market.Exchange.CountryId,
+                    stock.Market.Exchange.Country.IsActive,
+                    stock.Market.Exchange.Country.IsDeleted,
+                    stock.Market.Exchange.Country.CountryName_EN,
+                    stock.Market.Exchange.Country.DefaultCurrencyCode,
+                    stock.SecurityType,
+                    stock.Currency,
+                    stock.CurrentPrice.HasValue,
+                    stock.SectorId,
+                    stock.Sector != null ? stock.Sector.CountryId : null,
+                    stock.Sector != null && stock.Sector.IsActive,
+                    stock.Sector != null && stock.Sector.IsDeleted,
+                    stock.SubSectorId,
+                    stock.SubSector != null ? stock.SubSector.SectorId : null,
+                    stock.SubSector != null && stock.SubSector.IsActive,
+                    stock.SubSector != null && stock.SubSector.IsDeleted))
                 .ToListAsync();
 
-            var observedStockIds = await db.StockPriceObservations
-                .AsNoTracking()
-                .Where(observation => observation.AsOfDate <= today)
-                .Select(observation => new { observation.StockId, observation.AsOfDate })
-                .GroupBy(observation => observation.StockId)
-                .Select(group => group.Key)
-                .ToListAsync();
+            var activeCurrencyCodes = (await db.Currencies
+                    .AsNoTracking()
+                    .Where(currency => currency.IsActive && !currency.IsDeleted)
+                    .Select(currency => currency.Code)
+                    .ToListAsync())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var activeFxRates = await db.FxRates
                 .AsNoTracking()
-                .Where(rate => rate.IsActive && rate.FromCurrencyCode != rate.ToCurrencyCode)
+                .Where(rate => rate.IsActive
+                    && rate.RateDate <= today
+                    && rate.FromCurrencyCode != rate.ToCurrencyCode)
                 .Select(rate => new { rate.FromCurrencyCode, rate.ToCurrencyCode, rate.RateDate })
                 .ToListAsync();
+            activeFxRates = activeFxRates
+                .Where(rate => activeCurrencyCodes.Contains(rate.FromCurrencyCode)
+                    && activeCurrencyCodes.Contains(rate.ToCurrencyCode))
+                .ToList();
 
             var activeFeeRules = await db.MarketTradeFeeRules
                 .AsNoTracking()
                 .Where(rule => rule.IsActive && rule.EffectiveFrom <= today && (rule.EffectiveTo == null || rule.EffectiveTo >= today))
-                .Select(rule => new { rule.MarketId })
+                .Select(rule => new { rule.CountryId, rule.ExchangeId, rule.MarketId })
                 .ToListAsync();
 
             var activeBrokerPlans = await db.BrokerFeePlans
                 .AsNoTracking()
                 .Where(plan => plan.IsActive && plan.EffectiveFrom <= today && (plan.EffectiveTo == null || plan.EffectiveTo >= today))
-                .Select(plan => new { plan.MarketId })
+                .Select(plan => new { plan.CountryId, plan.ExchangeId, plan.MarketId })
                 .ToListAsync();
 
             var activeMappings = await db.CrystalBallStockSectorMappings
@@ -178,7 +371,13 @@
                 .Select(mapping => new { mapping.StockId })
                 .ToListAsync();
 
-            var observedIds = observedStockIds.ToHashSet();
+            var observationDates = await db.StockPriceObservations
+                .AsNoTracking()
+                .Where(observation => observation.AsOfDate <= today)
+                .GroupBy(observation => observation.StockId)
+                .Select(group => new { StockId = group.Key, LatestDate = group.Max(observation => observation.AsOfDate) })
+                .ToDictionaryAsync(item => item.StockId, item => item.LatestDate);
+            var observedIds = observationDates.Keys.ToHashSet();
             var mappedIds = activeMappings.Select(mapping => mapping.StockId).ToHashSet();
             _activeFxPairCount = activeFxRates.Select(rate => $"{rate.FromCurrencyCode}>{rate.ToCurrencyCode}").Distinct(StringComparer.OrdinalIgnoreCase).Count();
             _latestFxDate = activeFxRates.Count == 0 ? "none" : activeFxRates.Max(rate => rate.RateDate).ToString("yyyy-MM-dd");
@@ -187,10 +386,148 @@
             _activeMappingCount = activeMappings.Count;
             _mappedStockCount = mappedIds.Count;
 
+            var duplicateCodeGroups = stocks
+                .GroupBy(stock => new { stock.MarketId, NormalizedCode = stock.StockCode.Trim().ToUpperInvariant() })
+                .Where(group => group.Count() > 1
+                    && !(string.Equals(group.First().MarketCode, "MAIN", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(group.Key.NormalizedCode, "5235SS", StringComparison.OrdinalIgnoreCase)))
+                .Select(group => group.Key)
+                .ToHashSet();
+            var duplicateCodeStockIds = stocks
+                .GroupBy(stock => new { stock.MarketId, NormalizedCode = stock.StockCode.Trim().ToUpperInvariant() })
+                .Where(group => group.Count() > 1
+                    && !(string.Equals(group.First().MarketCode, "MAIN", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(group.Key.NormalizedCode, "5235SS", StringComparison.OrdinalIgnoreCase)))
+                .SelectMany(group => group.Select(stock => stock.StockId))
+                .ToHashSet();
+            _activeListingsWithInactiveParents = stocks.Count(stock =>
+                !stock.MarketIsActive
+                || stock.MarketIsDeleted
+                || !stock.ExchangeIsActive
+                || stock.ExchangeIsDeleted
+                || !stock.CountryIsActive
+                || stock.CountryIsDeleted);
+
+            var activeQualityFindings = stocks
+                .Select(stock =>
+                {
+                    var flags = new List<QualityFlag>();
+                    var unsupportedCurrency = !activeCurrencyCodes.Contains(stock.Currency.Trim());
+                    var nonDefaultCurrency = !string.Equals(
+                        stock.Currency.Trim(),
+                        stock.DefaultCurrencyCode.Trim(),
+                        StringComparison.OrdinalIgnoreCase);
+                    var inactiveParent = !stock.MarketIsActive
+                        || stock.MarketIsDeleted
+                        || !stock.ExchangeIsActive
+                        || stock.ExchangeIsDeleted
+                        || !stock.CountryIsActive
+                        || stock.CountryIsDeleted;
+                    var invalidTaxonomy = (stock.SectorId.HasValue
+                            && (stock.SectorCountryId != stock.CountryId || !stock.SectorIsActive || stock.SectorIsDeleted))
+                        || (stock.SubSectorId.HasValue
+                            && (!stock.SectorId.HasValue
+                                || stock.SubSectorSectorId != stock.SectorId
+                                || !stock.SubSectorIsActive
+                                || stock.SubSectorIsDeleted));
+                    var missingFx = nonDefaultCurrency && !activeFxRates.Any(rate =>
+                        (string.Equals(rate.FromCurrencyCode, stock.Currency, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(rate.ToCurrencyCode, stock.DefaultCurrencyCode, StringComparison.OrdinalIgnoreCase))
+                        || (string.Equals(rate.ToCurrencyCode, stock.Currency, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(rate.FromCurrencyCode, stock.DefaultCurrencyCode, StringComparison.OrdinalIgnoreCase)));
+
+                    if (stock.SecurityType == StockSecurityType.Unclassified)
+                    {
+                        flags.Add(new QualityFlag("unclassified", "Unclassified type"));
+                    }
+                    if (!stock.SectorId.HasValue)
+                    {
+                        flags.Add(new QualityFlag("no-sector", "No official sector"));
+                    }
+                    if (invalidTaxonomy)
+                    {
+                        flags.Add(new QualityFlag("taxonomy", "Invalid/inactive taxonomy"));
+                    }
+                    if (inactiveParent)
+                    {
+                        flags.Add(new QualityFlag("parent", "Inactive parent"));
+                    }
+                    if (unsupportedCurrency)
+                    {
+                        flags.Add(new QualityFlag("currency", "Unsupported currency"));
+                    }
+                    if (nonDefaultCurrency)
+                    {
+                        flags.Add(new QualityFlag("non-default-currency", "Non-default currency"));
+                    }
+                    if (missingFx)
+                    {
+                        flags.Add(new QualityFlag("fx", "Missing FX pair"));
+                    }
+                    if (!stock.HasCurrentPrice && !observedIds.Contains(stock.StockId))
+                    {
+                        flags.Add(new QualityFlag("price", "No price coverage"));
+                    }
+                    if (!mappedIds.Contains(stock.StockId))
+                    {
+                        flags.Add(new QualityFlag("mapping", "No CrystalBall mapping"));
+                    }
+                    if (duplicateCodeStockIds.Contains(stock.StockId))
+                    {
+                        flags.Add(new QualityFlag("duplicate", "Potential duplicate code"));
+                    }
+
+                    return new QualityFinding(
+                        stock.StockId,
+                        stock.StockCode,
+                        stock.StockName,
+                        $"{stock.CountryName} · {stock.ExchangeName} · {stock.MarketCode}",
+                        stock.Currency,
+                        flags);
+                })
+                .Where(finding => finding.Flags.Count > 0)
+                .OrderBy(finding => finding.StockCode)
+                .ThenBy(finding => finding.StockId)
+                .ToList();
+            var inactiveQualityFindings = inactiveListings
+                .Where(listing => inactiveListingReferences.TryGetValue(listing.Id, out var references)
+                    && references.HasReferences)
+                .Select(listing =>
+                {
+                    return new QualityFinding(
+                        listing.Id,
+                        listing.StockCode,
+                        listing.StockName,
+                        $"{listing.CountryName_EN} · {listing.ExchangeName_EN} · {listing.MarketCode}",
+                        listing.Currency,
+                        [new QualityFlag("inactive-reference", "Inactive listing with retained references")],
+                        inactiveListingReferences[listing.Id]);
+                });
+            _qualityFindings = activeQualityFindings
+                .Concat(inactiveQualityFindings)
+                .OrderBy(finding => finding.StockCode)
+                .ThenBy(finding => finding.StockId)
+                .ToList();
+
             _rows = markets.Select(market =>
             {
                 var marketStocks = stocks.Where(stock => stock.MarketId == market.Id).ToList();
                 var marketStockIds = marketStocks.Select(stock => stock.StockId).ToHashSet();
+                var marketCurrencyCode = market.Exchange.Country.DefaultCurrencyCode;
+                var missingFxCurrencies = marketStocks
+                    .Select(stock => stock.Currency.Trim())
+                    .Where(currency => !string.Equals(currency, marketCurrencyCode, StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Count(currency => !activeFxRates.Any(rate =>
+                        (string.Equals(rate.FromCurrencyCode, currency, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(rate.ToCurrencyCode, marketCurrencyCode, StringComparison.OrdinalIgnoreCase))
+                        || (string.Equals(rate.ToCurrencyCode, currency, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(rate.FromCurrencyCode, marketCurrencyCode, StringComparison.OrdinalIgnoreCase))));
+                var latestPriceDate = marketStockIds
+                    .Where(observationDates.ContainsKey)
+                    .Select(stockId => observationDates[stockId])
+                    .Cast<DateOnly?>()
+                    .Max();
                 return new CoverageRow(
                     market.Exchange.Country.CountryName_EN,
                     market.Exchange.ExchangeName_EN,
@@ -199,9 +536,41 @@
                     market.Exchange.Country.DefaultCurrencyCode,
                     marketStocks.Count,
                     marketStocks.Count(stock => stock.HasCurrentPrice || observedIds.Contains(stock.StockId)),
-                    activeFeeRules.Count(rule => rule.MarketId is null || rule.MarketId == market.Id),
-                    activeBrokerPlans.Count(plan => plan.MarketId is null || plan.MarketId == market.Id),
-                    activeMappings.Count(mapping => marketStockIds.Contains(mapping.StockId)));
+                    latestPriceDate,
+                    activeFeeRules.Count(rule =>
+                        (!rule.CountryId.HasValue || rule.CountryId == market.Exchange.CountryId)
+                        && (!rule.ExchangeId.HasValue || rule.ExchangeId == market.ExchangeId)
+                        && (!rule.MarketId.HasValue || rule.MarketId == market.Id)),
+                    activeBrokerPlans.Count(plan =>
+                        (!plan.CountryId.HasValue || plan.CountryId == market.Exchange.CountryId)
+                        && (!plan.ExchangeId.HasValue || plan.ExchangeId == market.ExchangeId)
+                        && (!plan.MarketId.HasValue || plan.MarketId == market.Id)),
+                    activeMappings.Count(mapping => marketStockIds.Contains(mapping.StockId)),
+                    marketStocks.Count(stock => stock.SecurityType == StockSecurityType.Unclassified),
+                    marketStocks.Count(stock => !stock.SectorId.HasValue),
+                    marketStocks.Count(stock =>
+                        (stock.SectorId.HasValue
+                            && (stock.SectorCountryId != stock.CountryId || !stock.SectorIsActive || stock.SectorIsDeleted))
+                        || (stock.SubSectorId.HasValue
+                            && (!stock.SectorId.HasValue
+                                || stock.SubSectorSectorId != stock.SectorId
+                                || !stock.SubSectorIsActive
+                                || stock.SubSectorIsDeleted))
+                        || !stock.MarketIsActive
+                        || stock.MarketIsDeleted
+                        || !stock.ExchangeIsActive
+                        || stock.ExchangeIsDeleted
+                        || !stock.CountryIsActive
+                        || stock.CountryIsDeleted),
+                    marketStocks.Count(stock => !activeCurrencyCodes.Contains(stock.Currency.Trim())),
+                    marketStocks.Count(stock => !string.Equals(
+                        stock.Currency.Trim(),
+                        stock.DefaultCurrencyCode.Trim(),
+                        StringComparison.OrdinalIgnoreCase)),
+                    missingFxCurrencies,
+                    marketStocks.Count(stock => !stock.HasCurrentPrice && !observedIds.Contains(stock.StockId)),
+                    marketStocks.Count(stock => !mappedIds.Contains(stock.StockId)),
+                    duplicateCodeGroups.Count(group => group.MarketId == market.Id));
             }).ToList();
         }
         catch (Exception exception)
@@ -230,7 +599,114 @@
                         ? "Missing CB mapping"
                         : "Ready";
 
-    private sealed record StockCoverage(int StockId, int MarketId, string CurrencyCode, bool HasCurrentPrice);
+    private static string FormatObservationAge(DateOnly? observationDate, DateOnly asOfDate)
+        => observationDate is DateOnly date
+            ? $"{date:yyyy-MM-dd} ({asOfDate.DayNumber - date.DayNumber}d ago)"
+            : "No dated observation";
+
+    private static async Task<Dictionary<int, StockReferenceCounts>> LoadInactiveListingReferencesAsync(MasterDataDbContext db)
+    {
+        var connection = db.Database.GetDbConnection();
+        var closeConnection = connection.State != System.Data.ConnectionState.Open;
+        if (closeConnection)
+        {
+            await connection.OpenAsync();
+        }
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT stock."Id",
+                    (SELECT COUNT(*) FROM public."MinePosition" position WHERE position."StockId" = stock."Id") AS "PositionCount",
+                    (SELECT COUNT(*) FROM public."StockTrade" trade WHERE trade."StockId" = stock."Id") AS "TradeCount",
+                    (SELECT COUNT(*) FROM public."DividendReceipt" receipt WHERE receipt."StockId" = stock."Id") AS "ReceiptCount",
+                    (SELECT COUNT(DISTINCT scenario.analysis_id)
+                     FROM public.crystal_ball_portfolio_impacts impact
+                     INNER JOIN public.crystal_ball_scenarios scenario ON scenario.scenario_id = impact.scenario_id
+                     INNER JOIN public."MinePosition" position ON position."Id" = impact.holding_id
+                     WHERE position."StockId" = stock."Id") AS "AnalysisCount"
+                FROM public."Stock" stock
+                WHERE NOT stock."IsActive" AND NOT stock."IsDeleted";
+                """;
+
+            var referencesByStock = new Dictionary<int, StockReferenceCounts>();
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var references = new StockReferenceCounts(
+                    reader.GetInt64(1),
+                    reader.GetInt64(2),
+                    reader.GetInt64(3),
+                    reader.GetInt64(4));
+                referencesByStock.Add(reader.GetInt32(0), references);
+            }
+
+            return referencesByStock;
+        }
+        finally
+        {
+            if (closeConnection)
+            {
+                await connection.CloseAsync();
+            }
+        }
+    }
+
+    private void HandleQualityFilterChanged(ChangeEventArgs args)
+    {
+        _qualityFilter = args.Value?.ToString() ?? "all";
+        _qualityPage = 1;
+    }
+
+    private void PreviousQualityPage() => _qualityPage = Math.Max(1, _qualityPage - 1);
+
+    private void NextQualityPage() => _qualityPage = Math.Min(QualityPageCount, _qualityPage + 1);
+
+    private sealed record StockCoverage(
+        int StockId,
+        string StockCode,
+        string StockName,
+        int MarketId,
+        string MarketCode,
+        string MarketName,
+        bool MarketIsActive,
+        bool MarketIsDeleted,
+        bool ExchangeIsActive,
+        bool ExchangeIsDeleted,
+        string ExchangeName,
+        int CountryId,
+        bool CountryIsActive,
+        bool CountryIsDeleted,
+        string CountryName,
+        string DefaultCurrencyCode,
+        StockSecurityType SecurityType,
+        string Currency,
+        bool HasCurrentPrice,
+        int? SectorId,
+        int? SectorCountryId,
+        bool SectorIsActive,
+        bool SectorIsDeleted,
+        int? SubSectorId,
+        int? SubSectorSectorId,
+        bool SubSectorIsActive,
+        bool SubSectorIsDeleted);
+
+    private sealed record QualityFlag(string Code, string Label);
+
+    private sealed record QualityFinding(
+        int StockId,
+        string StockCode,
+        string StockName,
+        string MarketDisplay,
+        string Currency,
+        IReadOnlyList<QualityFlag> Flags,
+        StockReferenceCounts? References = null);
+
+    private sealed record StockReferenceCounts(long PositionCount, long TradeCount, long ReceiptCount, long AnalysisCount)
+    {
+        public bool HasReferences => PositionCount > 0 || TradeCount > 0 || ReceiptCount > 0 || AnalysisCount > 0;
+    }
 
     private sealed record CoverageRow(
         string CountryName,
@@ -240,7 +716,17 @@
         string CurrencyCode,
         int ActiveStockCount,
         int PricedStockCount,
+        DateOnly? LatestPriceDate,
         int ActiveFeeRuleCount,
         int ActiveBrokerPlanCount,
-        int ActiveMappingCount);
+        int ActiveMappingCount,
+        int UnclassifiedStockCount,
+        int MissingSectorCount,
+        int InvalidTaxonomyCount,
+        int UnsupportedCurrencyCount,
+        int NonDefaultCurrencyStockCount,
+        int MissingFxCurrencyCount,
+        int MissingPriceCount,
+        int UnmappedStockCount,
+        int PotentialDuplicateCodeGroupCount);
 }

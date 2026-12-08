@@ -33,7 +33,7 @@
                     }
 
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                        <p class="small text-muted mb-0">CSV uses UTF-8. Maximum file size: 10 MB. Blank optional fields in Upsert replace existing values. The data as-of date also dates full-reconcile deactivations. Add both <code>price_as_of_date</code> and <code>price</code> to append a shared price observation in the listing currency.</p>
+                        <p class="small text-muted mb-0">CSV uses UTF-8. Maximum file size: 10 MB. Blank optional fields in Upsert replace existing values. Separate multiple search aliases with <code>|</code> (e.g. <code>KLCC REIT|KLCCP</code>). The data as-of date also dates full-reconcile deactivations. Add both <code>price_as_of_date</code> and <code>price</code> to append a shared price observation in the listing currency.</p>
                         <a class="btn btn-sm btn-outline-secondary" href="/templates/security-catalog-import.csv" download>
                             <i class="ti ti-download me-1"></i>Download template
                         </a>
@@ -108,7 +108,7 @@
                             <div class="table-responsive border rounded">
                                 <table class="table table-sm table-hover align-middle mb-0">
                                     <thead class="table-light">
-                                        <tr><th>Line</th><th>Symbol</th><th>Action</th><th>Stock ID</th><th>Dated price</th><th>Validation</th></tr>
+                                        <tr><th>Line</th><th>Symbol</th><th>Action</th><th>Stock ID</th><th>Aliases</th><th>Dated price</th><th>Validation</th></tr>
                                     </thead>
                                     <tbody>
                                         @foreach (var item in _preview.Rows.Take(250))
@@ -118,6 +118,16 @@
                                                 <td class="font-monospace">@item.Symbol</td>
                                                 <td>@GetActionLabel(item.Action)</td>
                                                 <td>@(item.StockId?.ToString() ?? item.PredecessorStockId?.ToString() ?? "—")</td>
+                                                <td>
+                                                    @if (item.Listing is { Aliases.Count: > 0 } aliasListing)
+                                                    {
+                                                        <span class="small">@string.Join(", ", aliasListing.Aliases.Take(3))@(aliasListing.Aliases.Count > 3 ? $" (+{aliasListing.Aliases.Count - 3})" : "")</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted">—</span>
+                                                    }
+                                                </td>
                                                 <td>
                                                     @if (item.Listing is { PricePerShare: decimal price, PriceAsOfDate: DateOnly priceDate } listing)
                                                     {

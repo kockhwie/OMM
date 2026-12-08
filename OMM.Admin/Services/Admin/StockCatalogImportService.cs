@@ -57,8 +57,8 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
             throw new InvalidOperationException("The as-of date changed after preview. Review the refreshed preview before applying.");
         }
 
-        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var references = await LoadReferencesAsync(db, cancellationToken);
+        await using var previewDb = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var references = await LoadReferencesAsync(previewDb, cancellationToken);
         var currentPreview = StockCatalogImportProcessor.CreatePreview(
             parseResult,
             reviewedPreview.Mode,
@@ -74,58 +74,77 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
             throw new InvalidOperationException("The catalogue changed after preview. Review the refreshed preview before applying.");
         }
 
+        var batchId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        var batch = new StockCatalogImportBatch
+        await using var strategyDb = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var strategy = strategyDb.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            Id = Guid.NewGuid(),
-            FileName = Path.GetFileName(fileName),
-            FileSha256 = Convert.ToHexString(SHA256.HashData(fileContents)),
-            SourceReference = sourceReference.Trim(),
-            AsOfDate = asOfDate,
-            Mode = reviewedPreview.Mode,
-            ReconcileMarketId = reviewedPreview.ReconcileMarketId,
-            InsertedCount = reviewedPreview.InsertCount,
-            UpdatedCount = reviewedPreview.UpdateCount,
-            UnchangedCount = reviewedPreview.UnchangedCount,
-            SuccessorCount = reviewedPreview.SuccessorCount,
-            DeactivatedCount = reviewedPreview.DeactivateCount,
-            CreatedAt = now,
-            CreatedByUserId = userId,
-            IsDeleted = false
-        };
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        db.StockCatalogImportBatches.Add(batch);
-        await db.SaveChangesAsync(cancellationToken);
-
-        foreach (var item in currentPreview.Rows.Where(row => row.Action != StockCatalogImportAction.Error
-            && (row.Action != StockCatalogImportAction.Unchanged || row.Listing?.PricePerShare is not null)))
-        {
-            switch (item.Action)
+            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var transactionReferences = await LoadReferencesAsync(db, cancellationToken);
+            var transactionPreview = StockCatalogImportProcessor.CreatePreview(
+                parseResult,
+                reviewedPreview.Mode,
+                transactionReferences,
+                reviewedPreview.ReconcileMarketId,
+                reviewedPreview.AsOfDate);
+            if (!transactionPreview.CanApply
+                || !string.Equals(SerializePreview(transactionPreview), SerializePreview(reviewedPreview), StringComparison.Ordinal))
             {
-                case StockCatalogImportAction.Insert:
-                    await InsertAsync(db, batch, item, userId, now, cancellationToken);
-                    break;
-                case StockCatalogImportAction.Update:
-                    await UpdateAsync(db, batch, item, userId, now, cancellationToken);
-                    break;
-                case StockCatalogImportAction.CreateSuccessor:
-                    await CreateSuccessorAsync(db, batch, item, userId, now, cancellationToken);
-                    break;
-                case StockCatalogImportAction.Deactivate:
-                    await DeactivateAsync(db, batch, item, userId, now, currentPreview.AsOfDate, cancellationToken);
-                    break;
-                case StockCatalogImportAction.Unchanged:
-                    await RecordPriceObservationOnlyAsync(db, batch, item, userId, now, cancellationToken);
-                    break;
-                default:
-                    throw new InvalidOperationException($"Unsupported import action '{item.Action}'.");
+                throw new InvalidOperationException("The catalogue changed after preview. Review the refreshed preview before applying.");
             }
-        }
 
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return batch.Id;
+            var batch = new StockCatalogImportBatch
+            {
+                Id = batchId,
+                FileName = Path.GetFileName(fileName),
+                FileSha256 = Convert.ToHexString(SHA256.HashData(fileContents)),
+                SourceReference = sourceReference.Trim(),
+                AsOfDate = asOfDate,
+                Mode = reviewedPreview.Mode,
+                ReconcileMarketId = reviewedPreview.ReconcileMarketId,
+                InsertedCount = transactionPreview.InsertCount,
+                UpdatedCount = transactionPreview.UpdateCount,
+                UnchangedCount = transactionPreview.UnchangedCount,
+                SuccessorCount = transactionPreview.SuccessorCount,
+                DeactivatedCount = transactionPreview.DeactivateCount,
+                CreatedAt = now,
+                CreatedByUserId = userId,
+                IsDeleted = false
+            };
+            db.StockCatalogImportBatches.Add(batch);
+            await db.SaveChangesAsync(cancellationToken);
+
+            foreach (var item in transactionPreview.Rows.Where(row => row.Action != StockCatalogImportAction.Error
+                && (row.Action != StockCatalogImportAction.Unchanged || row.Listing?.PricePerShare is not null)))
+            {
+                switch (item.Action)
+                {
+                    case StockCatalogImportAction.Insert:
+                        await InsertAsync(db, batch, item, userId, now, cancellationToken);
+                        break;
+                    case StockCatalogImportAction.Update:
+                        await UpdateAsync(db, batch, item, userId, now, cancellationToken);
+                        break;
+                    case StockCatalogImportAction.CreateSuccessor:
+                        await CreateSuccessorAsync(db, batch, item, userId, now, cancellationToken);
+                        break;
+                    case StockCatalogImportAction.Deactivate:
+                        await DeactivateAsync(db, batch, item, userId, now, transactionPreview.AsOfDate, cancellationToken);
+                        break;
+                    case StockCatalogImportAction.Unchanged:
+                        await RecordPriceObservationOnlyAsync(db, batch, item, userId, now, cancellationToken);
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unsupported import action '{item.Action}'.");
+                }
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+        return batchId;
     }
 
     public async Task<IReadOnlyList<StockCatalogImportBatch>> GetRecentBatchesAsync(CancellationToken cancellationToken = default)
@@ -154,98 +173,103 @@ public sealed class StockCatalogImportService(IDbContextFactory<MasterDataDbCont
 
     public async Task RollbackAsync(Guid batchId, string? userId, CancellationToken cancellationToken = default)
     {
-        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var batch = await db.StockCatalogImportBatches
-            .SingleOrDefaultAsync(item => item.Id == batchId, cancellationToken)
-            ?? throw new InvalidOperationException("The import batch could not be found.");
-        if (batch.ReversedAt.HasValue)
+        await using var strategyDb = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var strategy = strategyDb.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            throw new InvalidOperationException("This import batch has already been reversed.");
-        }
-
-        var changes = await db.StockCatalogImportChanges
-            .Where(change => change.BatchId == batchId)
-            .OrderBy(change => change.Id)
-            .ToListAsync(cancellationToken);
-        var priceObservations = await db.StockPriceObservations.IgnoreQueryFilters()
-            .Where(observation => observation.CatalogImportBatchId == batchId)
-            .ToListAsync(cancellationToken);
-        if (priceObservations.Any(observation => observation.IsDeleted))
-        {
-            throw new InvalidOperationException("At least one imported price observation is already deleted; the batch cannot be safely reversed.");
-        }
-
-        var stockIds = changes.Select(change => change.StockId).Distinct().ToArray();
-        var insertedStockIds = changes
-            .Where(change => change.BeforeSnapshotJson is null)
-            .Select(change => change.StockId)
-            .Distinct()
-            .ToArray();
-        if (insertedStockIds.Length > 0
-            && await db.StockPriceObservations.IgnoreQueryFilters()
-                .AnyAsync(observation => insertedStockIds.Contains(observation.StockId)
-                    && observation.CatalogImportBatchId != batchId
-                    && !observation.IsDeleted, cancellationToken))
-        {
-            throw new InvalidOperationException("A listing created by this batch has price observations from another batch; the batch cannot be safely reversed.");
-        }
-
-        var stocks = await db.Stocks.IgnoreQueryFilters()
-            .Where(stock => stockIds.Contains(stock.Id))
-            .ToDictionaryAsync(stock => stock.Id, cancellationToken);
-        if (stocks.Count != stockIds.Length || stocks.Values.Any(stock => stock.IsDeleted))
-        {
-            throw new InvalidOperationException("At least one imported listing is missing or deleted; the batch cannot be safely reversed.");
-        }
-
-        foreach (var change in changes)
-        {
-            var current = await CaptureSnapshotAsync(db, stocks[change.StockId], cancellationToken);
-            if (!SnapshotsMatch(change.AfterSnapshotJson, current))
+            await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var batch = await db.StockCatalogImportBatches
+                .SingleOrDefaultAsync(item => item.Id == batchId, cancellationToken)
+                ?? throw new InvalidOperationException("The import batch could not be found.");
+            if (batch.ReversedAt.HasValue)
             {
-                throw new InvalidOperationException($"Listing {stocks[change.StockId].StockCode} changed after this import. The batch cannot be safely reversed.");
+                throw new InvalidOperationException("This import batch has already been reversed.");
             }
-        }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var now = DateTimeOffset.UtcNow;
-        var inactiveDate = DateOnly.FromDateTime(now.UtcDateTime);
-        foreach (var change in changes)
-        {
-            var stock = stocks[change.StockId];
-            if (change.BeforeSnapshotJson is null)
+            var changes = await db.StockCatalogImportChanges
+                .Where(change => change.BatchId == batchId)
+                .OrderBy(change => change.Id)
+                .ToListAsync(cancellationToken);
+            var priceObservations = await db.StockPriceObservations.IgnoreQueryFilters()
+                .Where(observation => observation.CatalogImportBatchId == batchId)
+                .ToListAsync(cancellationToken);
+            if (priceObservations.Any(observation => observation.IsDeleted))
             {
-                stock.IsActive = false;
-                stock.ListingEndedOn = inactiveDate;
-                stock.ListingChangeNote = $"Import batch {batchId} was reversed.";
-                stock.CurrentPrice = null;
-                await SyncAliasesAsync(db, stock.Id, [], userId, now, cancellationToken);
+                throw new InvalidOperationException("At least one imported price observation is already deleted; the batch cannot be safely reversed.");
             }
-            else
+
+            var stockIds = changes.Select(change => change.StockId).Distinct().ToArray();
+            var insertedStockIds = changes
+                .Where(change => change.BeforeSnapshotJson is null)
+                .Select(change => change.StockId)
+                .Distinct()
+                .ToArray();
+            if (insertedStockIds.Length > 0
+                && await db.StockPriceObservations.IgnoreQueryFilters()
+                    .AnyAsync(observation => insertedStockIds.Contains(observation.StockId)
+                        && observation.CatalogImportBatchId != batchId
+                        && !observation.IsDeleted, cancellationToken))
             {
-                var before = JsonSerializer.Deserialize<StockCatalogListingSnapshot>(change.BeforeSnapshotJson, SnapshotJsonOptions)
-                    ?? throw new InvalidOperationException("The import history contains an invalid before snapshot.");
-                ApplySnapshot(stock, before, HasCurrentPriceSnapshot(change.BeforeSnapshotJson));
-                await SyncAliasesAsync(db, stock.Id, before.Aliases, userId, now, cancellationToken);
+                throw new InvalidOperationException("A listing created by this batch has price observations from another batch; the batch cannot be safely reversed.");
             }
-            stock.ModifiedAt = now;
-            stock.ModifiedByUserId = userId;
-        }
 
-        foreach (var observation in priceObservations)
-        {
-            observation.IsDeleted = true;
-            observation.DeletedAt = now;
-            observation.DeletedByUserId = userId;
-        }
+            var stocks = await db.Stocks.IgnoreQueryFilters()
+                .Where(stock => stockIds.Contains(stock.Id))
+                .ToDictionaryAsync(stock => stock.Id, cancellationToken);
+            if (stocks.Count != stockIds.Length || stocks.Values.Any(stock => stock.IsDeleted))
+            {
+                throw new InvalidOperationException("At least one imported listing is missing or deleted; the batch cannot be safely reversed.");
+            }
 
-        batch.ReversedAt = now;
-        batch.ReversedByUserId = userId;
-        batch.ReversalNote = "Reversed by an authorized Admin.";
-        batch.ModifiedAt = now;
-        batch.ModifiedByUserId = userId;
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            foreach (var change in changes)
+            {
+                var current = await CaptureSnapshotAsync(db, stocks[change.StockId], cancellationToken);
+                if (!SnapshotsMatch(change.AfterSnapshotJson, current))
+                {
+                    throw new InvalidOperationException($"Listing {stocks[change.StockId].StockCode} changed after this import. The batch cannot be safely reversed.");
+                }
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            var inactiveDate = DateOnly.FromDateTime(now.UtcDateTime);
+            foreach (var change in changes)
+            {
+                var stock = stocks[change.StockId];
+                if (change.BeforeSnapshotJson is null)
+                {
+                    stock.IsActive = false;
+                    stock.ListingEndedOn = inactiveDate;
+                    stock.ListingChangeNote = $"Import batch {batchId} was reversed.";
+                    stock.CurrentPrice = null;
+                    await SyncAliasesAsync(db, stock.Id, [], userId, now, cancellationToken);
+                }
+                else
+                {
+                    var before = JsonSerializer.Deserialize<StockCatalogListingSnapshot>(change.BeforeSnapshotJson, SnapshotJsonOptions)
+                        ?? throw new InvalidOperationException("The import history contains an invalid before snapshot.");
+                    ApplySnapshot(stock, before, HasCurrentPriceSnapshot(change.BeforeSnapshotJson));
+                    await SyncAliasesAsync(db, stock.Id, before.Aliases, userId, now, cancellationToken);
+                }
+                stock.ModifiedAt = now;
+                stock.ModifiedByUserId = userId;
+            }
+
+            foreach (var observation in priceObservations)
+            {
+                observation.IsDeleted = true;
+                observation.DeletedAt = now;
+                observation.DeletedByUserId = userId;
+            }
+
+            batch.ReversedAt = now;
+            batch.ReversedByUserId = userId;
+            batch.ReversalNote = "Reversed by an authorized Admin.";
+            batch.ModifiedAt = now;
+            batch.ModifiedByUserId = userId;
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 
     private static async Task<StockCatalogImportReferenceData> LoadReferencesAsync(

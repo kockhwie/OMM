@@ -34,10 +34,10 @@ public sealed class PublicMemberRecordOwnershipTests
             Source = "Salary",
             Amount = 5000,
             Frequency = "annual"
-        });
+        }, TestContext.Current.CancellationToken);
 
         await using var db = fixture.CreateContext();
-        var record = await db.IncomeRecords.SingleAsync();
+        var record = await db.IncomeRecords.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(1, record.CurrencyId);
         Assert.Equal(RecordFrequency.Annual, record.Frequency);
     }
@@ -55,14 +55,14 @@ public sealed class PublicMemberRecordOwnershipTests
             Target = 10000,
             TargetDate = "2030-01-01",
             LinkedMineIds = [mine.Id.ToString()]
-        });
+        }, TestContext.Current.CancellationToken);
 
         await using var db = fixture.CreateContext();
-        Assert.Single(await db.GoalMines.ToListAsync());
-        Assert.Single(await service.GetGoalsAsync());
+        Assert.Single(await db.GoalMines.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Single(await service.GetGoalsAsync(TestContext.Current.CancellationToken));
 
         await fixture.SetCurrentUserAsync("user-2");
-        Assert.Empty(await service.GetGoalsAsync());
+        Assert.Empty(await service.GetGoalsAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class PublicMemberRecordOwnershipTests
             Target = 100,
             TargetDate = "2030-01-01",
             LinkedMineIds = [mine.Id.ToString()]
-        }));
+        }, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -86,13 +86,13 @@ public sealed class PublicMemberRecordOwnershipTests
     {
         await using var fixture = await RecordFixture.CreateAsync("user-1", currencyId: 1);
         var service = fixture.CreateService();
-        await service.AddBurdenAsync(new Burden { Name = "Loan", Balance = 1000, OriginalAmount = 1000, Currency = "USD" });
-        var id = (await service.GetBurdensAsync()).Single().Id;
+        await service.AddBurdenAsync(new Burden { Name = "Loan", Balance = 1000, OriginalAmount = 1000, Currency = "USD" }, TestContext.Current.CancellationToken);
+        var id = (await service.GetBurdensAsync(TestContext.Current.CancellationToken)).Single().Id;
 
-        Assert.True(await service.DeleteBurdenAsync(id));
-        Assert.Empty(await service.GetBurdensAsync());
+        Assert.True(await service.DeleteBurdenAsync(id, TestContext.Current.CancellationToken));
+        Assert.Empty(await service.GetBurdensAsync(TestContext.Current.CancellationToken));
         await using var db = fixture.CreateContext();
-        Assert.True(await db.Burdens.IgnoreQueryFilters().Where(item => item.Id.ToString() == id).Select(item => item.IsDeleted).SingleAsync());
+        Assert.True(await db.Burdens.IgnoreQueryFilters().Where(item => item.Id.ToString() == id).Select(item => item.IsDeleted).SingleAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     private sealed class RecordFixture : IAsyncDisposable

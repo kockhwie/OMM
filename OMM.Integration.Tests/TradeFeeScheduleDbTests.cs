@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OMM.Admin.Data;
 using OMM.Shared.Finance;
 using OMM.Shared.Models.Finance;
+using OMM.Shared.Models.MasterData;
 using PublicDbContext = OMM.Public.Data.ApplicationDbContext;
 
 namespace OMM.Integration.Tests;
@@ -78,13 +79,13 @@ public sealed class TradeFeeScheduleDbTests
         ]);
         var service = new EffectiveDatedFxRateService(source);
 
-        var direct = await service.GetQuoteAsync("usd", "MYR", new DateOnly(2026, 6, 15));
+        var direct = await service.GetQuoteAsync("usd", "MYR", new DateOnly(2026, 6, 15), TestContext.Current.CancellationToken);
         Assert.NotNull(direct);
         Assert.Equal(4.40m, direct.Rate);
         Assert.Equal(new DateOnly(2026, 6, 1), direct.RateDate);
         Assert.Equal(TradeFxSourceKind.AdminReference, direct.SourceKind);
 
-        var inverse = await service.GetQuoteAsync("SGD", "MYR", new DateOnly(2026, 6, 15));
+        var inverse = await service.GetQuoteAsync("SGD", "MYR", new DateOnly(2026, 6, 15), TestContext.Current.CancellationToken);
         Assert.NotNull(inverse);
         Assert.Equal(3.33333333m, inverse.Rate);
         Assert.Equal(new DateOnly(2026, 6, 10), inverse.RateDate);
@@ -109,18 +110,18 @@ public sealed class TradeFeeScheduleDbTests
                 SourceReference = "Newer inverse quote"
             }
         ]));
-        var mostRecent = await newestPairRate.GetQuoteAsync("USD", "MYR", new DateOnly(2026, 6, 15));
+        var mostRecent = await newestPairRate.GetQuoteAsync("USD", "MYR", new DateOnly(2026, 6, 15), TestContext.Current.CancellationToken);
         Assert.NotNull(mostRecent);
         Assert.Equal(4.54545455m, mostRecent.Rate);
         Assert.Equal(new DateOnly(2026, 6, 10), mostRecent.RateDate);
         Assert.Equal("Newer inverse quote", mostRecent.SourceReference);
 
-        var sameCurrency = await service.GetQuoteAsync("MYR", "MYR", new DateOnly(2026, 6, 15));
+        var sameCurrency = await service.GetQuoteAsync("MYR", "MYR", new DateOnly(2026, 6, 15), TestContext.Current.CancellationToken);
         Assert.NotNull(sameCurrency);
         Assert.Equal(1m, sameCurrency.Rate);
         Assert.Equal(TradeFxSourceKind.SameCurrency, sameCurrency.SourceKind);
 
-        Assert.Null(await service.GetQuoteAsync("EUR", "MYR", new DateOnly(2026, 6, 15)));
+        Assert.Null(await service.GetQuoteAsync("EUR", "MYR", new DateOnly(2026, 6, 15), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -129,7 +130,7 @@ public sealed class TradeFeeScheduleDbTests
         var dbName = Guid.NewGuid().ToString();
         var factory = new PublicContextFactory(dbName);
 
-        await using (var db = await factory.CreateDbContextAsync())
+        await using (var db = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
         {
             db.MarketTradeFeeRules.AddRange(
                 new MarketTradeFeeRuleEntity
@@ -186,7 +187,7 @@ public sealed class TradeFeeScheduleDbTests
             });
 
             db.BrokerFeePlans.Add(plan);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var source = new EfTradeCostScheduleSource<PublicDbContext>(factory);
@@ -198,7 +199,7 @@ public sealed class TradeFeeScheduleDbTests
             Quantity: 100m,
             TradeDate: new DateOnly(2026, 6, 15),
             CurrencyCode: "USD",
-            BrokerProfileCode: "US_ZERO_SEC"));
+            BrokerProfileCode: "US_ZERO_SEC"), TestContext.Current.CancellationToken);
 
         Assert.True(estimate.HasConfiguredSchedule);
         Assert.Equal(1.00m, estimate.Estimate.Find("COMM")!.Amount);
@@ -206,6 +207,86 @@ public sealed class TradeFeeScheduleDbTests
         Assert.Null(estimate.Estimate.Find("SEC"));
         Assert.Single(estimate.AbsorbedCharges);
         Assert.Equal(1.02m, estimate.Estimate.Total);
+    }
+
+    [Fact]
+    public async Task EfTradeCostScheduleSource_resolves_multi_route_tiers_and_security_type_eligibility()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var factory = new PublicContextFactory(dbName);
+
+        await using (var db = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            var plan = new BrokerFeePlanEntity
+            {
+                ProfileCode = "FLEXI_TIERS",
+                DisplayName = "Flexi Tiered Plan",
+                CurrencyCode = "MYR",
+                EffectiveFrom = new DateOnly(2025, 1, 1),
+                IsActive = true
+            };
+            plan.PlanRules.Add(new BrokerFeePlanRuleEntity
+            {
+                RouteCode = "CASH",
+                RouteLabel = "Cash-upfront",
+                RuleCode = "BROKERAGE",
+                Label = "Brokerage (Cash)",
+                Basis = TradeCostBasis.TradeValuePercent,
+                RateOrAmount = 0.08m,
+                Minimum = 8m,
+                Rounding = TradeCostRounding.NearestCent,
+                SortOrder = 10
+            });
+            plan.PlanRules.Add(new BrokerFeePlanRuleEntity
+            {
+                RouteCode = "EXCESS",
+                RouteLabel = "Excess-limit",
+                RuleCode = "BROKERAGE",
+                Label = "Brokerage (<= 100k)",
+                Basis = TradeCostBasis.TradeValuePercent,
+                RateOrAmount = 0.38m,
+                MaxTradeValue = 100_000m,
+                MaxInclusive = true,
+                SecurityType = nameof(StockSecurityType.CommonStock),
+                Rounding = TradeCostRounding.NearestCent,
+                SortOrder = 10
+            });
+            plan.PlanRules.Add(new BrokerFeePlanRuleEntity
+            {
+                RouteCode = "EXCESS",
+                RouteLabel = "Excess-limit",
+                RuleCode = "BROKERAGE",
+                Label = "Brokerage (> 100k)",
+                Basis = TradeCostBasis.TradeValuePercent,
+                RateOrAmount = 0.18m,
+                MinTradeValue = 100_000m,
+                MinInclusive = false,
+                SecurityType = nameof(StockSecurityType.CommonStock),
+                Rounding = TradeCostRounding.NearestCent,
+                SortOrder = 11
+            });
+
+            db.BrokerFeePlans.Add(plan);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var source = new EfTradeCostScheduleSource<PublicDbContext>(factory);
+        var workflow = new TradeCostWorkflowService(source);
+
+        var boundaryEstimate = await workflow.EstimateAsync(
+            new TradeScheduleQuery(TradeSide.Buy, 100_000m, 1_000m, new DateOnly(2026, 6, 15), "MYR", SecurityType: nameof(StockSecurityType.CommonStock), BrokerProfileCode: "FLEXI_TIERS", RouteCode: "EXCESS"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(380.00m, boundaryEstimate.Estimate.Find("BROKERAGE")!.Amount);
+
+        var upperTierEstimate = await workflow.EstimateAsync(
+            new TradeScheduleQuery(TradeSide.Buy, 150_000m, 1_000m, new DateOnly(2026, 6, 15), "MYR", SecurityType: nameof(StockSecurityType.CommonStock), BrokerProfileCode: "FLEXI_TIERS", RouteCode: "EXCESS"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(270.00m, upperTierEstimate.Estimate.Find("BROKERAGE")!.Amount);
+
+        var nonCommonEstimate = await workflow.EstimateAsync(
+            new TradeScheduleQuery(TradeSide.Buy, 150_000m, 1_000m, new DateOnly(2026, 6, 15), "MYR", SecurityType: nameof(StockSecurityType.Etf), BrokerProfileCode: "FLEXI_TIERS", RouteCode: "EXCESS"),
+            TestContext.Current.CancellationToken);
+        Assert.Null(nonCommonEstimate.Estimate.Find("BROKERAGE"));
     }
 
     private sealed class PublicContextFactory(string dbName) : IDbContextFactory<PublicDbContext>

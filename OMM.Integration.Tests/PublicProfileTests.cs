@@ -16,18 +16,18 @@ public sealed class PublicProfileTests
         await using var fixture = await ProfileFixture.CreateAsync("user-1", "one@example.com");
         var service = fixture.CreateService();
 
-        var first = await service.CreateIfMissingAsync();
-        var second = await service.CreateIfMissingAsync();
+        var first = await service.CreateIfMissingAsync(TestContext.Current.CancellationToken);
+        var second = await service.CreateIfMissingAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(first.UserId, second.UserId);
         await using var db = fixture.CreateContext();
-        Assert.Equal(1, await db.MinerProfiles.CountAsync());
-        Assert.Empty(await db.Mines.ToListAsync());
-        Assert.Empty(await db.IncomeRecords.ToListAsync());
-        Assert.Empty(await db.Burdens.ToListAsync());
-        Assert.Empty(await db.Expenses.ToListAsync());
-        Assert.Empty(await db.Goals.ToListAsync());
-        Assert.Empty(await db.Notifications.ToListAsync());
+        Assert.Equal(1, await db.MinerProfiles.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await db.Mines.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await db.IncomeRecords.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await db.Burdens.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await db.Expenses.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await db.Goals.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await db.Notifications.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -36,13 +36,13 @@ public sealed class PublicProfileTests
         await using var fixture = await ProfileFixture.CreateAsync("existing-user", "existing@example.com");
         var service = fixture.CreateService();
 
-        var profile = await service.CreateIfMissingAsync();
+        var profile = await service.CreateIfMissingAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal("existing-user", profile.UserId);
         Assert.Equal("existing@example.com", profile.Email);
         Assert.False(profile.IsComplete);
         await using var db = fixture.CreateContext();
-        Assert.Equal(1, await db.MinerProfiles.CountAsync());
+        Assert.Equal(1, await db.MinerProfiles.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public sealed class PublicProfileTests
         var profileService = fixture.CreateService();
         var onboardingService = fixture.CreateOnboardingService();
 
-        await profileService.CreateIfMissingAsync();
-        var onboarding = await onboardingService.GetCurrentAsync();
+        await profileService.CreateIfMissingAsync(TestContext.Current.CancellationToken);
+        var onboarding = await onboardingService.GetCurrentAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(OnboardingStatus.NotStarted, onboarding.Status);
         Assert.Equal(OnboardingStep.Welcome, onboarding.CurrentStep);
@@ -69,7 +69,7 @@ public sealed class PublicProfileTests
         var onboardingService = fixture.CreateOnboardingService();
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            onboardingService.CompleteFirstMineDecisionAsync(addMineNow: false));
+            onboardingService.CompleteFirstMineDecisionAsync(addMineNow: false, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -78,19 +78,19 @@ public sealed class PublicProfileTests
         await using var fixture = await ProfileFixture.CreateAsync("flow-user", "flow@example.com");
         var onboardingService = fixture.CreateOnboardingService();
 
-        var currency = await onboardingService.SaveCurrencyAsync(1);
+        var currency = await onboardingService.SaveCurrencyAsync(1, TestContext.Current.CancellationToken);
         Assert.Equal(OnboardingStep.Country, currency.CurrentStep);
         Assert.Equal(OnboardingStatus.InProgress, currency.Status);
 
-        await onboardingService.SaveCountryAsync(null);
-        await onboardingService.SaveDisplayNameAsync(null);
-        var completed = await onboardingService.CompleteFirstMineDecisionAsync(addMineNow: false);
+        await onboardingService.SaveCountryAsync(null, TestContext.Current.CancellationToken);
+        await onboardingService.SaveDisplayNameAsync(null, TestContext.Current.CancellationToken);
+        var completed = await onboardingService.CompleteFirstMineDecisionAsync(addMineNow: false, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(OnboardingStatus.Completed, completed.Status);
         Assert.Equal(OnboardingStep.Complete, completed.CurrentStep);
         await using var db = fixture.CreateContext();
-        Assert.Empty(await db.Mines.ToListAsync());
-        Assert.Empty(await db.IncomeRecords.ToListAsync());
+        Assert.Empty(await db.Mines.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await db.IncomeRecords.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -99,9 +99,9 @@ public sealed class PublicProfileTests
         await using var fixture = await ProfileFixture.CreateAsync("user-1", "one@example.com");
         await fixture.AddUserAsync("user-2", "two@example.com", "Other User");
         var service = fixture.CreateService();
-        await service.CreateIfMissingAsync();
+        await service.CreateIfMissingAsync(TestContext.Current.CancellationToken);
 
-        var profile = await service.GetCurrentAsync();
+        var profile = await service.GetCurrentAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(profile);
         Assert.Equal("user-1", profile.UserId);
@@ -115,17 +115,17 @@ public sealed class PublicProfileTests
         await fixture.AddUserAsync("user-2", "two@example.com", "Other User");
         var service = fixture.CreateService();
 
-        await service.UpdateCurrentAsync(new MinerProfileUpdate("Updated owner", null, null, "English"));
+        await service.UpdateCurrentAsync(new MinerProfileUpdate("Updated owner", null, null, "English"), TestContext.Current.CancellationToken);
 
         await using var db = fixture.CreateContext();
         Assert.Equal("Updated owner", await db.MinerProfiles
             .Where(profile => profile.UserId == "user-1")
             .Select(profile => profile.DisplayName)
-            .SingleAsync());
+            .SingleAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal("Other User", await db.MinerProfiles
             .Where(profile => profile.UserId == "user-2")
             .Select(profile => profile.DisplayName)
-            .SingleAsync());
+            .SingleAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     private sealed class ProfileFixture : IAsyncDisposable

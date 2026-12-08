@@ -16,12 +16,12 @@ public sealed class PublicMineOwnershipTests
         await using var fixture = await MineFixture.CreateAsync("user-1");
         var repository = fixture.CreateRepository();
 
-        var mine = await repository.AddMineAsync(fixture.NewMine(userId: "another-user"));
+        var mine = await repository.AddMineAsync(fixture.NewMine(userId: "another-user"), TestContext.Current.CancellationToken);
 
         Assert.Equal("user-1", mine.UserId);
-        Assert.Single(await repository.GetMinesAsync());
+        Assert.Single(await repository.GetMinesAsync(TestContext.Current.CancellationToken));
         await fixture.SetCurrentUserAsync("user-2");
-        Assert.Empty(await repository.GetMinesAsync());
+        Assert.Empty(await repository.GetMinesAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -29,12 +29,12 @@ public sealed class PublicMineOwnershipTests
     {
         await using var fixture = await MineFixture.CreateAsync("user-1");
         var repository = fixture.CreateRepository();
-        var mine = await repository.AddMineAsync(fixture.NewMine(userId: string.Empty));
+        var mine = await repository.AddMineAsync(fixture.NewMine(userId: string.Empty), TestContext.Current.CancellationToken);
 
         await fixture.SetCurrentUserAsync("user-2");
 
-        Assert.Null(await repository.GetMineAsync(mine.Id));
-        Assert.False(await repository.SoftDeleteMineAsync(mine.Id));
+        Assert.Null(await repository.GetMineAsync(mine.Id, TestContext.Current.CancellationToken));
+        Assert.False(await repository.SoftDeleteMineAsync(mine.Id, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -42,13 +42,13 @@ public sealed class PublicMineOwnershipTests
     {
         await using var fixture = await MineFixture.CreateAsync("user-1");
         var repository = fixture.CreateRepository();
-        var mine = await repository.AddMineAsync(fixture.NewMine(userId: string.Empty));
+        var mine = await repository.AddMineAsync(fixture.NewMine(userId: string.Empty), TestContext.Current.CancellationToken);
 
-        Assert.True(await repository.SoftDeleteMineAsync(mine.Id));
-        Assert.Empty(await repository.GetMinesAsync());
+        Assert.True(await repository.SoftDeleteMineAsync(mine.Id, TestContext.Current.CancellationToken));
+        Assert.Empty(await repository.GetMinesAsync(TestContext.Current.CancellationToken));
 
         await using var db = fixture.CreateContext();
-        Assert.True(await db.Mines.IgnoreQueryFilters().Where(item => item.Id == mine.Id).Select(item => item.IsDeleted).SingleAsync());
+        Assert.True(await db.Mines.IgnoreQueryFilters().Where(item => item.Id == mine.Id).Select(item => item.IsDeleted).SingleAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class PublicMineOwnershipTests
     {
         await using var fixture = await MineFixture.CreateAsync("user-1");
         var repository = fixture.CreateRepository();
-        var mine = await repository.AddMineAsync(fixture.NewMine(userId: string.Empty));
+        var mine = await repository.AddMineAsync(fixture.NewMine(userId: string.Empty), TestContext.Current.CancellationToken);
 
         var position = await repository.AddPositionAsync(new MinePositionEntity
         {
@@ -64,12 +64,12 @@ public sealed class PublicMineOwnershipTests
             MineId = mine.Id,
             Label = "Lot 1",
             PositionType = PositionType.StockLot
-        });
+        }, TestContext.Current.CancellationToken);
 
         Assert.Equal("user-1", position.UserId);
         await fixture.SetCurrentUserAsync("user-2");
-        Assert.Null(await repository.GetPositionAsync(mine.Id, position.Id));
-        Assert.False(await repository.SoftDeletePositionAsync(mine.Id, position.Id));
+        Assert.Null(await repository.GetPositionAsync(mine.Id, position.Id, TestContext.Current.CancellationToken));
+        Assert.False(await repository.SoftDeletePositionAsync(mine.Id, position.Id, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -77,14 +77,14 @@ public sealed class PublicMineOwnershipTests
     {
         await using var fixture = await MineFixture.CreateAsync("user-1");
         var repository = fixture.CreateRepository();
-        var mine = await repository.AddMineAsync(fixture.NewMine(userId: string.Empty));
+        var mine = await repository.AddMineAsync(fixture.NewMine(userId: string.Empty), TestContext.Current.CancellationToken);
 
         mine.Name = "Updated mine";
-        Assert.NotNull(await repository.UpdateMineAsync(mine));
+        Assert.NotNull(await repository.UpdateMineAsync(mine, cancellationToken: TestContext.Current.CancellationToken));
 
         await fixture.SetCurrentUserAsync("user-2");
         mine.Name = "Cross-user update";
-        Assert.Null(await repository.UpdateMineAsync(mine));
+        Assert.Null(await repository.UpdateMineAsync(mine, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     private sealed class MineFixture : IAsyncDisposable

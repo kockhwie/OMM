@@ -29,7 +29,7 @@ public class AdminSmokeTests : IClassFixture<AdminWebAppFactory>
         });
 
         // Act
-        var response = await client.GetAsync(url);
+        var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
 
         // Assert - verify it does NOT return 500 (Internal Server Error)
         // SSR delegate serialization errors or missing DI registrations produce 500.

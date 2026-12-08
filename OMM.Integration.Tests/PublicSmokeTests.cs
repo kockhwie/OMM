@@ -24,7 +24,7 @@ public class PublicSmokeTests : IClassFixture<PublicWebAppFactory>
             AllowAutoRedirect = false
         });
 
-        var response = await client.GetAsync(url);
+        var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
 
         // Verify it does NOT return 500 (Internal Server Error)
         // SSR delegate serialization errors or missing DI registrations produce 500.

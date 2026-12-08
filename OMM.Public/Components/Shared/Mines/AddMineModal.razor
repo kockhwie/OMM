@@ -116,7 +116,7 @@
                                 <i class="ti @FormatHelper.MineTypeToIcon(workingMine.Type) text-warning fs-4"></i>
                                 <div>
                                     <h3 class="h6 mb-0 fw-bold">@FormatHelper.MineTypeLabel(workingMine.Type) Details</h3>
-                                    <small class="text-muted">Fill in the fields tailored for this Malaysian asset class.</small>
+                                    <small class="text-muted">Enter details for this asset type.</small>
                                 </div>
                             </div>
 
@@ -490,7 +490,7 @@
                                             <div class="omm-form-field">
                                                  <label class="omm-form-label" for="us-shares">Shares Owned <span class="text-danger">*</span></label>
                                                  <input id="us-shares" type="number" class="form-control rounded-3 @(HasFieldError("us-shares") ? "is-invalid" : "")" min="0" step="0.0001" disabled="@OpeningBalanceFieldsDisabled"
-                                                       placeholder="e.g. 15.5" @bind="metadata.SharesOwned" />
+                                                        placeholder="e.g. 15.5" @bind="metadata.SharesOwned" @bind:event="oninput" @bind:after="RecalculateUsStock" />
                                                  @if (HasFieldError("us-shares"))
                                                  {
                                                      <div class="invalid-feedback d-block">@fieldError</div>
@@ -1973,6 +1973,8 @@
                 return SetValidationError(workingMine.Type == MineType.StocksUs ? "us-symbol" : "stock-code", "Select an active listing from the catalogue.");
             case MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf when string.IsNullOrWhiteSpace(metadata.StockCode):
                 return SetValidationError(workingMine.Type == MineType.StocksUs ? "us-symbol" : "stock-code", "Enter a stock or fund code.");
+            case MineType.Stocks or MineType.Reit or MineType.Etf when metadata.SharesOwned is decimal myShares && myShares != decimal.Truncate(myShares):
+                return SetValidationError("stock-shares", "Bursa-listed holdings require a whole share quantity.");
             case MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf when (metadata.SharesOwned ?? 0) <= 0:
                 return SetValidationError(workingMine.Type == MineType.StocksUs ? "us-shares" : "stock-shares", "Enter shares owned greater than zero.");
             case MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf when !IsEditMode && workingMine.PurchaseCost <= 0m:

@@ -483,7 +483,7 @@ else
                             {
                                 <div class="d-flex justify-content-between py-1 border-bottom border-light-subtle small">
                                     <span class="text-muted">Shares Owned</span>
-                                    <span class="fw-semibold text-dark">@meta.SharesOwned.Value.ToString("N0") shares</span>
+                                    <span class="fw-semibold text-dark">@meta.SharesOwned.Value.ToString("#,##0.####") shares</span>
                                 </div>
                             }
                             @if (!string.IsNullOrWhiteSpace(meta.Address))

@@ -1,13 +1,18 @@
 @page "/admin/fx-rates"
 @rendermode InteractiveServer
 @using System.Security.Claims
+@using System.Globalization
+@using System.Data.Common
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.EntityFrameworkCore
 @using OMM.Admin.Data
+@using OMM.Admin.Services.Admin
 @using OMM.Shared.Models.Finance
 @using OMM.Shared.Models.MasterData
 @inject IDbContextFactory<MasterDataDbContext> DbContextFactory
 @inject AuthenticationStateProvider AuthStateProvider
+@inject BnmFxCsvImportService BnmFxImportService
 
 <PageTitle>FX Rates - OMM Admin</PageTitle>
 
@@ -19,9 +24,14 @@
         </div>
         @if (_form is null)
         {
-            <button type="button" class="btn btn-primary fw-semibold" @onclick="StartNewRate" disabled="@_isSaving">
-                <i class="ti ti-plus me-1" aria-hidden="true"></i>Add FX rate
-            </button>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-primary fw-semibold" @onclick="OpenBnmImport" disabled="@_isSaving">
+                    <i class="ti ti-upload me-1" aria-hidden="true"></i>Import BNM CSV
+                </button>
+                <button type="button" class="btn btn-primary fw-semibold" @onclick="StartNewRate" disabled="@(_isSaving || _isBnmImportOpen)">
+                    <i class="ti ti-plus me-1" aria-hidden="true"></i>Add FX rate
+                </button>
+            </div>
         }
     </header>
 
@@ -33,6 +43,105 @@
     @if (!string.IsNullOrWhiteSpace(_statusMessage))
     {
         <div class="alert alert-@_statusClass py-2 small" role="status">@_statusMessage</div>
+    }
+
+    @if (_isBnmImportOpen)
+    {
+        <section class="card border-0 shadow-sm p-4 bg-white mb-4" aria-labelledby="bnm-fx-import-title">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h2 id="bnm-fx-import-title" class="h5 fw-bold mb-0">Import BNM daily FX rates</h2>
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CloseBnmImport" disabled="@_isSaving">Cancel</button>
+            </div>
+
+            <p class="small text-muted">
+                Upload the official <a href="@BnmFxCsvImportService.DatasetCsvUrl" target="_blank" rel="noopener noreferrer">Daily Exchange Rates (1200) CSV</a>.
+                Only <code>middle</code> rows are used; each value is MYR per one unit of foreign currency. The preview limits the import to active currency-master codes and the selected date range. Existing currency-pair/date records, including inactive records, are skipped and never overwritten.
+                BNM permits commercial use without charge when attributed as <strong>Source: Bank Negara Malaysia</strong>; see the <a href="@BnmFxCsvImportService.TermsUrl" target="_blank" rel="noopener noreferrer">BNM dataset Terms of Use</a>.
+            </p>
+
+            @if (!string.IsNullOrWhiteSpace(_bnmImportError))
+            {
+                <div class="alert alert-danger py-2 small" role="alert">@_bnmImportError</div>
+            }
+
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-lg-5">
+                    <label class="form-label" for="bnm-fx-file">BNM CSV file (UTF-8, max 10 MB)</label>
+                    <InputFile id="bnm-fx-file" class="form-control" accept=".csv,text/csv" OnChange="HandleBnmCsvSelectedAsync" disabled="@(_isSaving || _isPreviewing)" />
+                    @if (!string.IsNullOrWhiteSpace(_bnmFileName))
+                    {
+                        <div class="form-text">@_bnmFileName (@_bnmFileContents?.Length.ToString("N0") bytes)</div>
+                    }
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <label class="form-label" for="bnm-fx-from-date">From date</label>
+                    <input id="bnm-fx-from-date" type="date" class="form-control" value="@_bnmFromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="HandleBnmFromDateChanged" disabled="@_isSaving" />
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <label class="form-label" for="bnm-fx-to-date">To date</label>
+                    <input id="bnm-fx-to-date" type="date" class="form-control" value="@_bnmToDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="HandleBnmToDateChanged" disabled="@_isSaving" />
+                </div>
+                <div class="col-lg-3">
+                    <button type="button" class="btn btn-primary w-100" @onclick="PreviewBnmImportAsync" disabled="@(_bnmFileContents is null || _isPreviewing || _isSaving)">
+                        @(_isPreviewing ? "Previewing…" : "Preview rates")
+                    </button>
+                </div>
+            </div>
+
+            @if (_bnmPreview is not null)
+            {
+                <section aria-labelledby="bnm-fx-preview-title">
+                    <h3 id="bnm-fx-preview-title" class="h6 fw-semibold">Preview: @_bnmPreview.FromDate.ToString("yyyy-MM-dd") to @_bnmPreview.ToDate.ToString("yyyy-MM-dd")</h3>
+                    <div class="row row-cols-2 row-cols-lg-3 g-2 mb-3">
+                        <div class="col"><div class="border rounded p-2 small">New rates <strong>@_bnmPreview.InsertCount.ToString("N0")</strong></div></div>
+                        <div class="col"><div class="border rounded p-2 small">Existing, skipped <strong>@_bnmPreview.ExistingCount.ToString("N0")</strong></div></div>
+                        <div class="col"><div class="border rounded p-2 small">Validation errors <strong class="@(_bnmPreview.Errors.Count > 0 ? "text-danger" : "")">@_bnmPreview.Errors.Count</strong></div></div>
+                    </div>
+
+                    @if (_bnmPreview.ExcludedCurrencies.Count > 0)
+                    {
+                        <p class="small text-muted">Not imported because they are not active in the currency master: @string.Join(", ", _bnmPreview.ExcludedCurrencies)</p>
+                    }
+                    @if (_bnmPreview.Errors.Count > 0)
+                    {
+                        <div class="alert alert-danger py-2 small" role="alert">
+                            <ul class="mb-0">@foreach (var error in _bnmPreview.Errors) { <li>@error</li> }</ul>
+                        </div>
+                    }
+
+                    @if (_bnmPreview.Rows.Count > 0)
+                    {
+                        <div class="table-responsive border rounded mb-3">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light"><tr><th>Date</th><th>Quote</th><th class="text-end">Rate</th><th>Action</th></tr></thead>
+                                <tbody>
+                                    @foreach (var row in _bnmPreview.Rows.Take(100))
+                                    {
+                                        <tr>
+                                            <td>@row.RateDate.ToString("yyyy-MM-dd")</td>
+                                            <td>1 @row.CurrencyCode = MYR</td>
+                                            <td class="text-end">@row.Rate.ToString("0.########", CultureInfo.InvariantCulture)</td>
+                                            <td>@(row.AlreadyExists ? "Skip — existing rate preserved" : "Add")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        @if (_bnmPreview.Rows.Count > 100)
+                        {
+                            <p class="form-text">Showing 100 of @_bnmPreview.Rows.Count.ToString("N0") preview rows.</p>
+                        }
+                    }
+
+                    <div class="d-flex flex-wrap justify-content-end gap-2">
+                        <button type="button" class="btn btn-light border" @onclick="CloseBnmImport" disabled="@_isSaving">Cancel</button>
+                        <button type="button" class="btn btn-primary fw-semibold" @onclick="ApplyBnmImportAsync" disabled="@(!_bnmPreview.CanApply || _isSaving)">
+                            @(_isSaving ? "Importing…" : "Apply reviewed rates")
+                        </button>
+                    </div>
+                </section>
+            }
+        </section>
     }
 
     @if (_form is not null)
@@ -147,6 +256,10 @@
                                     {
                                         @rate.SourceReference
                                     }
+                                    @if (rate.SourceReference == BnmFxCsvImportService.SourceReference)
+                                    {
+                                        <a class="small ms-1" href="@BnmFxCsvImportService.TermsUrl" target="_blank" rel="noopener noreferrer">Terms</a>
+                                    }
                                 </td>
                                 <td><span class="badge @(rate.IsActive ? "bg-success-subtle text-success-emphasis" : "bg-secondary-subtle text-secondary-emphasis")">@(rate.IsActive ? "Active" : "Inactive")</span></td>
                                 <td class="text-end text-nowrap">
@@ -170,6 +283,14 @@
     private string? _statusMessage;
     private string _statusClass = "success";
     private bool _isSaving;
+    private bool _isBnmImportOpen;
+    private bool _isPreviewing;
+    private byte[]? _bnmFileContents;
+    private string? _bnmFileName;
+    private string? _bnmImportError;
+    private BnmFxImportPreview? _bnmPreview;
+    private DateOnly _bnmFromDate = DateOnly.FromDateTime(DateTime.Today).AddYears(-1);
+    private DateOnly _bnmToDate = DateOnly.FromDateTime(DateTime.Today);
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -188,6 +309,191 @@
             .ThenBy(rate => rate.ToCurrencyCode)
             .Take(500)
             .ToListAsync();
+    }
+
+    private void OpenBnmImport()
+    {
+        _statusMessage = null;
+        _bnmImportError = null;
+        _bnmPreview = null;
+        _bnmFileContents = null;
+        _bnmFileName = null;
+        _isBnmImportOpen = true;
+    }
+
+    private void CloseBnmImport()
+    {
+        _isBnmImportOpen = false;
+        _bnmFileContents = null;
+        _bnmFileName = null;
+        _bnmPreview = null;
+        _bnmImportError = null;
+    }
+
+    private async Task HandleBnmCsvSelectedAsync(InputFileChangeEventArgs args)
+    {
+        _bnmPreview = null;
+        _bnmImportError = null;
+        _bnmFileContents = null;
+        _bnmFileName = null;
+
+        try
+        {
+            var file = args.File;
+            if (file.Size is <= 0 or > BnmFxCsvImportService.MaximumFileBytes)
+            {
+                throw new InvalidDataException("Choose a non-empty BNM CSV file no larger than 10 MB.");
+            }
+
+            await using var stream = file.OpenReadStream(BnmFxCsvImportService.MaximumFileBytes);
+            using var buffer = new MemoryStream((int)file.Size);
+            await stream.CopyToAsync(buffer);
+            _bnmFileContents = buffer.ToArray();
+            _bnmFileName = Path.GetFileName(file.Name);
+        }
+        catch (InvalidDataException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (IOException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (ArgumentException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+    }
+
+    private void HandleBnmFromDateChanged(ChangeEventArgs args)
+    {
+        _bnmPreview = null;
+        if (DateOnly.TryParseExact(args.Value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            _bnmFromDate = date;
+            _bnmImportError = null;
+        }
+        else
+        {
+            _bnmImportError = "Choose a valid start date.";
+        }
+    }
+
+    private void HandleBnmToDateChanged(ChangeEventArgs args)
+    {
+        _bnmPreview = null;
+        if (DateOnly.TryParseExact(args.Value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            _bnmToDate = date;
+            _bnmImportError = null;
+        }
+        else
+        {
+            _bnmImportError = "Choose a valid end date.";
+        }
+    }
+
+    private async Task PreviewBnmImportAsync()
+    {
+        if (_bnmFileContents is null)
+        {
+            _bnmImportError = "Select a BNM CSV file before previewing the import.";
+            return;
+        }
+
+        _isPreviewing = true;
+        _bnmImportError = null;
+        _bnmPreview = null;
+        try
+        {
+            _bnmPreview = await BnmFxImportService.PreviewAsync(_bnmFileContents, _bnmFromDate, _bnmToDate);
+        }
+        catch (InvalidDataException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (IOException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (ArgumentException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (InvalidOperationException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (DbException exception)
+        {
+            _bnmImportError = $"Could not load FX reference data: {exception.Message}";
+        }
+        finally
+        {
+            _isPreviewing = false;
+        }
+    }
+
+    private async Task ApplyBnmImportAsync()
+    {
+        if (_bnmFileContents is null || _bnmFileName is null || _bnmPreview is null || !_bnmPreview.CanApply)
+        {
+            _bnmImportError = "Review a valid CSV preview before applying rates.";
+            return;
+        }
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var adminUserId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(adminUserId))
+        {
+            _bnmImportError = "Your Admin session could not be verified. Sign in again before applying rates.";
+            return;
+        }
+
+        _isSaving = true;
+        _bnmImportError = null;
+        try
+        {
+            var result = await BnmFxImportService.ApplyAsync(
+                _bnmFileContents,
+                _bnmFileName,
+                _bnmFromDate,
+                _bnmToDate,
+                _bnmPreview,
+                adminUserId);
+            _statusClass = "success";
+            _statusMessage = $"Imported {result.InsertedCount:N0} BNM rates; preserved and skipped {result.SkippedExistingCount:N0} existing currency-pair/date records.";
+            CloseBnmImport();
+            await LoadAsync();
+        }
+        catch (InvalidDataException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (IOException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (ArgumentException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (InvalidOperationException exception)
+        {
+            _bnmImportError = exception.Message;
+        }
+        catch (DbUpdateException exception)
+        {
+            _bnmImportError = $"The import was rolled back because the database rejected the rates: {exception.GetBaseException().Message}";
+        }
+        catch (DbException exception)
+        {
+            _bnmImportError = $"The import was rolled back because the database could not complete the operation: {exception.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
     }
 
     private void StartNewRate()

@@ -185,6 +185,12 @@ public sealed class TradeFeeScheduleDbTests
                 Treatment = MarketChargeTreatment.Absorbed,
                 Explanation = "Absorbed by broker"
             });
+            plan.MarketChargeOverrides.Add(new BrokerFeePlanMarketOverrideEntity
+            {
+                MarketRuleCode = "TAF",
+                Treatment = MarketChargeTreatment.PassThrough,
+                Explanation = "Passed through by broker"
+            });
 
             db.BrokerFeePlans.Add(plan);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -207,6 +213,54 @@ public sealed class TradeFeeScheduleDbTests
         Assert.Null(estimate.Estimate.Find("SEC"));
         Assert.Single(estimate.AbsorbedCharges);
         Assert.Equal(1.02m, estimate.Estimate.Total);
+    }
+
+    [Fact]
+    public void ResolveEstimate_requires_explicit_broker_treatment_for_each_applicable_market_charge()
+    {
+        var effectiveFrom = new DateOnly(2025, 1, 1);
+        var catalog = new TradeCostScheduleCatalog(
+        [
+            new MarketFeeRuleDefinition(
+                "TAF",
+                "FINRA TAF",
+                "USD",
+                effectiveFrom,
+                new TradeCostRule(
+                    "TAF",
+                    "FINRA TAF",
+                    TradeCostBasis.PerUnit,
+                    0.000195m,
+                    TradeRuleSide.Sell,
+                    Minimum: 0.01m,
+                    Maximum: 9.79m,
+                    Rounding: TradeCostRounding.UpToCent),
+                SourceReference: "FINRA Schedule")
+        ],
+        [
+            new BrokerPlanDefinition(
+                "US_PLAN",
+                "US plan without TAF treatment",
+                "USD",
+                effectiveFrom,
+                [],
+                [])
+        ]);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            TradeCostWorkflowService.ResolveEstimate(
+                new TradeScheduleQuery(
+                    TradeSide.Sell,
+                    TradeValue: 10_000m,
+                    Quantity: 100m,
+                    TradeDate: effectiveFrom,
+                    CurrencyCode: "USD",
+                    BrokerProfileCode: "US_PLAN"),
+                catalog));
+
+        Assert.Contains("US_PLAN", exception.Message);
+        Assert.Contains("TAF", exception.Message);
+        Assert.Contains("explicit pass-through, absorbed, or custom treatment", exception.Message);
     }
 
     [Fact]

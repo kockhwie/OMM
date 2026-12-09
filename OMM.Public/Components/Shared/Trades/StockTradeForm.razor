@@ -426,7 +426,15 @@
             }
             else if (!string.IsNullOrWhiteSpace(fxSourceReference) && fxSourceKind == TradeFxSourceKind.AdminReference)
             {
-                <div class="omm-form-help">Prefilled from Admin reference data as of @fxRateDate.ToString("yyyy-MM-dd"): @fxSourceReference. Edit the rate to use your contract-note value.</div>
+                <div class="omm-form-help">
+                    Prefilled from Admin reference data as of @fxRateDate.ToString("yyyy-MM-dd"): @fxSourceReference.
+                    @if (fxSourceReference == "Source: Bank Negara Malaysia")
+                    {
+                        <a href="https://data.bnm.gov.my/terms-of-use" target="_blank" rel="noopener noreferrer">BNM dataset Terms of Use</a>
+                        <span>. </span>
+                    }
+                    Edit the rate to use your contract-note value.
+                </div>
             }
         </div>
     }

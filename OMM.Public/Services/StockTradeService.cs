@@ -315,10 +315,25 @@ public sealed class StockTradeService(
 
         if (input.MineId is Guid mineId)
         {
-            var mineExists = await db.Mines.AnyAsync(m => m.Id == mineId && m.UserId == userId, cancellationToken);
-            if (!mineExists)
+            var manualPositionCurrency = await db.Mines
+                .Where(m => m.Id == mineId && m.UserId == userId)
+                .Select(m => m.Currency!.Code)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (manualPositionCurrency is null)
             {
                 throw new ArgumentException("The selected holding could not be found.", nameof(input));
+            }
+
+            if (input.StockId is null)
+            {
+                var requestedCurrencyCode = NormalizeCurrencyCode(input.NativeCurrencyCode);
+                var positionCurrencyCode = NormalizeCurrencyCode(manualPositionCurrency);
+                if (!string.Equals(requestedCurrencyCode, positionCurrencyCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException(
+                        $"Trade currency ({requestedCurrencyCode}) must match the selected manual position's currency ({positionCurrencyCode}).",
+                        nameof(input));
+                }
             }
         }
 

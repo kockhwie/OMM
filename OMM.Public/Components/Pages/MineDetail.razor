@@ -722,6 +722,11 @@ else
             var ledger = stockTradeLedger ?? new StockTradeLedgerView([], StockTradeWacCalculator.Calculate([]));
             var summary = ledger.Summary;
             var displayCurrency = linkedStock?.Currency ?? currentMine.Currency;
+            decimal? displayedGainLoss = IsStockMine
+                ? summary.EstimatedRealizedGainLoss
+                : summary.ActiveTradeCount > 0
+                    ? StockTradeWacCalculator.CalculateOverallCashFlowGainLoss(currentMine.CurrentValue, summary)
+                    : null;
             <div class="col-12">
                 <div class="card border-0 shadow-sm rounded-4 p-4 bg-white animate-fade-up">
                     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
@@ -737,13 +742,13 @@ else
                     <div class="row g-3 mb-4">
                         <div class="col-6 col-md-3">
                             <div class="p-3 rounded-3 bg-light">
-                                <small class="text-muted d-block">Shares Held</small>
+                                <small class="text-muted d-block">@(IsStockMine ? "Shares Held" : "Units Held")</small>
                                 <strong class="text-dark">@summary.SharesHeld.ToString("0.########")</strong>
                             </div>
                         </div>
                         <div class="col-6 col-md-3">
                             <div class="p-3 rounded-3 bg-light">
-                                <small class="text-muted d-block">WAC / Share</small>
+                                <small class="text-muted d-block">WAC / @(IsStockMine ? "Share" : "Unit")</small>
                                 <strong class="text-dark">@displayCurrency @summary.WeightedAverageCostPerShare.ToString("N4")</strong>
                             </div>
                         </div>
@@ -755,9 +760,16 @@ else
                         </div>
                         <div class="col-6 col-md-3">
                             <div class="p-3 rounded-3 bg-light">
-                                <small class="text-muted d-block">Est. Realized P&amp;L</small>
-                                <strong class="@(summary.EstimatedRealizedGainLoss >= 0 ? "text-success" : "text-danger")">
-                                    @(summary.EstimatedRealizedGainLoss >= 0 ? "+" : "")@displayCurrency @summary.EstimatedRealizedGainLoss.ToString("N2")
+                                <small class="text-muted d-block">@(IsStockMine ? "Est. Realized P&L" : "Overall P&L")</small>
+                                <strong class="@(displayedGainLoss is null ? "text-muted" : displayedGainLoss.GetValueOrDefault() >= 0 ? "text-success" : "text-danger")">
+                                    @if (displayedGainLoss is decimal gainLoss)
+                                    {
+                                        @($"{(gainLoss >= 0 ? "+" : string.Empty)}{displayCurrency} {gainLoss:N2}")
+                                    }
+                                    else
+                                    {
+                                        <span>—</span>
+                                    }
                                 </strong>
                             </div>
                         </div>
@@ -766,7 +778,7 @@ else
                     @if (voidCandidateTradeId.HasValue)
                     {
                         <div class="border rounded-3 p-3 mb-3 bg-light">
-                            <div class="fw-semibold text-dark small mb-2">Void Trade Entry (history row is preserved)</div>
+                            <div class="fw-semibold text-dark small mb-2">Void @(IsStockMine ? "Trade" : "Investment Activity") Entry (history row is preserved)</div>
                             <div class="d-flex flex-column flex-md-row gap-2">
                                 <input type="text" class="form-control form-control-sm" maxlength="300" placeholder="Optional reason for voiding" @bind="voidReasonInput" />
                                 <div class="d-flex gap-2">
@@ -785,7 +797,14 @@ else
                     @if (ledger.Trades.Count == 0)
                     {
                         <div class="text-center py-4 text-muted small">
-                            No trades recorded for this holding yet. Click <strong>Record Trade</strong> to add a buy, sell, or opening balance.
+                            @if (IsStockMine)
+                            {
+                                <span>No trades recorded for this holding yet. Click <strong>Record Trade</strong> to add a buy, sell, or opening balance.</span>
+                            }
+                            else
+                            {
+                                <span>No investment activity recorded for this position yet. Click <strong>Record Investment Activity</strong> to add a buy, sell, or opening balance.</span>
+                            }
                         </div>
                     }
                     else
@@ -796,8 +815,8 @@ else
                                     <tr>
                                         <th>Date</th>
                                         <th>Type</th>
-                                        <th class="text-end">Shares</th>
-                                        <th class="text-end">Price</th>
+                                        <th class="text-end">@(IsStockMine ? "Shares" : "Units")</th>
+                                        <th class="text-end">@(IsStockMine ? "Price" : "Unit Price")</th>
                                         <th class="text-end">Fees</th>
                                         <th class="text-end">Net Total</th>
                                         <th>Status</th>
@@ -809,7 +828,7 @@ else
                                     {
                                         <tr class="@(trade.Status == StockTradeStatus.Voided ? "text-muted opacity-75" : "")">
                                             <td>@trade.TradeDate.ToString("dd MMM yyyy")</td>
-                                            <td>@trade.EntryType</td>
+                                            <td>@FormatTradeEntryType(trade.EntryType)</td>
                                             <td class="text-end">@trade.Quantity.ToString("0.########")</td>
                                             <td class="text-end">@trade.NativeCurrencyCode @trade.UnitPrice.ToString("N4")</td>
                                             <td class="text-end">@trade.NativeCurrencyCode @trade.TotalFeeAmount.ToString("N2")</td>
@@ -1505,6 +1524,9 @@ else
 
     private bool IsStockMine => currentMine?.Type is MineType.Stocks or MineType.StocksUs or MineType.Reit or MineType.Etf;
     private bool IsLedgerMine => IsStockMine || currentMine?.Type == MineType.Others;
+
+    private static string FormatTradeEntryType(StockTradeEntryType entryType) =>
+        entryType == StockTradeEntryType.OpeningBalance ? "Opening Balance" : entryType.ToString();
 
     protected override async Task OnParametersSetAsync()
     {

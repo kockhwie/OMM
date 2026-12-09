@@ -39,7 +39,7 @@ public sealed record StockTradePositionSummary(
     IReadOnlyList<StockTradeWacStep> Steps);
 
 /// <summary>
-/// Pure weighted-average cost (WAC) and estimated realized gain/loss calculator.
+/// Pure weighted-average cost (WAC), estimated realized gain/loss, and overall cash-flow P/L calculator.
 /// Replaying active trades recalculates the full position cleanly after partial sells or voids.
 /// </summary>
 public static class StockTradeWacCalculator
@@ -155,6 +155,17 @@ public static class StockTradeWacCalculator
             hasInsufficientPosition,
             unmatchedSoldQuantity,
             steps);
+    }
+
+    public static decimal CalculateOverallCashFlowGainLoss(
+        decimal currentValue,
+        StockTradePositionSummary position)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+
+        var netSaleProceeds = position.RealizedGrossProceeds - position.TotalSellFees;
+        var totalAcquisitionCosts = position.TotalCostBasis + position.RealizedCostBasisRemoved;
+        return currentValue + netSaleProceeds - totalAcquisitionCosts;
     }
 
     private static int EntrySortPriority(StockTradeEntryType entryType) => entryType switch

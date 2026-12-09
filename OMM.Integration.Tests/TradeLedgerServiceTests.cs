@@ -370,6 +370,163 @@ public sealed class TradeLedgerServiceTests
     }
 
     [Fact]
+    public async Task StockTradeService_records_manual_position_ledger_and_enforces_currency_and_member_ownership()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var factory = new TestDbContextFactory(dbName);
+        await SeedUserAndMarketsAsync(factory);
+
+        var mineId = Guid.NewGuid();
+        await using (var db = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            db.Mines.Add(new MineEntity
+            {
+                Id = mineId,
+                UserId = "member-1",
+                Name = "Private investment",
+                Category = MineCategory.Investments,
+                Type = MineType.Others,
+                CurrencyId = 2,
+                Status = "active",
+                UpdatedOn = new DateOnly(2026, 6, 15),
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var service = new StockTradeService(
+            factory,
+            new TradeCostWorkflowService(new InMemoryTradeCostScheduleSource(new TradeCostScheduleCatalog([], []))),
+            new EffectiveDatedFxRateService(new EmptyEffectiveDatedFxRateSource()));
+
+        var openingBalance = await service.RecordTradeAsync(
+            "member-1",
+            new RecordStockTradeInput(
+                MineId: mineId,
+                StockId: null,
+                EntryType: StockTradeEntryType.OpeningBalance,
+                TradeDate: new DateOnly(2026, 6, 15),
+                Quantity: 10m,
+                UnitPrice: 12.50m,
+                NativeCurrencyCode: "USD",
+                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 2.50m),
+                FxSnapshot: new StockTradeFxSnapshotInput("MYR", 4.45m, new DateOnly(2026, 6, 15), TradeFxSourceKind.ManualEntry, "Manual position opening balance")
+            ),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(10m, openingBalance.PositionSummary.SharesHeld);
+        Assert.Equal(127.50m, openingBalance.PositionSummary.TotalCostBasis);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.RecordTradeAsync(
+            "member-1",
+            new RecordStockTradeInput(
+                MineId: mineId,
+                StockId: null,
+                EntryType: StockTradeEntryType.Buy,
+                TradeDate: new DateOnly(2026, 6, 18),
+                Quantity: 1m,
+                UnitPrice: 14m,
+                NativeCurrencyCode: "MYR",
+                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 0m)),
+            TestContext.Current.CancellationToken));
+
+        var followUpBuy = await service.RecordTradeAsync(
+            "member-1",
+            new RecordStockTradeInput(
+                MineId: mineId,
+                StockId: null,
+                EntryType: StockTradeEntryType.Buy,
+                TradeDate: new DateOnly(2026, 6, 20),
+                Quantity: 5m,
+                UnitPrice: 14m,
+                NativeCurrencyCode: "USD",
+                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 1m)),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(15m, followUpBuy.PositionSummary.SharesHeld);
+        Assert.Equal(198.50m, followUpBuy.PositionSummary.TotalCostBasis);
+
+        var sell = await service.RecordTradeAsync(
+            "member-1",
+            new RecordStockTradeInput(
+                MineId: mineId,
+                StockId: null,
+                EntryType: StockTradeEntryType.Sell,
+                TradeDate: new DateOnly(2026, 6, 25),
+                Quantity: 4m,
+                UnitPrice: 16m,
+                NativeCurrencyCode: "USD",
+                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 0.50m)),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(11m, sell.PositionSummary.SharesHeld);
+        Assert.Equal(3, sell.PositionSummary.ActiveTradeCount);
+        Assert.Equal(-35m, StockTradeWacCalculator.CalculateOverallCashFlowGainLoss(100m, sell.PositionSummary));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.RecordTradeAsync(
+            "member-1",
+            new RecordStockTradeInput(
+                MineId: mineId,
+                StockId: null,
+                EntryType: StockTradeEntryType.Sell,
+                TradeDate: new DateOnly(2026, 6, 26),
+                Quantity: 12m,
+                UnitPrice: 16m,
+                NativeCurrencyCode: "USD",
+                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 0m)),
+            TestContext.Current.CancellationToken));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.RecordTradeAsync(
+            "another-member",
+            new RecordStockTradeInput(
+                MineId: mineId,
+                StockId: null,
+                EntryType: StockTradeEntryType.Sell,
+                TradeDate: new DateOnly(2026, 6, 26),
+                Quantity: 1m,
+                UnitPrice: 16m,
+                NativeCurrencyCode: "USD",
+                FeeInput: new TradeFeeSnapshotInput(TradeFeeEntryMode.ManualTotal, ManualTotalFeeAmount: 0m)),
+            TestContext.Current.CancellationToken));
+
+        var restored = await service.VoidTradeAsync(
+            "member-1",
+            sell.TradeId,
+            "Correcting the manual position sale",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(15m, restored.SharesHeld);
+        Assert.Equal(198.50m, restored.TotalCostBasis);
+        Assert.Equal(1, restored.VoidedTradeCount);
+
+        var ledger = await service.GetPositionLedgerAsync(
+            "member-1",
+            mineId: mineId,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(3, ledger.Trades.Count);
+        Assert.All(ledger.Trades, trade =>
+        {
+            Assert.Equal(mineId, trade.MineId);
+            Assert.Null(trade.StockId);
+        });
+        var voidedSell = Assert.Single(ledger.Trades, trade => trade.Id == sell.TradeId);
+        Assert.Equal(StockTradeStatus.Voided, voidedSell.Status);
+        Assert.Equal("Correcting the manual position sale", voidedSell.VoidReason);
+        Assert.Equal(0.50m, voidedSell.TotalFeeAmount);
+        Assert.Equal(TradeFeeEntryMode.ManualTotal, voidedSell.FeeEntryMode);
+        var savedOpeningBalance = Assert.Single(ledger.Trades, trade => trade.Id == openingBalance.TradeId);
+        Assert.Equal("USD", savedOpeningBalance.NativeCurrencyCode);
+        Assert.Equal("MYR", savedOpeningBalance.FxTargetCurrencyCode);
+        Assert.Equal(4.45m, savedOpeningBalance.AppliedFxRate);
+        Assert.Equal(TradeFxSourceKind.ManualEntry, savedOpeningBalance.FxSourceKind);
+        Assert.Equal("Manual position opening balance", savedOpeningBalance.FxSourceReference);
+        Assert.Equal(567.375m, savedOpeningBalance.ConvertedNetAmount);
+        Assert.Empty((await service.GetPositionLedgerAsync(
+            "another-member",
+            mineId: mineId,
+            cancellationToken: TestContext.Current.CancellationToken)).Trades);
+    }
+
+    [Fact]
     public async Task StockTradeService_filters_broker_plans_uses_stock_security_type_and_persists_route_provenance()
     {
         var dbName = Guid.NewGuid().ToString();
@@ -534,7 +691,12 @@ public sealed class TradeLedgerServiceTests
                             MinTradeValue: 100_000m,
                             MinInclusive: false)
                     ],
-                    MarketChargeOverrides: [],
+                    MarketChargeOverrides:
+                    [
+                        new BrokerPlanMarketChargeOverride("CLEARING", MarketChargeTreatment.PassThrough),
+                        new BrokerPlanMarketChargeOverride("STAMP", MarketChargeTreatment.PassThrough),
+                        new BrokerPlanMarketChargeOverride("SST", MarketChargeTreatment.PassThrough)
+                    ],
                     AvailableRoutes:
                     [
                         new BrokerPlanRouteOption("CASH_UPFRONT", "Cash-upfront"),
@@ -548,6 +710,9 @@ public sealed class TradeLedgerServiceTests
     {
         await using var db = await factory.CreateDbContextAsync();
         db.Users.Add(new ApplicationUser { Id = "member-1", UserName = "member1@example.com", Email = "member1@example.com" });
+        db.Currencies.AddRange(
+            new Currency { Id = 1, Code = "MYR", Name_EN = "Malaysian Ringgit", IsActive = true },
+            new Currency { Id = 2, Code = "USD", Name_EN = "US Dollar", IsActive = true });
         db.Countries.AddRange(
             new Country { Id = 1, CountryCode = "MY", CountryName_EN = "Malaysia", CountryName_ZH_TW = "MY", CountryName_ZH_CN = "MY", DefaultCurrencyCode = "MYR", IsActive = true },
             new Country { Id = 2, CountryCode = "US", CountryName_EN = "United States", CountryName_ZH_TW = "US", CountryName_ZH_CN = "US", DefaultCurrencyCode = "USD", IsActive = true });

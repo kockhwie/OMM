@@ -72,6 +72,12 @@ public sealed class TradeCostWorkflowService(ITradeCostScheduleSource scheduleSo
             var overrideRule = selectedPlan?.MarketChargeOverrides.FirstOrDefault(o =>
                 string.Equals(o.MarketRuleCode, marketRule.RuleCode, StringComparison.OrdinalIgnoreCase));
 
+            if (selectedPlan is not null && overrideRule is null)
+            {
+                throw new InvalidOperationException(
+                    $"Broker plan '{selectedPlan.ProfileCode}' does not define a treatment for market/regulatory charge '{marketRule.RuleCode}'. Configure an explicit pass-through, absorbed, or custom treatment, or use manual fees.");
+            }
+
             var treatment = overrideRule?.Treatment ?? MarketChargeTreatment.PassThrough;
             if (treatment == MarketChargeTreatment.Absorbed)
             {

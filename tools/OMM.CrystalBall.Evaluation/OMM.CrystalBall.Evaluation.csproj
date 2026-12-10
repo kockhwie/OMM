@@ -7,8 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\OMM.Shared\OMM.Shared.csproj" />
-    <Content Include="..\..\OMM.Shared.Tests\CrystalBall\GoldenQuestionCases.json"
-             Link="GoldenQuestionCases.json"
-             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\OMM.Shared.Tests\CrystalBall\GoldenQuestionCases.json" Link="GoldenQuestionCases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
 </Project>

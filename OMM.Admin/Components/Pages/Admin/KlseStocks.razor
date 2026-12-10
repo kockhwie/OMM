@@ -226,6 +226,12 @@
                                 @(stock.RicCode ?? stock.LegalName_EN)
                             </span>
                         }
+                        <button type="button"
+                                class="btn btn-link btn-sm p-0 mt-1 text-start text-decoration-none"
+                                aria-label="Edit @stock.ShortName_EN details and company logo"
+                                @onclick="@(() => OpenEditModal(stock))">
+                            <i class="ti ti-edit me-1" aria-hidden="true"></i>Edit
+                        </button>
                     </div>
                 </Template>
             </GridColumn>
@@ -296,9 +302,6 @@
 
         <ActionColumn Context="stock">
             <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-secondary" title="Edit Stock" @onclick="@(() => OpenEditModal(stock))">
-                    <i class="ti ti-edit"></i>
-                </button>
                 <button class="btn btn-outline-danger" title="Soft Delete Stock" @onclick="@(() => OpenDeleteModal(stock))">
                     <i class="ti ti-trash"></i>
                 </button>

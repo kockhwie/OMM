@@ -1,0 +1,1659 @@
+@inject DatabaseMineService MineService
+@inject DividendReceiptService DividendReceiptService
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JS
+@inject IDbContextFactory<OMM.Public.Data.ApplicationDbContext> DbContextFactory
+@using OMM.Public.Services
+@using OMM.Public.Models
+@using Microsoft.EntityFrameworkCore
+<!-- Stock Dividend Calculator -->
+        <div class="mb-1 mb-md-2 animate-fade-up">
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-2">
+                <div>
+                    <h1 class="h3 fw-bold font-display mt-3 mb-1">Stock Dividend Calculator</h1>
+                </div>
+                @if (savedNotification && savedMineId is not null)
+                {
+                    <div class="alert alert-success py-2 px-3 mb-0 d-flex align-items-center gap-2 small rounded-3 animate-fade-up">
+                        <i class="ti ti-check fs-5"></i>
+                        <span>Stock saved to your <strong>Mines</strong> portfolio. <a href="@($"/mines/{savedMineId}")" class="alert-link">View in Mines</a></span>
+                    </div>
+                }
+            </div>
+
+            <!-- Mode Switcher -->
+            <div>
+                <nav class="nav nav-tabs" aria-label="Dividend calculator modes">
+                    <a id="btn-mode-quick"
+                       class="nav-link @(dcMode == "quick" ? "active" : "")"
+                       href="#quick-calculate"
+                       @onclick:preventDefault="true"
+                       @onclick='() => SwitchMode("quick")'>
+                        <i class="ti ti-zap me-1"></i> Quick Calculate
+                    </a>
+                    <a id="btn-mode-simulator"
+                       class="nav-link @(dcMode == "simulator" ? "active" : "")"
+                       href="#investment-simulator"
+                       @onclick:preventDefault="true"
+                       @onclick='() => SwitchMode("simulator")'>
+                        Advanced Mode Calculate
+                    </a>
+                </nav>
+                <div class="text-muted p-3 nav-tab-content">
+                    @if (dcMode == "quick")
+                    {
+                        <span>Quick dividend, yield and income calculations with fixed or variable quarterly/monthly payouts.</span>
+                    }
+                    else
+                    {
+                        <span>Model dividend growth, DRIP reinvestment, recurring investments and long-term multi-year scenarios.</span>
+                    }
+
+                </div>
+
+            </div>
+        </div>
+
+        @if (dcMode == "quick")
+        {
+            <!-- ──────────────────────────────────────────────────────────────
+                 QUICK CALCULATE MODE
+            ─────────────────────────────────────────────────────────────── -->
+            <div class="row g-4 dc-animate">
+                <!-- LEFT: Inputs Form -->
+                <div class="col-12 col-lg-5">
+                    <div class="card border-0 rounded-4">
+                        <div class="card-header bg-dark">
+                            <div class="dc-section-title text-gold"><i class="ti ti-pig-money text-gold"></i> Dividend Inputs</div>
+                        </div>
+
+                        <div class="card-body">
+                            <div class="omm-form-section">
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label" for="qc-shares">
+                                        Shares Owned <span class="text-danger">*</span>
+                                    </label>
+                                    <input id="qc-shares" type="number" class="form-control rounded-3" min="0" step="100"
+                                           placeholder="e.g. 1000"
+                                           @bind="qcShares" @bind:event="oninput" />
+                                </div>
+
+                                @if (!qcComponentMode)
+                                {
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label" for="qc-payout-type">
+                                        Payout Type <span class="text-danger">*</span>
+                                    </label>
+                                    <div id="qc-payout-type" class="omm-tabs is-block" role="group" aria-label="Payout type"
+                                         style="--i:@(qcPayoutType == "uniform" ? 0 : 1)">
+                                        <button type="button" class="omm-tab @(qcPayoutType == "uniform" ? "is-active" : "")"
+                                                aria-pressed="@(qcPayoutType == "uniform" ? "true" : "false")"
+                                                @onclick='() => ChangePayoutType("uniform")'>Fixed Rate</button>
+                                        <button type="button" class="omm-tab @(qcPayoutType == "variable" ? "is-active" : "")"
+                                                aria-pressed="@(qcPayoutType == "variable" ? "true" : "false")"
+                                                @onclick='() => ChangePayoutType("variable")'>Variable Terms</button>
+                                    </div>
+                                </div>
+                                }
+
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label" for="qc-freq">Dividend Frequency <span class="text-danger">*</span></label>
+                                    <select id="qc-freq" class="form-select rounded-3" @bind="qcFrequency" @bind:after="OnFrequencyChanged">
+                                        <option value="@DividendFrequency.Monthly">Monthly (12 payouts per year)</option>
+                                        <option value="@DividendFrequency.Quarterly">Quarterly (4 payouts per year)</option>
+                                        <option value="@DividendFrequency.SemiAnnually">Semi-annually (2 payouts per year)</option>
+                                        <option value="@DividendFrequency.Annually">Annually (1 payout per year)</option>
+                                    </select>
+                                </div>
+
+                                @if (!qcComponentMode && qcPayoutType == "uniform")
+                                {
+                                    <div class="omm-form-field">
+                                        <label class="omm-form-label" for="qc-dps">
+                                            Dividend Per Share (@DividendEngine.FrequencyLabel(qcFrequency)) <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="dc-currency-group">
+                                            <span class="dc-currency-addon">@qcCurrencySymbol</span>
+                                            <input id="qc-dps" type="number" class="form-control" min="0" step="0.01"
+                                                   placeholder="0.30"
+                                                   @bind="qcDividendPerShare" @bind:event="oninput" />
+                                        </div>
+                                        <div class="omm-form-help">Amount paid per share for each @DividendEngine.FrequencyLabel(qcFrequency) distribution</div>
+                                    </div>
+                                }
+                                else if (!qcComponentMode)
+                                {
+                                    <div class="omm-form-field">
+                                        <label class="omm-form-label">
+                                            Per-Term Dividend Rates (@DividendEngine.FrequencyShortLabel(qcFrequency)) <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="row g-2">
+                                            @for (int i = 0; i < qcVariableTerms.Count; i++)
+                                            {
+                                                var idx = i;
+                                                var termLabel = DividendEngine.GetPeriodLabel(qcFrequency, idx);
+                                                <div class="@(qcVariableTerms.Count <= 4 ? "col-6" : "col-4")">
+                                                    <div class="dc-term-box">
+                                                        <div class="dc-term-label">@termLabel</div>
+                                                        <div class="dc-currency-group">
+                                                            <span class="dc-currency-addon dc-currency-addon-sm">@qcCurrencySymbol</span>
+                                                            <input id="qc-var-term-@idx" type="number" class="form-control" min="0.00" step="0.01"
+                                                                   placeholder="0.00"
+                                                                   aria-label="@termLabel Dividend Rate"
+                                                                   value="@qcVariableTerms[idx]"
+                                                                   @oninput="@((ChangeEventArgs e) => UpdateVariableTerm(idx, e.Value?.ToString()))" />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (!qcComponentMode)
+                                {
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label" for="qc-special-dps">
+                                        Special / Bonus Dividend Per Share
+                                    </label>
+                                    <div class="dc-currency-group">
+                                        <span class="dc-currency-addon">@qcCurrencySymbol</span>
+                                        <input id="qc-special-dps" type="number" class="form-control" min="0.00" step="0.01"
+                                               placeholder="0.00"
+                                               @bind="qcSpecialDividendPerShare" @bind:event="oninput" />
+                                    </div>
+                                    <div class="omm-form-help">One-time extra or special dividend distribution</div>
+                                </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card border-0 rounded-4 mt-3">
+                        <div class="card-header bg-dark">
+                            <div class="dc-section-title text-gold"><i class="ti ti-blocks text-gold"></i> Stock &amp; Yield Context <span class="dc-subtle-optional">(Optional)</span></div>
+                        </div>
+                        <div class="card-body">
+                            <div class="omm-form-section">
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label">Search Stock</label>
+                                    <StockSearchPicker @bind-Code="qcStockSymbol" @bind-Name="qcStockName"
+                                                        OnStockSelected="OnStockPicked" />
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(qcStockSymbol))
+                                {
+                                    <div>
+                                        <span class="dc-stock-chip"><strong>@qcStockSymbol</strong> @qcStockName</span>
+                                    </div>
+                                }
+
+                                @if (qcSelectedStock is not null)
+                                {
+                                    <div class="omm-form-field mt-3">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" id="qc-component-mode" type="checkbox" @bind="qcComponentMode" @bind:after="OnComponentModeChanged" />
+                                            <label class="form-check-label fw-semibold" for="qc-component-mode">Break dividend into components</label>
+                                        </div>
+                                        <div class="omm-form-help">Useful for stapled securities or distributions with separately reported components.</div>
+                                    </div>
+                                    @if (qcComponentMode)
+                                    {
+                                        @foreach (var (component, componentIndex) in qcDividendComponents.Select((value, index) => (value, index)))
+                                        {
+                                            <div class="omm-form-grid border rounded-3 p-3 mt-2">
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label">Component name</label>
+                                                    <input class="form-control" maxlength="200" @bind="component.Label" />
+                                                </div>
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label">Gross per share / payment (@qcCurrencySymbol)</label>
+                                                    <input class="form-control" type="number" min="0" step="0.0001" @bind="component.GrossPerShare" @bind:event="oninput" />
+                                                </div>
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label" for="qc-tax-category-@componentIndex">Tax category</label>
+                                                    <select id="qc-tax-category-@componentIndex" class="form-select" @bind="component.TaxCategoryCode">
+                                                        @foreach (var option in OMM.Shared.Models.Finance.DividendTaxTreatmentCatalog.TaxCategories)
+                                                        {
+                                                            <option value="@option.Code">@option.Label</option>
+                                                        }
+                                                        @if (!OMM.Shared.Models.Finance.DividendTaxTreatmentCatalog.TaxCategories.Any(option => option.Code.Equals(component.TaxCategoryCode, StringComparison.OrdinalIgnoreCase)))
+                                                        {
+                                                            <option value="@component.TaxCategoryCode">Saved type (@component.TaxCategoryCode)</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                @if (ApplicableTaxRules.Count > 0)
+                                                {
+                                                    <div class="omm-form-field">
+                                                        <label class="omm-form-label" for="qc-tax-rule-@componentIndex">Admin tax rule (optional)</label>
+                                                        <select id="qc-tax-rule-@componentIndex" class="form-select" @bind="component.AppliedTaxTreatmentRuleId" @bind:after="() => ApplySelectedTaxRule(component)">
+                                                            <option value="">Choose a rule</option>
+                                                            @foreach (var rule in ApplicableTaxRules)
+                                                            {
+                                                                <option value="@rule.Id">@FormatTaxRule(rule)</option>
+                                                            }
+                                                        </select>
+                                                    </div>
+                                                }
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label">Actual tax withheld for recorded payment (@qcCurrencySymbol)</label>
+                                                    <input class="form-control" type="number" min="0" step="0.01" @bind="component.WithheldAmount" @bind:event="oninput" />
+                                                </div>
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label" for="qc-tax-method-@componentIndex">Tax treatment used (optional)</label>
+                                                    <select id="qc-tax-method-@componentIndex" class="form-select" @bind="component.AppliedMethodCode">
+                                                        <option value="">Choose if known</option>
+                                                        @foreach (var option in OMM.Shared.Models.Finance.DividendTaxTreatmentCatalog.TreatmentMethods)
+                                                        {
+                                                            <option value="@option.Code">@option.Label</option>
+                                                        }
+                                                        @if (!string.IsNullOrWhiteSpace(component.AppliedMethodCode) && !OMM.Shared.Models.Finance.DividendTaxTreatmentCatalog.TreatmentMethods.Any(option => option.Code.Equals(component.AppliedMethodCode, StringComparison.OrdinalIgnoreCase)))
+                                                        {
+                                                            <option value="@component.AppliedMethodCode">Saved treatment (@component.AppliedMethodCode)</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="omm-form-field">
+                                                    <label class="omm-form-label">Rate used (%) (optional)</label>
+                                                    <input class="form-control" type="number" min="0" max="100" step="0.0001" @bind="component.AppliedRatePercent" @bind:event="oninput" />
+                                                </div>
+                                                <div class="d-flex align-items-end">
+                                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => RemoveDividendComponent(component)">Remove</button>
+                                                </div>
+                                            </div>
+                                        }
+                                        <button type="button" class="btn-omm-secondary btn-omm-sm mt-2" @onclick="AddDividendComponent">
+                                            <i class="ti ti-plus me-1"></i> Add component
+                                        </button>
+                                    }
+                                }
+
+                                <button type="button" class="btn-omm-secondary btn-omm-sm" @onclick="() => qcShowOptional = !qcShowOptional">
+                                    <i class="ti @(qcShowOptional ? "ti-chevron-up" : "ti-chevron-down")"></i>
+                                    Add prices to calculate yield
+                                </button>
+
+                                <div class="dc-optional-field @(qcShowOptional ? "visible" : "")">
+                                    <div class="omm-form-grid">
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-price">Current Share Price</label>
+                                            <div class="dc-currency-group">
+                                                <span class="dc-currency-addon">@qcCurrencySymbol</span>
+                                                <input id="qc-price" type="number" class="form-control" min="0" step="0.01"
+                                                        placeholder="10.50"
+                                                        @bind="qcSharePrice" @bind:event="oninput" />
+                                            </div>
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-purchase">Purchase Price Per Share</label>
+                                            <div class="dc-currency-group">
+                                                <span class="dc-currency-addon">@qcCurrencySymbol</span>
+                                                <input id="qc-purchase" type="number" class="form-control" min="0" step="0.01"
+                                                        placeholder="8.00"
+                                                        @bind="qcPurchasePrice" @bind:event="oninput" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                @if (YieldInputsPartiallyFilled)
+                                {
+                                    <div class="alert alert-danger rounded-3 d-flex align-items-center gap-2 mt-2">
+                                        <i class="ti ti-alert-triangle"></i>
+                                        <small>
+                                            Add @(qcSharePrice > 0 ? "a Purchase Price Basis" : "a Current Share Price")
+                                            too, both are needed together to show Dividend Yield % / Yield on Cost %.
+                                        </small>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT: Live Results -->
+                <div class="col-12 col-lg-7">
+                    @if (!QcHasResult)
+                    {
+                        <div class="card dc-form-card rounded-4 p-4 bg-white h-100">
+                            <div class="dc-empty-state">
+                                <i class="ti ti-chart-bar fs-1 mb-3"></i>
+                                <div class="fw-bold fs-6 mb-1" style="color: var(--omm-ink-800);">Ready to calculate your dividends</div>
+                                <div class="small text-muted">Enter your shares and dividend rate on the left to see instant income projections.</div>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-column gap-3 h-100">
+                            <!-- Hero: Annual Dividend -->
+                            <div class="dc-hero-block dc-animate shadow-sm">
+                                <div class="dc-hero-label">
+                                    @(!string.IsNullOrWhiteSpace(qcStockName) ? $"{qcStockName} ({qcStockSymbol}) - " : "")Annual Dividend
+                                </div>
+                                <div class="dc-hero-value">@qcCurrencySymbol @CurrentQuickCalc.AnnualDividend.ToString("N2")</div>
+                                <div class="dc-hero-sub">
+                                    @if (qcSpecialDividendPerShare > 0)
+                                    {
+                                        <span>Regular: @qcCurrencySymbol @CurrentQuickCalc.RegularAnnualDividend.ToString("N2")</span>
+                                        <span>&nbsp;+ Special: @qcCurrencySymbol @CurrentQuickCalc.SpecialDividendTotal.ToString("N2")</span>
+                                        <span>&nbsp;·&nbsp;</span>
+                                    }
+                                    <span>@qcCurrencySymbol @CurrentQuickCalc.PerPaymentDividend.ToString("N2")</span> avg/@DividendEngine.FrequencyLabel(qcFrequency)
+                                    &nbsp;·&nbsp;
+                                    ≈ <span>@qcCurrencySymbol @CurrentQuickCalc.MonthlyEquivalent.ToString("N2")</span> /mo
+                                </div>
+                            </div>
+
+                            <!-- Breakdown of terms if variable or special exists -->
+                            @if (qcPayoutType == "variable" || qcSpecialDividendPerShare > 0)
+                            {
+                                <div class="card border-0 shadow-sm rounded-4 p-3 bg-white dc-animate">
+                                    <div class="d-flex align-items-center justify-content-between mb-2">
+                                        <span class="small fw-bold text-dark font-display" style="font-size: 0.78rem;">
+                                            <i class="ti ti-calendar-event me-1 text-primary"></i> Payout Distribution Breakdown
+                                        </span>
+                                        <span class="text-muted">@qcShares.ToString("N0") shares</span>
+                                    </div>
+                                    <div class="row g-2">
+                                        @for (int i = 0; i < CurrentQuickCalc.PayoutBreakdown.Count; i++)
+                                        {
+                                            var termDps = CurrentQuickCalc.PayoutBreakdown[i];
+                                            var termPayout = qcShares * termDps;
+                                            <div class="@(CurrentQuickCalc.PayoutBreakdown.Count <= 4 ? "col-6 col-md-3" : "col-4 col-md-2")">
+                                                <div class="p-2 rounded-3 text-center border" style="background: var(--omm-ink-50);">
+                                                    <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.65rem;">
+                                                        @DividendEngine.GetPeriodLabel(qcFrequency, i)
+                                                    </div>
+                                                    <div class="fw-bold text-dark font-display" style="font-size: 0.9rem;">
+                                                        @qcCurrencySymbol @termPayout.ToString("N0")
+                                                    </div>
+                                                    <small class="text-muted" style="font-size: 0.68rem;">@qcCurrencySymbol @termDps.ToString("N3")/sh</small>
+                                                </div>
+                                            </div>
+                                        }
+                                        @if (qcSpecialDividendPerShare > 0)
+                                        {
+                                            <div class="@(CurrentQuickCalc.PayoutBreakdown.Count <= 4 ? "col-6 col-md-3" : "col-4 col-md-2")">
+                                                <div class="p-2 rounded-3 text-center border border-warning-subtle" style="background: #fffbeb;">
+                                                    <div class="text-warning-emphasis text-uppercase fw-bold" style="font-size: 0.65rem;">
+                                                        Special Div
+                                                    </div>
+                                                    <div class="fw-bold text-warning-emphasis font-display" style="font-size: 0.9rem;">
+                                                        @qcCurrencySymbol @CurrentQuickCalc.SpecialDividendTotal.ToString("N0")
+                                                    </div>
+                                                    <small class="text-muted" style="font-size: 0.68rem;">@qcCurrencySymbol @qcSpecialDividendPerShare.ToString("N3")/sh</small>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            <!-- Supporting metrics -->
+                            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white dc-animate">
+                                <div class="dc-metric-row">
+                                    <span class="dc-metric-label">Shares Owned</span>
+                                    <span class="dc-metric-value">@qcShares.ToString("N0")</span>
+                                </div>
+                                <div class="dc-metric-row">
+                                    <span class="dc-metric-label">Annualized Dividend / Share</span>
+                                    <span class="dc-metric-value">
+                                        @qcCurrencySymbol @((CurrentQuickCalc.AnnualDividend / (qcShares > 0 ? qcShares : 1)).ToString("N4"))
+                                    </span>
+                                </div>
+                                <div class="dc-metric-row">
+                                    <span class="dc-metric-label">Payment Frequency</span>
+                                    <span class="dc-metric-value">@CurrentQuickCalc.PaymentsPerYear × / year (@DividendEngine.FrequencyShortLabel(qcFrequency))</span>
+                                </div>
+                                @if (qcSharePrice > 0 && CurrentQuickCalc.DividendYield.HasValue)
+                                {
+                                    <div class="dc-metric-row">
+                                        <span class="dc-metric-label">Estimated Dividend Yield (at @qcCurrencySymbol @qcSharePrice.ToString("N2"))</span>
+                                        <span class="dc-metric-value text-success fw-bold">@CurrentQuickCalc.DividendYield.Value.ToString("F2")%</span>
+                                    </div>
+                                }
+                                @if (qcPurchasePrice > 0 && CurrentQuickCalc.YieldOnCost.HasValue)
+                                {
+                                    <div class="dc-metric-row">
+                                        <span class="dc-metric-label">Yield on Cost (at cost basis @qcCurrencySymbol @qcPurchasePrice.ToString("N2"))</span>
+                                        <span class="dc-metric-value text-success fw-bold">@CurrentQuickCalc.YieldOnCost.Value.ToString("F2")%</span>
+                                    </div>
+                                }
+                            </div>
+
+                            <!-- Quick Calc: Bursa Transaction Cost Preview -->
+                            @if (qcSelectedStock?.Currency == "MYR" && GetQuickCalcTransactionCosts() is { } qcBuyCost)
+                            {
+                                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white dc-animate">
+                                    <div class="d-flex align-items-center gap-2 mb-2">
+                                        <i class="ti ti-receipt text-warning"></i>
+                                        <span class="small fw-bold font-display" style="color:var(--omm-ink-800);">Estimated Bursa Buy Charges</span>
+                                        <span class="badge bg-warning-subtle text-warning-emphasis" style="font-size:0.65rem;">on @dcCurrencySymbol @((qcShares * qcPurchasePrice).ToString("N2")) trade</span>
+                                    </div>
+                                    <div class="dc-metric-row">
+                                        <span class="dc-metric-label">Brokerage (~0.1%, min RM8)</span>
+                                        <span class="dc-metric-value">@qcCurrencySymbol @qcBuyCost.BrokerageFee.ToString("N2")</span>
+                                    </div>
+                                    <div class="dc-metric-row">
+                                        <span class="dc-metric-label">Stamp Duty (0.1%, cap RM200)</span>
+                                        <span class="dc-metric-value">@qcCurrencySymbol @qcBuyCost.StampDuty.ToString("N2")</span>
+                                    </div>
+                                    <div class="dc-metric-row">
+                                        <span class="dc-metric-label">Clearing Fee (0.03%, cap RM1,000)</span>
+                                        <span class="dc-metric-value">@qcCurrencySymbol @qcBuyCost.ClearingFee.ToString("N2")</span>
+                                    </div>
+                                    <div class="dc-metric-row border-top mt-1 pt-1">
+                                        <span class="dc-metric-label fw-bold">Total Buy Charges</span>
+                                        <span class="dc-metric-value fw-bold text-danger">@qcCurrencySymbol @qcBuyCost.TotalCost.ToString("N2")</span>
+                                    </div>
+                                    <div class="dc-metric-row">
+                                        <span class="dc-metric-label">True Cost of Shares (incl. charges)</span>
+                                        <span class="dc-metric-value fw-semibold">@qcCurrencySymbol @((qcShares * qcPurchasePrice + qcBuyCost.TotalCost).ToString("N2"))</span>
+                                    </div>
+                                    <div class="omm-form-help mt-1">Effective rate: @qcBuyCost.EffectiveRatePct.ToString("F3")%. Use <strong>Advanced Mode</strong> to include charges in yield-on-cost projection.</div>
+                                </div>
+                            }
+
+                            @if (qcSelectedStock is not null && qcMemberSignedIn && qcShares > 0)
+                            {
+                                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white dc-animate mt-3">
+                                    <h3 class="h6 fw-bold">Record a dividend received</h3>
+                                    <p class="small text-muted">Save the actual payment, including any withholding. These values are kept as your receipt history.</p>
+                                    <div class="omm-form-grid">
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-receipt-date">Payment date</label>
+                                            <input id="qc-receipt-date" class="form-control" type="date" @bind="qcReceiptPaymentDate" @bind:after="OnReceiptPaymentDateChangedAsync" />
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-receipt-exdate">Ex-date (optional)</label>
+                                            <input id="qc-receipt-exdate" class="form-control" type="date" @bind="qcReceiptExDate" />
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-receipt-recorddate">Record date (optional)</label>
+                                            <input id="qc-receipt-recorddate" class="form-control" type="date" @bind="qcReceiptRecordDate" />
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="qc-receipt-notes">Notes (optional)</label>
+                                            <input id="qc-receipt-notes" class="form-control" maxlength="500" @bind="qcReceiptNotes" />
+                                        </div>
+                                    </div>
+                                    @if (!qcComponentMode)
+                                    {
+                                        <div class="omm-form-grid mt-2">
+                                            <div class="omm-form-field">
+                                                <label class="omm-form-label" for="qc-receipt-gross">Gross per share for this payment (@qcCurrencySymbol)</label>
+                                                <input id="qc-receipt-gross" class="form-control" type="number" min="0" step="0.0001" @bind="qcReceiptGrossPerShare" @bind:event="oninput" />
+                                            </div>
+                                            <div class="omm-form-field">
+                                                <label class="omm-form-label" for="qc-receipt-withheld">Actual tax withheld (@qcCurrencySymbol)</label>
+                                                <input id="qc-receipt-withheld" class="form-control" type="number" min="0" step="0.01" @bind="qcReceiptWithheld" @bind:event="oninput" />
+                                            </div>
+                                            <div class="omm-form-field">
+                                                <label class="omm-form-label" for="qc-receipt-method">Tax treatment used (optional)</label>
+                                                @if (ApplicableTaxRules.Count > 0)
+                                                {
+                                                    <select id="qc-receipt-rule" class="form-select mb-2" @bind="qcSelectedTaxRuleId" @bind:after="ApplySelectedTaxRule">
+                                                        <option value="">Choose an Admin rule or enter manually</option>
+                                                        @foreach (var rule in ApplicableTaxRules)
+                                                        {
+                                                            <option value="@rule.Id">@FormatTaxRule(rule)</option>
+                                                        }
+                                                    </select>
+                                                }
+                                                <input id="qc-receipt-method" class="form-control" maxlength="40" placeholder="e.g. WITHHOLDING" @bind="qcReceiptMethodCode" />
+                                            </div>
+                                            <div class="omm-form-field">
+                                                <label class="omm-form-label" for="qc-receipt-rate">Rate used (%) (optional)</label>
+                                                <input id="qc-receipt-rate" class="form-control" type="number" min="0" max="100" step="0.0001" @bind="qcReceiptRatePercent" @bind:event="oninput" />
+                                            </div>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="omm-form-help mt-2">Enter each component’s gross per-share payment and actual withholding above. The recorded share count uses Shares Owned.</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(qcReceiptMessage))
+                                    {
+                                        <div class="alert @(qcReceiptSaved ? "alert-success" : "alert-danger") mt-2 mb-0">@qcReceiptMessage</div>
+                                    }
+                                    <button type="button" class="btn-omm-primary btn-omm-sm mt-3 align-self-start" disabled="@qcReceiptSaving" @onclick="SaveDividendReceiptAsync">
+                                        @(qcReceiptSaving ? "Saving…" : "Save dividend receipt")
+                                    </button>
+                                </div>
+                            }
+
+                            @if (qcMemberSignedIn && qcReceiptHistory.Count > 0)
+                            {
+                                <div class="card border-0 shadow-sm rounded-4 p-4 bg-white dc-animate mt-3">
+                                    <h3 class="h6 fw-bold">Your recent dividend receipts</h3>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm align-middle mb-0">
+                                            <thead><tr><th>Payment</th><th>Stock</th><th class="text-end">Gross</th><th class="text-end">Withheld</th><th class="text-end">Net</th></tr></thead>
+                                            <tbody>
+                                                @foreach (var receipt in qcReceiptHistory)
+                                                {
+                                                    <tr>
+                                                        <td>@receipt.PaymentDate.ToString("yyyy-MM-dd")</td>
+                                                        <td><strong>@receipt.StockCode</strong><br /><small class="text-muted">@receipt.StockName</small></td>
+                                                        <td class="text-end">@FormatReceiptAmount(receipt.GrossAmount, receipt.CurrencyCode)</td>
+                                                        <td class="text-end">@FormatReceiptAmount(receipt.TaxWithheldAmount, receipt.CurrencyCode)</td>
+                                                        <td class="text-end fw-semibold">@FormatReceiptAmount(receipt.NetAmount, receipt.CurrencyCode)</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            }
+
+                            <!-- Actions: Save as Mine & Transition to Simulator -->
+                            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white dc-animate">
+                                <div class="small fw-semibold mb-3 text-muted text-uppercase" style="letter-spacing: 0.06em; font-size: 0.7rem;">Next Actions</div>
+                                <div class="dc-actions d-flex flex-wrap gap-2 align-items-center">
+                                    <!-- Save to Mines -->
+                                    <button class="btn-omm-accent" @onclick="SaveToMinesAsync">
+                                        <i class="ti ti-device-floppy"></i>
+                                        Save as Mine to Track
+                                    </button>
+
+                                    <!-- Simulator Transitions -->
+                                    <button class="btn btn-primary btn-xs" @onclick="CarryToSimulator">
+                                        <i class="ti ti-trending-up"></i>
+                                        Project in Simulator
+                                    </button>
+                                    <button class="btn btn-primary btn-xs" @onclick="CarryToSimulatorDrip">
+                                        <i class="ti ti-refresh"></i>
+                                        Model with DRIP
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+
+            </div>
+        }
+        else
+        {
+            <!-- ──────────────────────────────────────────────────────────────
+                 ADVANCED MODE
+            ─────────────────────────────────────────────────────────────── -->
+            <div class="row g-4 dc-animate">
+                <!-- LEFT: Inputs -->
+                <div class="col-12 col-lg-5">
+                    <!-- Section 1: Position & Pricing -->
+                    <div class="card border-0 rounded-4">
+                        <div class="card-header bg-dark">
+                            <div class="dc-section-title text-gold"><i class="ti ti-blocks text-gold"></i> Position &amp; Pricing</div>
+                        </div>
+                        <div class="card-body">
+                            <div class="omm-form-section">
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label">Search Stock</label>
+                                    <StockSearchPicker @bind-Code="simStockSymbol" @bind-Name="simStockName"
+                                                        OnStockSelected="OnSimStockPicked" />
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(simStockSymbol))
+                                {
+                                    <div>
+                                        <span class="dc-stock-chip"><strong>@simStockSymbol</strong> @simStockName</span>
+                                    </div>
+                                }
+
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label" for="sim-shares">Initial Shares Owned  <span class="text-danger">*</span></label>
+                                    <input id="sim-shares" type="number" class="form-control rounded-3" min="0" step="100"
+                                           placeholder="e.g. 1000" @bind="simShares" @bind:event="oninput" />
+                                </div>
+
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label" for="sim-cur-price">Current Share Price  <span class="text-danger">*</span></label>
+                                    <div class="dc-currency-group">
+                                        <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                        <input id="sim-cur-price" type="number" class="form-control" min="0" step="0.01"
+                                               placeholder="10.50" @bind="simCurrentPrice" @bind:event="oninput" />
+                                    </div>
+                                </div>
+
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label" for="sim-purchase-price">Purchase Price Per Share</label>
+                                    <div class="dc-currency-group">
+                                        <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                        <input id="sim-purchase-price" type="number" class="form-control" min="0" step="0.01"
+                                               placeholder="8.00" @bind="simPurchasePrice" @bind:event="oninput" />
+                                    </div>
+                                </div>
+
+                                <div class="omm-form-grid">
+                                    <div class="omm-form-field">
+                                        <label class="omm-form-label" for="sim-contrib">Recurring Contribution</label>
+                                        <div class="dc-currency-group">
+                                            <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                            <input id="sim-contrib" type="number" class="form-control" min="0" step="100"
+                                                   placeholder="0" @bind="simContribution" @bind:event="oninput" />
+                                        </div>
+                                    </div>
+                                    <div class="omm-form-field">
+                                        <label class="omm-form-label" for="sim-contrib-freq">Frequency</label>
+                                        <select id="sim-contrib-freq" class="form-select rounded-3" @bind="simContribFrequency">
+                                            <option value="@ContributionFrequency.None">None</option>
+                                            <option value="@ContributionFrequency.Monthly">Monthly</option>
+                                            <option value="@ContributionFrequency.Quarterly">Quarterly</option>
+                                            <option value="@ContributionFrequency.Annually">Annually</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 2: Dividend Assumptions -->
+                    <div class="card border-0 rounded-4 mt-3">
+                        <div class="card-header bg-dark">
+                            <div class="dc-section-title text-gold"><i class="ti ti-pig-money text-gold"></i> Dividend Assumptions</div>
+                        </div>
+                        <div class="card-body">
+                            <div class="omm-form-section">
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label" for="sim-dps">Dividend Per Share <span class="text-danger">*</span></label>
+                                    <div class="dc-currency-group">
+                                        <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                        <input id="sim-dps" type="number" class="form-control" min="0" step="0.01"
+                                               placeholder="0.30" @bind="simDividendPerShare" @bind:event="oninput" />
+                                    </div>
+                                </div>
+
+                                <div class="omm-form-grid">
+                                    <div class="omm-form-field">
+                                        <label class="omm-form-label" for="sim-freq">Frequency</label>
+                                        <select id="sim-freq" class="form-select rounded-3" @bind="simFrequency">
+                                            <option value="@DividendFrequency.Monthly">Monthly</option>
+                                            <option value="@DividendFrequency.Quarterly">Quarterly</option>
+                                            <option value="@DividendFrequency.SemiAnnually">Semi-annually</option>
+                                            <option value="@DividendFrequency.Annually">Annually</option>
+                                        </select>
+                                    </div>
+                                    <div class="omm-form-field">
+                                        <label class="omm-form-label" for="sim-div-growth">Dividend Growth</label>
+                                        <div class="dc-currency-group">
+                                            <input id="sim-div-growth" type="number" class="form-control" step="0.5"
+                                                    @bind="simDividendGrowth" @bind:event="oninput" />
+                                            <span class="dc-currency-suffix">%</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="omm-form-field">
+                                    <label class="omm-form-label" for="sim-special-dps">Special Dividend Per Share (Year 1)</label>
+                                    <div class="dc-currency-group">
+                                        <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                        <input id="sim-special-dps" type="number" class="form-control" min="0" step="0.01"
+                                               placeholder="0.00" @bind="simSpecialDividendPerShare" @bind:event="oninput" />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 3: Growth & Horizon -->
+                    <div class="card border-0 rounded-4 mt-3">
+                        <div class="card-header bg-dark">
+                            <div class="dc-section-title text-gold"><i class="ti ti-trending-up-down text-gold"></i> Growth &amp; Horizon</div>
+                        </div>
+                        <div class="card-body">
+                            <div class="omm-form-section">
+                                <div class="omm-form-grid">
+                                    <div class="omm-form-field">
+                                        <label class="omm-form-label" for="sim-price-growth">Share Price Growth</label>
+                                        <div class="dc-currency-group">
+                                            <input id="sim-price-growth" type="number" class="form-control" step="0.5"
+                                                    @bind="simPriceGrowth" @bind:event="oninput" />
+                                            <span class="dc-currency-suffix">%</span>
+                                        </div>
+                                        <div class="omm-form-help">Defaults to 0%</div>
+                                    </div>
+                                    <div class="omm-form-field">
+                                        <label class="omm-form-label" for="sim-years">Investment Period</label>
+                                        <div class="dc-currency-group">
+                                            <input id="sim-years" type="number" class="form-control" min="1" max="100" step="1"
+                                                   placeholder="10" @bind="simYears" @bind:event="oninput" />
+                                            <span class="dc-currency-suffix">yr</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 4: Reinvestment (DRIP) -->
+                    <div class="card border-0 rounded-4 mt-3">
+                        <div class="card-header bg-dark">
+                            <div class="dc-section-title text-gold"><i class="ti ti-clock-dollar text-gold"></i> Reinvestment (DRIP)</div>
+                        </div>
+                        <div class="card-body">
+                            <div class="omm-form-section">
+                                <div class="dc-toggle-row">
+                                    <div>
+                                        <label class="dc-toggle-label mb-0 cursor-pointer" for="sim-drip">Reinvest dividends (DRIP)</label>
+                                        <div class="dc-toggle-sub">Auto-compound dividend payouts into new shares</div>
+                                    </div>
+                                    <div class="form-check form-switch mb-0 ms-3">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="sim-drip"
+                                               @bind="simDripEnabled" />
+                                    </div>
+                                </div>
+                                @if (simDripEnabled)
+                                {
+                                    <div class="dc-toggle-row">
+                                        <div>
+                                            <label class="dc-toggle-label mb-0 cursor-pointer" for="sim-fractional">Allow fractional shares</label>
+                                            <div class="dc-toggle-sub">Reinvest exact cash amount including fractions</div>
+                                        </div>
+                                        <div class="form-check form-switch mb-0 ms-3">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="sim-fractional"
+                                                   @bind="simFractionalShares" />
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 5: Estimated Tax (Optional) -->
+                    <div class="card border-0 rounded-4 mt-3">
+                        <div class="card-header bg-dark">
+                            <div class="dc-section-title text-gold"><i class="ti ti-receipt-tax text-gold"></i> Estimated Tax (Optional)</div>
+                        </div>
+                        <div class="card-body">
+                            <div class="omm-form-section">
+                                <div class="dc-toggle-row">
+                                    <div>
+                                        <label class="dc-toggle-label mb-0 cursor-pointer" for="sim-tax">Include estimated tax withholding</label>
+                                        <div class="dc-toggle-sub">For net after-tax income modeling</div>
+                                    </div>
+                                    <div class="form-check form-switch mb-0 ms-3">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="sim-tax"
+                                               @bind="simTaxEnabled" />
+                                    </div>
+                                </div>
+                                @if (simTaxEnabled)
+                                {
+                                    <div class="omm-form-grid mt-1">
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="sim-div-tax">Dividend Tax Rate</label>
+                                            <div class="dc-currency-group">
+                                                <input id="sim-div-tax" type="number" class="form-control" min="0" max="100" step="1"
+                                                        @bind="simDividendTaxRate" @bind:event="oninput" />
+                                                <span class="dc-currency-suffix">%</span>
+                                            </div>
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="sim-cgt">Capital Gains Tax Rate</label>
+                                            <div class="dc-currency-group">
+                                                <input id="sim-cgt" type="number" class="form-control" min="0" max="100" step="1"
+                                                        @bind="simCapGainsTaxRate" @bind:event="oninput" />
+                                                <span class="dc-currency-suffix">%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 6: Transaction Costs (Bursa Malaysia) -->
+                    <div class="card border-0 rounded-4 mt-3">
+                        <div class="card-header bg-dark">
+                            <div class="dc-section-title text-gold"><i class="ti ti-receipt text-gold"></i> Transaction Costs <span class="dc-subtle-optional">(Optional)</span></div>
+                        </div>
+                        <div class="card-body">
+                            <div class="omm-form-section">
+                                <div class="dc-toggle-row">
+                                    <div>
+                                        <label class="dc-toggle-label mb-0 cursor-pointer" for="sim-txcost">Include transaction costs</label>
+                                        <div class="dc-toggle-sub">Bursa brokerage, stamp duty &amp; clearing fee on purchase</div>
+                                    </div>
+                                    <div class="form-check form-switch mb-0 ms-3">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="sim-txcost"
+                                               @bind="simTransactionCostEnabled" />
+                                    </div>
+                                </div>
+                                @if (simTransactionCostEnabled)
+                                {
+                                    <div class="alert alert-info rounded-3 d-flex align-items-center gap-2 mt-2 mb-1" style="font-size:0.78rem;">
+                                        <i class="ti ti-info-circle"></i>
+                                        <span>Malaysian Bursa rates: Stamp Duty 0.1% (capped RM200), Clearing Fee 0.03% (capped RM1,000). Brokerage is negotiable — edit below.</span>
+                                    </div>
+                                    <div class="omm-form-grid mt-1">
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="sim-brokerage">Brokerage Rate</label>
+                                            <div class="dc-currency-group">
+                                                <input id="sim-brokerage" type="number" class="form-control" min="0" max="5" step="0.01"
+                                                        @bind="simBrokerageRatePct" @bind:event="oninput" />
+                                                <span class="dc-currency-suffix">%</span>
+                                            </div>
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <label class="omm-form-label" for="sim-min-brokerage">Min Brokerage Fee</label>
+                                            <div class="dc-currency-group">
+                                                <span class="dc-currency-addon">@dcCurrencySymbol</span>
+                                                <input id="sim-min-brokerage" type="number" class="form-control" min="0" step="1"
+                                                       placeholder="8" @bind="simMinBrokerageFee" @bind:event="oninput" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="omm-form-grid">
+                                        <div class="omm-form-field">
+                                            <div class="dc-toggle-row py-1">
+                                                <label class="dc-toggle-label mb-0 cursor-pointer" for="sim-stamp">Stamp Duty (0.1%, cap RM200)</label>
+                                                <div class="form-check form-switch mb-0 ms-3">
+                                                    <input class="form-check-input" type="checkbox" role="switch" id="sim-stamp"
+                                                           @bind="simIncludeStampDuty" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="omm-form-field">
+                                            <div class="dc-toggle-row py-1">
+                                                <label class="dc-toggle-label mb-0 cursor-pointer" for="sim-clearing">Clearing Fee (0.03%, cap RM1,000)</label>
+                                                <div class="form-check form-switch mb-0 ms-3">
+                                                    <input class="form-check-input" type="checkbox" role="switch" id="sim-clearing"
+                                                           @bind="simIncludeClearingFee" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    @if (GetSimulatorTransactionCostsPreview() is { } previewCost)
+                                    {
+                                        <div class="card border-0 rounded-3 p-3 mt-2" style="background:var(--omm-ink-50);">
+                                            <div class="small fw-semibold mb-2" style="color:var(--omm-ink-600);"><i class="ti ti-calculator me-1"></i>Buy Cost Preview</div>
+                                            <div class="dc-metric-row">
+                                                <span class="dc-metric-label">Brokerage</span>
+                                                <span class="dc-metric-value">@dcCurrencySymbol @previewCost.BrokerageFee.ToString("N2")</span>
+                                            </div>
+                                            @if (simIncludeStampDuty)
+                                            {
+                                                <div class="dc-metric-row">
+                                                    <span class="dc-metric-label">Stamp Duty</span>
+                                                    <span class="dc-metric-value">@dcCurrencySymbol @previewCost.StampDuty.ToString("N2")</span>
+                                                </div>
+                                            }
+                                            @if (simIncludeClearingFee)
+                                            {
+                                                <div class="dc-metric-row">
+                                                    <span class="dc-metric-label">Clearing Fee</span>
+                                                    <span class="dc-metric-value">@dcCurrencySymbol @previewCost.ClearingFee.ToString("N2")</span>
+                                                </div>
+                                            }
+                                            <div class="dc-metric-row border-top mt-1 pt-1">
+                                                <span class="dc-metric-label fw-bold">Total Buy Cost</span>
+                                                <span class="dc-metric-value fw-bold text-danger">@dcCurrencySymbol @previewCost.TotalCost.ToString("N2")</span>
+                                            </div>
+                                            <div class="omm-form-help mt-1">Effective rate: @previewCost.EffectiveRatePct.ToString("F3")% of trade value</div>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT: Results + Charts -->
+                <div class="col-12 col-lg-7">
+
+                    @if (!SimHasResult)
+                    {
+                        <div class="card border-0 shadow-sm rounded-4 bg-white d-flex align-items-center justify-content-center p-5" style="min-height: 300px;">
+                            <div class="dc-empty-state">
+                                <i class="ti ti-chart-dots fs-1 mb-3"></i>
+                                <div class="fw-bold fs-6 mb-1" style="color: var(--omm-ink-800);">Simulation Parameters Needed</div>
+                                <div class="small text-muted">Enter shares, share price, and dividend rate on the left to generate models.</div>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <!-- Summary metrics grid -->
+                        <div class="row g-3 mb-4 dc-animate">
+                            <div class="col-12">
+                                <div class="dc-sim-metric highlight shadow-sm">
+                                    <div class="dc-sim-metric-label">Projected Portfolio Value</div>
+                                    <div class="dc-sim-metric-value">@dcCurrencySymbol @CurrentSimResult.FinalPortfolioValue.ToString("N0")</div>
+                                    <div class="dc-sim-metric-sub">After @simYears year@(simYears != 1 ? "s" : "")</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="dc-sim-metric">
+                                    <div class="dc-sim-metric-label">Annual Dividend Income</div>
+                                    <div class="dc-sim-metric-value">@dcCurrencySymbol @CurrentSimResult.FinalAnnualDividend.ToString("N0")</div>
+                                    <div class="dc-sim-metric-sub">Year @simYears @(simTaxEnabled ? "(net after tax)" : "(gross)")</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="dc-sim-metric">
+                                    <div class="dc-sim-metric-label">Total Dividends Received</div>
+                                    <div class="dc-sim-metric-value">@dcCurrencySymbol @CurrentSimResult.TotalDividendsNet.ToString("N0")</div>
+                                    <div class="dc-sim-metric-sub">@(simTaxEnabled ? "Net, after estimated tax" : "Gross, cumulative")</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="dc-sim-metric">
+                                    <div class="dc-sim-metric-label">Total Shares</div>
+                                    <div class="dc-sim-metric-value">@CurrentSimResult.TotalShares.ToString("N2")</div>
+                                    <div class="dc-sim-metric-sub">@(simDripEnabled ? $"+{CurrentSimResult.Projections.LastOrDefault()?.CumulativeSharesBoughtViaDrip.ToString("N2") ?? "0"} via DRIP" : "No DRIP")</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="dc-sim-metric">
+                                    <div class="dc-sim-metric-label">Total Return</div>
+                                    <div class="dc-sim-metric-value text-success">@CurrentSimResult.TotalReturn.ToString("F1")%</div>
+                                    <div class="dc-sim-metric-sub">Portfolio growth + dividends</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="dc-sim-metric">
+                                    <div class="dc-sim-metric-label">Yield on Cost</div>
+                                    <div class="dc-sim-metric-value text-primary">@CurrentSimResult.YieldOnCost.ToString("F2")%</div>
+                                    <div class="dc-sim-metric-sub">Year @simYears div / initial basis</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="dc-sim-metric">
+                                    <div class="dc-sim-metric-label">Total Capital Invested</div>
+                                    <div class="dc-sim-metric-value">@dcCurrencySymbol @(CurrentSimResult.InitialInvestment + CurrentSimResult.TotalContributions) </div>
+                                    <div class="dc-sim-metric-sub">Initial + regular contributions</div>
+                                </div>
+                            </div>
+                            @if (simTransactionCostEnabled && CurrentSimResult.TotalBuyTransactionCosts > 0)
+                            {
+                                <div class="col-12">
+                                    <div class="dc-sim-metric" style="border-left: 3px solid var(--bs-danger); background: #fff5f5;">
+                                        <div class="dc-sim-metric-label"><i class="ti ti-receipt me-1 text-danger"></i>Buy Transaction Costs (purchase leg)</div>
+                                        <div class="dc-sim-metric-value text-danger">@dcCurrencySymbol @CurrentSimResult.TotalBuyTransactionCosts.ToString("N2")</div>
+                                        <div class="dc-sim-metric-sub">Brokerage + Stamp Duty + Clearing Fee — added to cost basis</div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Charts -->
+                        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4 dc-animate">
+                            <div class="row g-4">
+                                <!-- Portfolio Growth -->
+                                <div class="col-12 col-md-6">
+                                    <div class="dc-chart-title">Portfolio Growth</div>
+                                    <div class="dc-chart-container">
+                                        <canvas id="chart-portfolio"></canvas>
+                                    </div>
+                                </div>
+                                <!-- Dividend Income -->
+                                <div class="col-12 col-md-6">
+                                    <div class="dc-chart-title">Annual Dividend Income</div>
+                                    <div class="dc-chart-container">
+                                        <canvas id="chart-dividend"></canvas>
+                                    </div>
+                                </div>
+                                <!-- Shares Growth -->
+                                <div class="col-12 col-md-6">
+                                    <div class="dc-chart-title">Shares Growth</div>
+                                    <div class="dc-chart-container">
+                                        <canvas id="chart-shares"></canvas>
+                                    </div>
+                                </div>
+                                <!-- Cash vs DRIP -->
+                                <div class="col-12 col-md-6">
+                                    <div class="dc-chart-title">Portfolio: DRIP vs Cash Dividends</div>
+                                    <div class="dc-chart-container">
+                                        <canvas id="chart-drip"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Actions: Save as Mine in Simulator Mode -->
+                        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4 dc-animate d-flex flex-row justify-content-between align-items-center">
+                            <div>
+                                <div class="fw-bold font-display small text-dark">Track in Portfolio</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">Save this simulated stock position directly to your Mines.</div>
+                            </div>
+                            <button class="btn-omm-accent" @onclick="SaveToMinesAsync">
+                                <i class="ti ti-device-floppy"></i> Save as Mine to Track
+                            </button>
+                        </div>
+
+                        <!-- Year-by-Year Projection Table -->
+                        <div class="card border-0 shadow-sm rounded-4 bg-white dc-animate">
+                            <div class="p-4 d-flex align-items-center justify-content-between">
+                                <div>
+                                    <div class="fw-bold font-display" style="color: var(--omm-ink-900); font-size: 0.95rem;">Year-by-Year Projection</div>
+                                    <div class="text-muted small">Detailed annual financial milestones</div>
+                                </div>
+                                <button class="dc-expand-btn" @onclick="() => simTableExpanded = !simTableExpanded">
+                                    <i class="ti @(simTableExpanded ? "ti-chevron-up" : "ti-chevron-down")"></i>
+                                    @(simTableExpanded ? "Collapse" : "Expand")
+                                </button>
+                            </div>
+
+                            @if (simTableExpanded)
+                            {
+                                <div class="dc-projection-table-wrapper" style="border-top: 1px solid var(--omm-ink-100); overflow-x: auto;">
+                                    <table class="dc-projection-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Year</th>
+                                                <th style="text-align:right;">Shares</th>
+                                                <th style="text-align:right;">Div/Share (ann.)</th>
+                                                <th style="text-align:right;">Annual Dividend</th>
+                                                <th style="text-align:right;">Share Price</th>
+                                                <th style="text-align:right;">Portfolio Value</th>
+                                                <th style="text-align:right;">Total Return</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var row in CurrentSimResult.Projections)
+                                            {
+                                                <tr>
+                                                    <td><span class="badge bg-light text-dark border">Yr @row.Year</span></td>
+                                                    <td style="text-align:right;">@row.Shares.ToString("N2")</td>
+                                                    <td style="text-align:right;">@dcCurrencySymbol @row.DividendPerShare.ToString("N4")</td>
+                                                    <td style="text-align:right;">@dcCurrencySymbol @row.AnnualDividendNet.ToString("N2")</td>
+                                                    <td style="text-align:right;">@dcCurrencySymbol @row.SharePrice.ToString("N2")</td>
+                                                    <td class="highlight-col" style="text-align:right;">@dcCurrencySymbol @row.PortfolioValue.ToString("N0")</td>
+                                                    <td style="text-align:right; color: @(row.TotalReturn >= 0 ? "var(--omm-mine-green)" : "var(--omm-burden-red)");">
+                                                        @row.TotalReturn.ToString("F1")%
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Chart rendering trigger -->
+            @if (SimHasResult)
+            {
+                _ = RenderChartsAsync(CurrentSimResult);
+            }
+        }
+
+@code {
+    [Parameter] public string UserCurrency { get; set; } = "MYR";
+    [Parameter] public string CurrencySymbol { get; set; } = "RM";
+
+    // Aliases so existing markup references compile
+    private string dcCurrencySymbol => CurrencySymbol;
+    private string userCurrency => UserCurrency;
+    private bool qcShowOptional;
+    private bool savedNotification = false;
+    private string? savedMineId;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // DIVIDEND CALCULATOR STATE
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private string dcMode = "quick";
+
+    // ── Quick Calculate inputs ───────────────────────────────────────────────
+    private string qcStockSymbol = "";
+    private string qcStockName = "";
+    private KlseStock? qcSelectedStock;
+    private bool qcMemberSignedIn;
+    private bool qcComponentMode;
+    private bool qcReceiptSaving;
+    private bool qcReceiptSaved;
+    private string? qcReceiptMessage;
+    private string? qcReceiptNotes;
+    private decimal qcReceiptGrossPerShare;
+    private decimal qcReceiptWithheld;
+    private string? qcReceiptMethodCode;
+    private decimal? qcReceiptRatePercent;
+    private DateOnly? qcReceiptExDate;
+    private DateOnly? qcReceiptRecordDate;
+    private DateOnly qcReceiptPaymentDate = DateOnly.FromDateTime(DateTime.Today);
+    private List<DividendComponentDraft> qcDividendComponents = [];
+    private List<DividendReceiptSummary> qcReceiptHistory = [];
+    private List<OMM.Shared.Models.Finance.DividendTaxTreatmentRule> qcTaxRules = [];
+    private int? qcSelectedTaxRuleId;
+    private decimal qcShares = 0m;
+    private decimal qcDividendPerShare = 0m;
+    private decimal qcSpecialDividendPerShare = 0m;
+    private DividendFrequency qcFrequency = DividendFrequency.Quarterly;
+    private string qcPayoutType = "uniform"; // "uniform" or "variable"
+    private List<decimal> qcVariableTerms = [];
+    private string qcCurrencySymbol => qcSelectedStock?.Currency?.ToUpperInvariant() switch
+    {
+        "USD" => "$",
+        "MYR" => "RM",
+        var code when !string.IsNullOrWhiteSpace(code) => code,
+        _ => dcCurrencySymbol
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        qcMemberSignedIn = principal.Identity?.IsAuthenticated == true;
+        if (qcMemberSignedIn)
+        {
+            await LoadTaxRulesAsync();
+            var userId = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? principal.FindFirst("sub")?.Value;
+            if (!string.IsNullOrWhiteSpace(userId))
+                qcReceiptHistory = (await DividendReceiptService.GetRecentAsync(userId)).ToList();
+        }
+    }
+
+    private IReadOnlyList<OMM.Shared.Models.Finance.DividendTaxTreatmentRule> ApplicableTaxRules =>
+        string.IsNullOrWhiteSpace(qcSelectedStock?.CountryCode)
+            ? qcTaxRules
+            : qcTaxRules
+                .Where(rule => string.Equals(rule.JurisdictionCode, qcSelectedStock.CountryCode, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+    private async Task LoadTaxRulesAsync()
+    {
+        await using var db = await DbContextFactory.CreateDbContextAsync();
+        var effectiveDate = qcReceiptPaymentDate == default
+            ? DateOnly.FromDateTime(DateTime.Today)
+            : qcReceiptPaymentDate;
+        qcTaxRules = await db.DividendTaxTreatmentRules
+            .AsNoTracking()
+            .Where(rule => rule.IsActive
+                && rule.EffectiveFrom <= effectiveDate
+                && (rule.EffectiveTo == null || rule.EffectiveTo >= effectiveDate))
+            .OrderBy(rule => rule.JurisdictionCode)
+            .ThenBy(rule => rule.TaxCategoryCode)
+            .ThenByDescending(rule => rule.EffectiveFrom)
+            .ToListAsync();
+    }
+
+    private async Task OnReceiptPaymentDateChangedAsync()
+    {
+        await LoadTaxRulesAsync();
+        ClearStaleSelectedTaxRules();
+    }
+
+    private void ClearStaleSelectedTaxRules()
+    {
+        var applicable = ApplicableTaxRules;
+        if (qcSelectedTaxRuleId is int selectedId && !applicable.Any(rule => rule.Id == selectedId))
+        {
+            qcSelectedTaxRuleId = null;
+        }
+
+        foreach (var component in qcDividendComponents)
+        {
+            if (component.AppliedTaxTreatmentRuleId is int compRuleId && !applicable.Any(rule => rule.Id == compRuleId))
+            {
+                component.AppliedTaxTreatmentRuleId = null;
+            }
+        }
+    }
+
+    private void ApplySelectedTaxRule()
+    {
+        var rule = qcSelectedTaxRuleId is int ruleId
+            ? ApplicableTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
+            : null;
+        qcReceiptMethodCode = rule?.CalculationMethodCode;
+        qcReceiptRatePercent = rule?.RatePercent;
+    }
+
+    private void ApplySelectedTaxRule(DividendComponentDraft component)
+    {
+        var rule = component.AppliedTaxTreatmentRuleId is int ruleId
+            ? ApplicableTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
+            : null;
+        component.TaxCategoryCode = rule?.TaxCategoryCode ?? component.TaxCategoryCode;
+        component.AppliedMethodCode = rule?.CalculationMethodCode;
+        component.AppliedRatePercent = rule?.RatePercent;
+    }
+
+    private static string FormatTaxRule(OMM.Shared.Models.Finance.DividendTaxTreatmentRule rule)
+    {
+        var rate = rule.RatePercent.HasValue ? $" · {rule.RatePercent.Value:0.####}%" : string.Empty;
+        return $"{rule.JurisdictionCode} · {rule.TaxCategoryCode} · {rule.CalculationMethodCode}{rate}";
+    }
+
+    private static string FormatReceiptAmount(decimal amount, string currencyCode) =>
+        $"{(currencyCode == "MYR" ? "RM" : currencyCode == "USD" ? "$" : currencyCode)} {amount:N2}";
+
+    private sealed class DividendComponentDraft
+    {
+        public string Label { get; set; } = "Distribution component";
+        public string ComponentTypeCode { get; set; } = "OTHER";
+        public string TaxCategoryCode { get; set; } = "OTHER";
+        public decimal GrossPerShare { get; set; }
+        public decimal WithheldAmount { get; set; }
+        public string? AppliedMethodCode { get; set; }
+        public decimal? AppliedRatePercent { get; set; }
+        public int? AppliedTaxTreatmentRuleId { get; set; }
+    }
+
+    private void OnComponentModeChanged()
+    {
+        if (qcComponentMode && qcDividendComponents.Count == 0)
+            AddDividendComponent();
+        qcReceiptMessage = null;
+    }
+
+    private void AddDividendComponent() => qcDividendComponents.Add(new DividendComponentDraft());
+    private void RemoveDividendComponent(DividendComponentDraft component) => qcDividendComponents.Remove(component);
+
+    // Optional Pricing fields
+    private decimal qcSharePrice = 0m;
+    private decimal qcPurchasePrice = 0m;
+
+    private void InitializeVariableTerms()
+    {
+        int count = DividendEngine.PaymentsPerYear(qcFrequency);
+        qcVariableTerms = Enumerable.Repeat(qcDividendPerShare > 0 ? qcDividendPerShare : 0m, count).ToList();
+    }
+
+    private void OnFrequencyChanged()
+    {
+        InitializeVariableTerms();
+    }
+
+    private void ChangePayoutType(string type)
+    {
+        qcPayoutType = type;
+        if (qcPayoutType == "variable" && (qcVariableTerms == null || qcVariableTerms.Count != DividendEngine.PaymentsPerYear(qcFrequency)))
+        {
+            InitializeVariableTerms();
+        }
+    }
+
+    private void UpdateVariableTerm(int index, string? valStr)
+    {
+        if (decimal.TryParse(valStr, out var val) && index >= 0 && index < qcVariableTerms.Count)
+        {
+            qcVariableTerms[index] = val;
+        }
+        else if (index >= 0 && index < qcVariableTerms.Count)
+        {
+            qcVariableTerms[index] = 0m;
+        }
+    }
+
+    private QuickCalcResult CurrentQuickCalc => DividendEngine.QuickCalculate(
+        qcShares,
+        qcComponentMode ? qcDividendComponents.Sum(component => component.GrossPerShare) : qcDividendPerShare,
+        qcFrequency,
+        qcSharePrice > 0 ? qcSharePrice : null,
+        qcPurchasePrice > 0 ? qcPurchasePrice : null,
+        qcComponentMode ? 0m : qcSpecialDividendPerShare,
+        !qcComponentMode && qcPayoutType == "variable" ? qcVariableTerms : null
+    );
+
+    private bool QcHasResult
+    {
+        get
+        {
+            if (qcShares <= 0) return false;
+            if (qcComponentMode) return qcDividendComponents.Any(component => component.GrossPerShare > 0) || qcSpecialDividendPerShare > 0;
+            if (qcPayoutType == "uniform") return qcDividendPerShare > 0 || qcSpecialDividendPerShare > 0;
+            return (qcVariableTerms != null && qcVariableTerms.Any(v => v > 0)) || qcSpecialDividendPerShare > 0;
+        }
+    }
+
+    // ── Advanced Mode inputs ──────────────────────────────────────────
+    private string simStockSymbol = "";
+    private string simStockName = "";
+    private decimal simShares = 0m;
+    private decimal simCurrentPrice = 0m;
+    private decimal simPurchasePrice = 0m;
+    private decimal simContribution = 0m;
+    private ContributionFrequency simContribFrequency = ContributionFrequency.Monthly;
+    private decimal simDividendPerShare = 0m;
+    private decimal simSpecialDividendPerShare = 0m;
+    private DividendFrequency simFrequency = DividendFrequency.Quarterly;
+    private decimal simDividendGrowth = 0m;
+    private decimal simPriceGrowth = 0m;
+    private int simYears = 10;
+    private bool simDripEnabled = false;
+    private bool simFractionalShares = true;
+    private bool simTaxEnabled = false;
+    private decimal simDividendTaxRate = 0m;
+    private decimal simCapGainsTaxRate = 0m;
+    private bool simTransactionCostEnabled = false;
+    private decimal simBrokerageRatePct = 0.1m;
+    private decimal simMinBrokerageFee = 8m;
+    private bool simIncludeStampDuty = true;
+    private bool simIncludeClearingFee = true;
+    private bool simTableExpanded = false;
+
+    private SimulatorResult CurrentSimResult => DividendEngine.SimulatePortfolio(BuildSimulatorInput());
+    private bool SimHasResult => simShares > 0 && (simDividendPerShare > 0 || simSpecialDividendPerShare > 0) && simCurrentPrice > 0;
+
+    // ── Save to Mines Shortcut ───────────────────────────────────────────────
+    private async Task SaveToMinesAsync()
+    {
+        try
+        {
+            var isSimMode = dcMode == "simulator";
+            var stockTitle = isSimMode
+                ? (!string.IsNullOrWhiteSpace(simStockName) ? simStockName : (!string.IsNullOrWhiteSpace(simStockSymbol) ? simStockSymbol : "Simulated Stock"))
+                : (!string.IsNullOrWhiteSpace(qcStockName) ? qcStockName : (!string.IsNullOrWhiteSpace(qcStockSymbol) ? qcStockSymbol : "Dividend Stock"));
+
+            var sharesCount = isSimMode ? (int)simShares : (int)qcShares;
+            var curPrice = isSimMode ? simCurrentPrice : qcSharePrice;
+            var buyPrice = isSimMode ? simPurchasePrice : qcPurchasePrice;
+            var divYield = isSimMode
+                ? (curPrice > 0 && sharesCount > 0 ? (CurrentSimResult.FinalAnnualDividend / (sharesCount * curPrice) * 100m) : 0m)
+                : (CurrentQuickCalc.DividendYield ?? 0m);
+
+            var currentVal = curPrice > 0 && sharesCount > 0 ? sharesCount * curPrice : (isSimMode ? 1000m : (CurrentQuickCalc.AnnualDividend > 0 ? CurrentQuickCalc.AnnualDividend * 15m : 1000m));
+            var costVal = buyPrice > 0 && sharesCount > 0 ? sharesCount * buyPrice : currentVal;
+
+            var growthVal = currentVal - costVal;
+            var growthPct = costVal > 0 ? (growthVal / costVal) * 100m : 0m;
+
+            var monthlyIncome = isSimMode
+                ? Math.Round((CurrentSimResult.Projections.Count > 0 ? CurrentSimResult.Projections[0].AnnualDividendNet : 0m) / 12m, 2)
+                : CurrentQuickCalc.MonthlyEquivalent;
+
+            var stockCode = isSimMode ? simStockSymbol : qcStockSymbol;
+
+            var newMine = new Mine
+            {
+                Id = $"mine-stock-{Guid.NewGuid():N}"[..18],
+                Name = stockTitle,
+                Category = MineCategory.Investments,
+                Type = MineType.Stocks,
+                Institution = !string.IsNullOrWhiteSpace(stockCode) ? stockCode : "Bursa Malaysia",
+                Currency = userCurrency,
+                CurrentValue = currentVal,
+                PurchaseCost = costVal,
+                Growth = growthVal,
+                GrowthPct = growthPct,
+                MonthlyIncome = monthlyIncome,
+                Holdings = $"{sharesCount:N0} shares" + (curPrice > 0 ? $" @ {dcCurrencySymbol}{curPrice:N2}" : ""),
+                Metadata = new MineMetadata
+                {
+                    StockCode = !string.IsNullOrWhiteSpace(stockCode) ? stockCode : null,
+                    Exchange = "Bursa",
+                    SharesOwned = sharesCount,
+                    PurchasePricePerShare = buyPrice > 0 ? buyPrice : null,
+                    CurrentSharePrice = curPrice > 0 ? curPrice : null,
+                    DividendYieldPct = divYield > 0 ? Math.Round(divYield, 2) : null
+                },
+                Status = "active",
+                UpdatedAt = DateTime.Today.ToString("yyyy-MM-dd")
+            };
+
+            savedMineId = await MineService.AddMineAsync(newMine);
+            if (divYield > 0 && monthlyIncome > 0)
+            {
+                await MineService.RecordYieldDeclarationAsync(
+                    savedMineId,
+                    DateTime.UtcNow.Year,
+                    DateOnly.FromDateTime(DateTime.UtcNow),
+                    divYield,
+                    declaredAmount: monthlyIncome * 12m,
+                    balanceAtTime: currentVal,
+                    notes: "Initial calculator yield snapshot");
+            }
+            savedNotification = true;
+            StateHasChanged();
+
+            _ = Task.Delay(4000).ContinueWith(_ =>
+            {
+                savedNotification = false;
+                savedMineId = null;
+                InvokeAsync(StateHasChanged);
+            });
+        }
+        catch
+        {
+            // handle gracefully
+        }
+    }
+
+    // ── Chart rendering ──────────────────────────────────────────────────────
+    private SimulatorResult? _lastRenderedResult;
+
+    private async Task RenderChartsAsync(SimulatorResult result)
+    {
+        if (_lastRenderedResult == result) return;
+        _lastRenderedResult = result;
+
+        await Task.Delay(50);
+
+        try
+        {
+            var labels = result.Projections.Select(p => $"Yr {p.Year}").ToArray();
+            var portfolioVals = result.Projections.Select(p => (double)p.PortfolioValue).ToArray();
+            var totalInvestedVals = result.Projections.Select(p => (double)(result.InitialInvestment + p.CumulativeContributions)).ToArray();
+            var grossDivVals = result.Projections.Select(p => (double)p.AnnualDividendGross).ToArray();
+            var netDivVals = result.Projections.Select(p => (double)p.AnnualDividendNet).ToArray();
+            var totalSharesVals = result.Projections.Select(p => (double)p.Shares).ToArray();
+            var dripSharesVals = result.Projections.Select(p => (double)p.CumulativeSharesBoughtViaDrip).ToArray();
+            var withDripVals = result.Projections.Select(p => (double)p.PortfolioValue).ToArray();
+            var withoutDripVals = result.Projections.Select(p => (double)(result.InitialInvestment + p.CumulativeContributions + p.CumulativeDividendsNet)).ToArray();
+
+            await JS.InvokeVoidAsync("dividendCharts.renderPortfolioGrowth",
+                "chart-portfolio", labels, portfolioVals, totalInvestedVals, dcCurrencySymbol);
+
+            await JS.InvokeVoidAsync("dividendCharts.renderDividendIncome",
+                "chart-dividend", labels, grossDivVals, netDivVals, dcCurrencySymbol);
+
+            await JS.InvokeVoidAsync("dividendCharts.renderSharesGrowth",
+                "chart-shares", labels, totalSharesVals, dripSharesVals);
+
+            await JS.InvokeVoidAsync("dividendCharts.renderCashVsReinvested",
+                "chart-drip", labels, withDripVals, withoutDripVals, dcCurrencySymbol);
+        }
+        catch
+        {
+            // JS interop retry on next tick
+        }
+    }
+
+    // ── Mode switching ────────────────────────────────────────────────────────
+    private async Task SwitchMode(string mode)
+    {
+        await JS.InvokeVoidAsync("dividendCharts.destroyAll");
+        _lastRenderedResult = null;
+        dcMode = mode;
+    }
+
+    // ── Carry Quick Calc values to Simulator ──────────────────────────────────
+    private async Task CarryToSimulator()
+    {
+        simStockSymbol = qcStockSymbol;
+        simStockName = qcStockName;
+        simShares = qcShares;
+        simDividendPerShare = qcPayoutType == "uniform"
+            ? qcDividendPerShare
+            : (qcVariableTerms.Count > 0 ? qcVariableTerms.Average() : 0m);
+        simSpecialDividendPerShare = qcSpecialDividendPerShare;
+        simFrequency = qcFrequency;
+        simCurrentPrice = qcSharePrice > 0 ? qcSharePrice : (qcPurchasePrice > 0 ? qcPurchasePrice : 0m);
+        simPurchasePrice = qcPurchasePrice > 0 ? qcPurchasePrice : (qcSharePrice > 0 ? qcSharePrice : 0m);
+        if (qcPurchasePrice > 0 && qcShares > 0)
+        {
+            simTransactionCostEnabled = true;
+        }
+        await SwitchMode("simulator");
+    }
+
+    private TransactionCostResult? GetQuickCalcTransactionCosts()
+    {
+        if (qcPurchasePrice <= 0 || qcShares <= 0) return null;
+        return DividendEngine.CalculateTransactionCosts(new TransactionCostInput
+        {
+            TradeValue         = qcShares * qcPurchasePrice,
+            BrokerageRatePct   = 0.1m,
+            MinBrokerageFee    = 8m,
+            IncludeStampDuty   = true,
+            IncludeClearingFee = true
+        });
+    }
+
+    private TransactionCostResult? GetSimulatorTransactionCostsPreview()
+    {
+        if (!simTransactionCostEnabled || simShares <= 0) return null;
+        var basePrice = simPurchasePrice > 0 ? simPurchasePrice : simCurrentPrice;
+        if (basePrice <= 0) return null;
+
+        return DividendEngine.CalculateTransactionCosts(new TransactionCostInput
+        {
+            TradeValue         = simShares * basePrice,
+            BrokerageRatePct   = simBrokerageRatePct,
+            MinBrokerageFee    = simMinBrokerageFee,
+            IncludeStampDuty   = simIncludeStampDuty,
+            IncludeClearingFee = simIncludeClearingFee
+        });
+    }
+
+    private async Task CarryToSimulatorDrip()
+    {
+        await CarryToSimulator();
+        simDripEnabled = true;
+    }
+
+    // ── Build simulator input from current state ──────────────────────────────
+    private DividendSimulatorInput BuildSimulatorInput()
+    {
+        int years = DividendEngine.IsValidYears(simYears) ? simYears : 10;
+
+        return new DividendSimulatorInput
+        {
+            StockSymbol = simStockSymbol,
+            StockName = simStockName,
+            InitialShares = simShares >= 0 ? simShares : 0m,
+            PurchasePrice = simPurchasePrice >= 0 ? simPurchasePrice : 0m,
+            CurrentSharePrice = simCurrentPrice >= 0 ? simCurrentPrice : 0m,
+            RecurringContribution = simContribution >= 0 ? simContribution : 0m,
+            ContributionFrequency = simContribFrequency,
+            DividendPerShare = simDividendPerShare >= 0 ? simDividendPerShare : 0m,
+            SpecialDividendPerShare = simSpecialDividendPerShare >= 0 ? simSpecialDividendPerShare : 0m,
+            DividendFrequency = simFrequency,
+            DividendGrowthRate = DividendEngine.IsValidPercentage(simDividendGrowth) ? simDividendGrowth : 0m,
+            SharePriceGrowthRate = DividendEngine.IsValidPercentage(simPriceGrowth) ? simPriceGrowth : 0m,
+            InvestmentYears = years,
+            DripEnabled = simDripEnabled,
+            AllowFractionalShares = simFractionalShares,
+            TaxEnabled = simTaxEnabled,
+            DividendTaxRate = simDividendTaxRate >= 0 && simDividendTaxRate <= 100 ? simDividendTaxRate : 0m,
+            CapitalGainsTaxRate = simCapGainsTaxRate >= 0 && simCapGainsTaxRate <= 100 ? simCapGainsTaxRate : 0m,
+            TransactionCostEnabled = simTransactionCostEnabled,
+            BrokerageRatePct = simBrokerageRatePct >= 0 ? simBrokerageRatePct : 0.1m,
+            MinBrokerageFee = simMinBrokerageFee >= 0 ? simMinBrokerageFee : 8m,
+            IncludeStampDuty = simIncludeStampDuty,
+            IncludeClearingFee = simIncludeClearingFee
+        };
+    }
+
+
+    private bool YieldInputsPartiallyFilled => (qcSharePrice > 0) != (qcPurchasePrice > 0);
+
+    private void OnStockPicked(KlseStock stock)
+    {
+        qcSelectedStock = stock;
+        qcReceiptMessage = null;
+        qcReceiptSaved = false;
+        ClearStaleSelectedTaxRules();
+    }
+
+    private async Task SaveDividendReceiptAsync()
+    {
+        if (qcSelectedStock is null || qcShares <= 0 || qcReceiptSaving)
+            return;
+
+        qcReceiptSaving = true;
+        qcReceiptMessage = null;
+        qcReceiptSaved = false;
+        try
+        {
+            var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+            var userId = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? principal.FindFirst("sub")?.Value;
+            if (string.IsNullOrWhiteSpace(userId))
+                throw new InvalidOperationException("Sign in to save a dividend receipt.");
+
+            var components = new List<DividendReceiptComponentInput>();
+            if (qcComponentMode)
+            {
+                components.AddRange(qcDividendComponents.Select(component => new DividendReceiptComponentInput(
+                    component.ComponentTypeCode,
+                    component.Label,
+                    component.TaxCategoryCode,
+                    component.GrossPerShare,
+                    component.WithheldAmount,
+                    component.AppliedMethodCode,
+                    component.AppliedRatePercent,
+                    component.AppliedTaxTreatmentRuleId)));
+            }
+            else
+            {
+                var selectedRule = qcSelectedTaxRuleId is int ruleId
+                    ? ApplicableTaxRules.FirstOrDefault(candidate => candidate.Id == ruleId)
+                    : null;
+                components.Add(new DividendReceiptComponentInput(
+                    "TOTAL",
+                    "Dividend payment",
+                    selectedRule?.TaxCategoryCode ?? "OTHER",
+                    qcReceiptGrossPerShare,
+                    qcReceiptWithheld,
+                    qcReceiptMethodCode,
+                    qcReceiptRatePercent,
+                    qcSelectedTaxRuleId));
+            }
+
+            await DividendReceiptService.RecordAsync(userId, new RecordDividendReceiptInput(
+                qcSelectedStock.Id,
+                null,
+                qcReceiptExDate,
+                qcReceiptRecordDate,
+                qcReceiptPaymentDate,
+                qcShares,
+                qcSelectedStock.Currency,
+                qcReceiptNotes,
+                components));
+            qcReceiptHistory = (await DividendReceiptService.GetRecentAsync(userId)).ToList();
+
+            qcReceiptSaved = true;
+            qcReceiptMessage = "Dividend receipt saved to your history.";
+            qcReceiptWithheld = 0m;
+            qcReceiptGrossPerShare = 0m;
+            qcReceiptMethodCode = null;
+            qcReceiptRatePercent = null;
+            qcSelectedTaxRuleId = null;
+            qcReceiptExDate = null;
+            qcReceiptRecordDate = null;
+            foreach (var component in qcDividendComponents)
+            {
+                component.WithheldAmount = 0m;
+                component.AppliedMethodCode = null;
+                component.AppliedRatePercent = null;
+                component.AppliedTaxTreatmentRuleId = null;
+            }
+            qcReceiptNotes = null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            qcReceiptMessage = ex.Message;
+        }
+        catch (Exception)
+        {
+            qcReceiptMessage = "The receipt could not be saved. Please try again.";
+        }
+        finally
+        {
+            qcReceiptSaving = false;
+        }
+    }
+
+    private void OnSimStockPicked(KlseStock stock)
+    {
+    }
+
+
+
+}

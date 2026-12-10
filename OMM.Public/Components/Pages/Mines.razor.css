@@ -647,6 +647,23 @@
     color: var(--mine-category-ink);
 }
 
+.mine-list-brand-slot {
+    display: flex;
+    flex: 0 0 112px;
+    align-items: center;
+    justify-content: center;
+    width: 112px;
+    height: 40px;
+}
+
+.mine-list-logo {
+    display: block;
+    width: auto;
+    max-width: 112px;
+    height: 40px;
+    object-fit: contain;
+}
+
 .mine-list-name-block,
 .mine-list-metric {
     display: flex;
